@@ -1,0 +1,8 @@
+[20:38:34][colony_manager.cpp:366]: COLONISATION: Majapahit starts colonising Tagloc
+[20:39:37][exploration.cpp:394]: EXPLORATION: Utrecht discovered TOOLTIP:AREA,eastern_greenland_sea_area L; Eastern Greenland Sea!!
+[20:40:51][gamestate.cpp:1005]: NEW YEAR: 1527
+[20:45:34][diplomatic_action_war.cpp:482]: WAR: Xià declared war on Wǔdìng 
+[20:39:14][rebel_manager.cpp:1618]: CIVIL WAR: Tonalist Zealots against Yoko t'aanob
+[21:11:06][religion.cpp:933]: Religion: Calvinism created on 1 January, 1530
+[20:39:37][rebel_manager.cpp:540]: REVOLT: Ladakh against Karauli
+[20:39:15][message_handler.cpp:381]: Message type 'WE_PERFORM_request_cardinal_seat_ACTION' defined in 'gui/messagetypes/00_messagetypes.txt' is overridden
