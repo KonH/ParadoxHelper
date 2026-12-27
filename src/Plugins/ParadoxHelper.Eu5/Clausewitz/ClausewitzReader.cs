@@ -51,19 +51,60 @@ public sealed class ClausewitzReader : IDisposable
 
     public void SkipValue()
     {
-        var token = ReadToken();
-        switch (token.Kind)
+        if (_hasLookahead)
         {
-            case ClausewitzTokenKind.Unquoted:
-            case ClausewitzTokenKind.Quoted:
-                return;
-            case ClausewitzTokenKind.OpenBrace:
-                SkipRestOfBlock();
-                return;
-            case ClausewitzTokenKind.End:
-                throw new ClausewitzParseException("Unexpected end of input while skipping a value", token.Line, token.Column);
-            default:
-                throw new ClausewitzParseException($"Unexpected {token.Kind} at start of value", token.Line, token.Column);
+            var token = ReadToken();
+            switch (token.Kind)
+            {
+                case ClausewitzTokenKind.Unquoted:
+                case ClausewitzTokenKind.Quoted:
+                    return;
+                case ClausewitzTokenKind.OpenBrace:
+                    SkipRestOfBlock();
+                    return;
+                case ClausewitzTokenKind.End:
+                    throw new ClausewitzParseException("Unexpected end of input while skipping a value", token.Line, token.Column);
+                default:
+                    throw new ClausewitzParseException($"Unexpected {token.Kind} at start of value", token.Line, token.Column);
+            }
+        }
+
+        SkipWhitespaceAndComments();
+        var line = _line;
+        var column = _column;
+        var c = PeekChar();
+        if (c < 0)
+        {
+            throw new ClausewitzParseException("Unexpected end of input while skipping a value", line, column);
+        }
+
+        if (c == '"')
+        {
+            SkipQuoted();
+            return;
+        }
+
+        if (c == '{')
+        {
+            ReadChar();
+            SkipRestOfBlock();
+            return;
+        }
+
+        if (IsUnquotedStop(c))
+        {
+            throw new ClausewitzParseException($"Unexpected '{(char)c}' at start of value", line, column);
+        }
+
+        while (true)
+        {
+            c = PeekChar();
+            if (c < 0 || IsUnquotedStop(c))
+            {
+                break;
+            }
+
+            ReadChar();
         }
     }
 
