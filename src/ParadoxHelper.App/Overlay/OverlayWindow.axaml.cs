@@ -38,6 +38,14 @@ public partial class OverlayWindow : Window
 
     public IntPtr GetWindowHandle() => _hwnd;
 
+    internal void SetWindowHandleForTests(IntPtr hwnd) => _hwnd = hwnd;
+
+    internal void SetInteractiveModeForTests(bool value)
+    {
+        _interactive = value;
+        IsHitTestVisible = value;
+    }
+
     public void ShowInactive()
     {
         if (!IsVisible)

@@ -62,3 +62,7 @@ The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns 
 The session loads the latest snapshot off the UI thread at start, on `Eu5SaveWatcher.SaveReady`, and on Refresh. Melt and extraction failures, and a missing save folder, are shown as errors with no metrics. Every data view shows the save name, in-game date and how long ago the file was written (refreshed on a timer). Connection checks stay on the App Diagnostics page.
 
 Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
+
+## In-game overlay (Windows)
+
+`ParadoxHelper.App/Overlay` hosts a topmost, non-activating Avalonia panel over the game window when the overlay is enabled in settings (off by default). Visibility follows foreground: the configured game process, or the overlay HWND while interactive mode is on. Global hotkeys use `RegisterHotKey`; defaults are `Ctrl+Shift+O` (visibility) and `Ctrl+Shift+I` (interactive / click-through). Passive mode applies `WS_EX_TRANSPARENT` so clicks reach the game; interactive mode removes it so the panel receives input. Win32 interop is gated with `OperatingSystem.IsWindows()`.

@@ -66,4 +66,30 @@ public sealed class OverlayControllerTests
             Assert.NotNull(controller.Start("notepad", new Border()));
         }
     }
+
+    [AvaloniaFact]
+    public void Foreground_source_drives_effective_visibility_on_windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var source = new FakeForegroundWindowSource(new ForegroundInfo(new IntPtr(9), "notepad"));
+        using var controller = new OverlayController(source, registerHotkeys: false);
+        Assert.Null(controller.Start("notepad", new Border { Width = 120, Height = 80 }, userWantsVisibleInitially: true));
+        controller.UpdateForegroundVisibility();
+        Assert.True(controller.IsEffectivelyVisible);
+
+        source.Set(new ForegroundInfo(new IntPtr(10), "chrome"));
+        controller.UpdateForegroundVisibility();
+        Assert.False(controller.IsEffectivelyVisible);
+
+        var overlayHwnd = new IntPtr(0xBEEF);
+        controller.SetOverlayWindowHandleForTests(overlayHwnd);
+        controller.SetInteractiveModeForTests(interactive: true);
+        source.Set(new ForegroundInfo(overlayHwnd, "ParadoxHelper"));
+        controller.UpdateForegroundVisibility();
+        Assert.True(controller.IsEffectivelyVisible);
+    }
 }

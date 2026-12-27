@@ -10,7 +10,7 @@ public sealed record AppSettings
     public bool OverlayEnabled { get; init; }
     public Dictionary<string, string> OverlayHotkeys { get; init; } = new()
     {
-        ["ToggleVisibility"] = "Ctrl+Shift+Space",
+        ["ToggleVisibility"] = "Ctrl+Shift+O",
         ["ToggleInteraction"] = "Ctrl+Shift+I"
     };
     public Dictionary<string, Dictionary<string, JsonElement>> PluginSettings { get; init; } = new();

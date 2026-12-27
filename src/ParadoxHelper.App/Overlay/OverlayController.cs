@@ -6,7 +6,7 @@ namespace ParadoxHelper.App.Overlay;
 
 public sealed class OverlayController : IDisposable
 {
-    public const string DefaultVisibilityHotkey = "Ctrl+Shift+Space";
+    public const string DefaultVisibilityHotkey = "Ctrl+Shift+O";
     public const string DefaultInteractiveHotkey = "Ctrl+Shift+I";
     public const string UnavailableMessage = "Overlay unavailable on this OS.";
 
@@ -97,6 +97,8 @@ public sealed class OverlayController : IDisposable
 
     public void Stop()
     {
+        _running = false;
+
         _foregroundTimer?.Dispose();
         _foregroundTimer = null;
         _hotkeyHost?.Dispose();
@@ -107,8 +109,6 @@ public sealed class OverlayController : IDisposable
             _window.Close();
             _window = null;
         }
-
-        _running = false;
         _userWantsVisible = false;
         _content = null;
     }
@@ -167,6 +167,12 @@ public sealed class OverlayController : IDisposable
     }
 
     public void Dispose() => Stop();
+
+    internal IntPtr OverlayWindowHandle => _window?.GetWindowHandle() ?? IntPtr.Zero;
+
+    internal void SetOverlayWindowHandleForTests(IntPtr hwnd) => _window?.SetWindowHandleForTests(hwnd);
+
+    internal void SetInteractiveModeForTests(bool interactive) => _window?.SetInteractiveModeForTests(interactive);
 
     internal void UpdateForegroundVisibility()
     {
