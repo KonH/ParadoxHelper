@@ -32,11 +32,5 @@ try {
     Write-Host "Installed rakaly $Version to $OutDir\rakaly.exe"
 }
 finally {
-    # Only remove the unique directory created by this invocation.
-    $resolvedTemp = [IO.Path]::GetFullPath($tempDir.FullName)
-    $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
-    if (-not $resolvedTemp.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Refusing to remove temporary directory outside TEMP: $resolvedTemp"
-    }
-    Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
+    Remove-Item -LiteralPath $tempDir.FullName -Recurse -Force
 }

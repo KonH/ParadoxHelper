@@ -6,10 +6,11 @@ namespace ParadoxHelper.Eu5.Tests.Saves;
 [Trait("Category", "Integration")]
 public sealed class RakalyIntegrationTests
 {
+    private const string SampleSavePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample.eu5";
+
     [Fact]
     public async Task Reports_pinned_version() =>
         Assert.Equal("0.8.29", await new RakalyRunner().GetVersionAsync());
-    private const string SampleSavePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample.eu5";
 
     [Fact]
     public void Melts_sample_save_and_reads_metadata_version()
