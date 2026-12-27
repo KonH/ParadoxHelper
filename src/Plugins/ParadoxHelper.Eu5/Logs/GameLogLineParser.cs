@@ -4,7 +4,6 @@ namespace ParadoxHelper.Eu5.Logs;
 
 public sealed partial class GameLogLineParser
 {
-    // Expedition waypoint failures and savegame repair lines remain General.
     [GeneratedRegex(@"^\[\d{2}:\d{2}:\d{2}\]\[[^\]]+\]: (.*)$")]
     private static partial Regex LogMessageRegex();
 
@@ -103,6 +102,7 @@ public sealed partial class GameLogLineParser
         if (message.StartsWith("REVOLT:", StringComparison.Ordinal))
             return GameLogEventCategory.Revolt;
 
+        // Expedition waypoint failures and savegame repair lines remain General.
         return GameLogEventCategory.General;
     }
 }
