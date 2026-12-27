@@ -1,0 +1,50 @@
+SAV0300
+metadata={
+	date=1530.4.1
+	playthrough_id="m"
+	playthrough_name="Sweden"
+	save_label="Autosave"
+	version="1.4.7"
+	flag="JAP_monarchy={ pattern=\"x.dds\" }"
+	player_country_name="Sweden"
+}
+countries={
+	tags={
+		3=SWE
+	}
+	database={
+		3={
+			government={
+				type=monarchy
+				ruler=5
+			}
+			currency_data={
+				gold=1
+				government_power=80
+			}
+			owned_locations={
+				1
+			}
+			capital=1
+		}
+	}
+}
+character_db={
+	database={
+		5={
+			first_name="name_gustav"
+			last_name="Vasa"
+		}
+	}
+}
+played_country={
+	country=3
+}
+locations={
+	locations={
+		1={
+			owner=3
+			market=0
+		}
+	}
+}

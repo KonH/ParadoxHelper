@@ -236,6 +236,65 @@ public sealed class ClausewitzReaderTests
     }
 
     [Fact]
+    public void SkipValue_skips_unquoted_scalar_on_fast_path()
+    {
+        using var reader = FromString("a=novgorod b=2");
+        Assert.Equal("a", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("2", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void SkipValue_skips_comment_before_value()
+    {
+        using var reader = FromString("a=# c\n  9\nb=1");
+        Assert.Equal("a", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+    }
+
+    [Fact]
+    public void SkipValue_after_PeekToken_skips_quoted_and_block()
+    {
+        using var reader = FromString("a=\"dna\" b={ x=1 } c=ok");
+        Assert.Equal("a", reader.ReadToken().Text);
+        reader.ReadToken();
+        Assert.Equal(ClausewitzTokenKind.Quoted, reader.PeekToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+        reader.ReadToken();
+        Assert.Equal(ClausewitzTokenKind.OpenBrace, reader.PeekToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("c", reader.ReadToken().Text);
+    }
+
+    [Fact]
+    public void SkipValue_on_close_brace_reports_position()
+    {
+        using var reader = FromString("a=}");
+        Assert.Equal("a", reader.ReadToken().Text);
+        reader.ReadToken();
+        var ex = Assert.Throws<ClausewitzParseException>(() => reader.SkipValue());
+        Assert.Equal(1, ex.Line);
+        Assert.Equal(3, ex.Column);
+    }
+
+    [Fact]
+    public void SkipValue_at_eof_reports_position()
+    {
+        using var reader = FromString("a=");
+        Assert.Equal("a", reader.ReadToken().Text);
+        reader.ReadToken();
+        var ex = Assert.Throws<ClausewitzParseException>(() => reader.SkipValue());
+        Assert.Equal(1, ex.Line);
+        Assert.Contains("end of input", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void SkipValue_ignores_comment_containing_brace()
     {
         using var reader = FromString("a={ x=1 # }\n y=2 } b=ok");

@@ -4,616 +4,450 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     public Eu5Snapshot Extract(TextReader meltedText)
     {
         ArgumentNullException.ThrowIfNull(meltedText);
         using var reader = new ClausewitzReader(meltedText, leaveOpen: true);
-        var scan = new Eu5ClausewitzScan(reader);
+        var parse = new Eu5SnapshotParse(reader);
         var state = new State();
-        scan.SkipSavHeader();
-        while (scan.TryReadTopLevelKey(out var key))
+        parse.SkipSavHeader();
+        while (parse.TryTopLevel(out var key))
         {
             switch (key)
             {
                 case "metadata":
-                    ReadMetadata(scan, state);
+                    ReadMetadata(parse, state);
                     break;
                 case "ironman_manager":
-                    ReadIronman(scan, state);
+                    ReadIronman(parse, state);
                     break;
                 case "loan_manager":
-                    ReadLoans(scan, state);
+                    parse.ReadDatabase((id, node) =>
+                    {
+                        var borrower = node.OptInt("borrower", parse);
+                        var amount = node.OptDouble("amount", parse);
+                        if (borrower is { } b && amount is { } a)
+                        {
+                            state.Loans.Add((b, a));
+                        }
+                    });
                     break;
                 case "culture_manager":
-                    ReadCultures(scan, state);
+                    parse.ReadDatabase((id, node) =>
+                    {
+                        var name = node.OptScalar("culture_definition", parse) ?? node.OptScalar("name", parse);
+                        if (name is not null)
+                        {
+                            state.Cultures[id] = name;
+                        }
+                    });
                     break;
                 case "character_db":
-                    ReadCharacters(scan, state);
+                    ReadCharacters(parse, state);
                     break;
                 case "religion_manager":
-                    ReadReligions(scan, state);
+                    parse.ReadDatabase((id, node) =>
+                    {
+                        var name = node.OptScalar("key", parse) ?? node.OptScalar("name", parse) ?? node.OptScalar("definition", parse);
+                        if (name is not null)
+                        {
+                            state.Religions[id] = name;
+                        }
+                    });
                     break;
                 case "estate_manager":
-                    ReadEstates(scan, state);
+                    parse.ReadDatabaseEntries(_ => state.Estates.Add(ReadEstate(parse)));
                     break;
                 case "countries":
-                    ReadCountries(scan, state);
+                    ReadCountries(parse, state);
                     break;
                 case "market_manager":
-                    ReadMarkets(scan, state);
+                    ReadMarkets(parse, state);
                     break;
                 case "diplomacy_manager":
-                    ReadDiplomacy(scan, state);
+                    ReadDiplomacy(parse, state);
                     break;
                 case "war_manager":
-                    ReadWars(scan, state);
+                    ReadWars(parse, state);
                     break;
                 case "locations":
-                    ReadLocations(scan, state);
+                    ReadLocations(parse, state);
                     break;
                 case "played_country":
-                    ReadPlayedCountry(scan, state);
+                    parse.ReadObject(field =>
+                    {
+                        if (field == "country")
+                        {
+                            state.PlayedCountryId = parse.ReadInt();
+                        }
+                        else
+                        {
+                            parse.Skip();
+                        }
+                    });
                     break;
                 default:
-                    scan.SkipValue();
+                    parse.Skip();
                     break;
             }
         }
 
-        return Build(state);
+        return Build(state, parse);
     }
 
-    private static void ReadMetadata(Eu5ClausewitzScan scan, State state)
+    private static void ReadMetadata(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
+        parse.ReadObject(key =>
         {
             switch (key)
             {
                 case "date":
-                    state.Date = scan.ReadScalar();
+                    state.Date = parse.ReadScalar();
                     break;
                 case "version":
-                    state.GameVersion = scan.ReadScalar();
+                    state.GameVersion = parse.ReadScalar();
                     break;
                 case "playthrough_name":
-                    state.PlaythroughName = scan.ReadScalar();
+                    state.PlaythroughName = parse.ReadScalar();
                     break;
                 case "playthrough_id":
-                    state.PlaythroughId = scan.ReadScalar();
+                    state.PlaythroughId = parse.ReadScalar();
                     break;
                 case "save_label":
-                    state.SaveLabel = scan.ReadScalar();
+                    state.SaveLabel = parse.ReadScalar();
                     break;
                 case "player_country_name":
-                    state.PlayerName = scan.ReadScalar();
+                    state.PlayerName = parse.ReadScalar();
                     break;
                 case "flag":
-                    state.PlayerTag = TagFromFlag(scan.ReadScalar());
+                    state.FlagPrefix = FlagPrefix(parse.ReadScalar());
                     break;
                 default:
-                    scan.SkipValue();
+                    parse.Skip();
                     break;
             }
         });
     }
 
-    private static void ReadIronman(Eu5ClausewitzScan scan, State state)
+    private static void ReadIronman(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
+        parse.ReadObject(key =>
         {
             if (key is "ironman" or "is_ironman")
             {
-                state.Ironman = scan.ReadYesNo();
+                state.Ironman = parse.ReadYesNo();
             }
             else
             {
-                scan.SkipValue();
+                parse.Skip();
             }
         });
     }
 
-    private static void ReadLoans(Eu5ClausewitzScan scan, State state)
+    private static void ReadCharacters(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
+        parse.ReadDatabaseEntries(id =>
         {
-            if (key != "database")
+            string? first = null;
+            string? last = null;
+            var dead = false;
+            parse.ReadObject(field =>
             {
-                scan.SkipValue();
-                return;
-            }
-
-            scan.ReadObject(id =>
-            {
-                if (scan.IsNoneValue())
+                switch (field)
                 {
-                    scan.SkipValue();
-                    return;
-                }
-
-                int? borrower = null;
-                double amount = 0;
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "amount":
-                            amount = scan.ReadDouble();
-                            break;
-                        case "borrower":
-                            borrower = scan.ReadIntOrNull();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (borrower is { } idValue)
-                {
-                    state.Loans.Add((idValue, amount));
+                    case "first_name":
+                        first = parse.ReadScalar();
+                        break;
+                    case "last_name":
+                        last = parse.ReadScalar();
+                        break;
+                    case "death_data":
+                        dead = true;
+                        parse.Skip();
+                        break;
+                    default:
+                        parse.Skip();
+                        break;
                 }
             });
-        });
-    }
-
-    private static void ReadCultures(Eu5ClausewitzScan scan, State state)
-    {
-        scan.ReadObject(key =>
-        {
-            if (key != "database")
+            if (!dead)
             {
-                scan.SkipValue();
-                return;
+                state.Characters[id] = (first, last);
             }
-
-            scan.ReadObject(idText =>
-            {
-                if (!scan.TryParseInt(idText, out var id) || scan.IsNoneValue())
-                {
-                    scan.SkipValue();
-                    return;
-                }
-
-                string? name = null;
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "culture_definition":
-                            name = scan.ReadScalar();
-                            break;
-                        case "name":
-                            name ??= scan.ReadScalar();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (name is not null)
-                {
-                    state.Cultures[id] = name;
-                }
-            });
         });
     }
 
-    private static void ReadReligions(Eu5ClausewitzScan scan, State state)
+    private static EstateDraft ReadEstate(Eu5SnapshotParse parse)
     {
-        scan.ReadObject(key =>
+        string type = "";
+        var country = 0;
+        double? satisfaction = null, wealth = null, gold = null;
+        bool? exists = null;
+        parse.ReadObject(field =>
         {
-            if (key != "database")
+            switch (field)
             {
-                scan.SkipValue();
-                return;
+                case "estate_type":
+                    type = parse.ReadScalar();
+                    break;
+                case "country":
+                    country = parse.ReadInt();
+                    break;
+                case "satisfaction":
+                    satisfaction = parse.ReadDouble();
+                    break;
+                case "wealth_impact":
+                    wealth = parse.ReadDouble();
+                    break;
+                case "gold":
+                    gold = parse.ReadDouble();
+                    break;
+                case "existence":
+                    exists = parse.ReadYesNo();
+                    break;
+                default:
+                    parse.Skip();
+                    break;
             }
-
-            scan.ReadObject(idText =>
-            {
-                if (!scan.TryParseInt(idText, out var id) || scan.IsNoneValue())
-                {
-                    scan.SkipValue();
-                    return;
-                }
-
-                string? name = null;
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "key":
-                        case "name":
-                        case "definition":
-                            name ??= scan.ReadScalar();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (name is not null)
-                {
-                    state.Religions[id] = name;
-                }
-            });
         });
+        return new EstateDraft(type, country, satisfaction, wealth, gold, exists);
     }
 
-    private static void ReadCharacters(Eu5ClausewitzScan scan, State state)
+    private static void ReadCountries(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
-        {
-            if (key != "database")
-            {
-                scan.SkipValue();
-                return;
-            }
-
-            scan.ReadObject(idText =>
-            {
-                if (!scan.TryParseInt(idText, out var id) || scan.IsNoneValue())
-                {
-                    scan.SkipValue();
-                    return;
-                }
-
-                string first = "";
-                string last = "";
-                var dead = false;
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "first_name":
-                            first = scan.ReadScalar();
-                            break;
-                        case "last_name":
-                            last = scan.ReadScalar();
-                            break;
-                        case "death_data":
-                            dead = true;
-                            scan.SkipValue();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (!dead)
-                {
-                    state.Characters[id] = (first, last);
-                }
-            });
-        });
-    }
-
-    private static void ReadEstates(Eu5ClausewitzScan scan, State state)
-    {
-        scan.ReadObject(key =>
-        {
-            if (key != "database")
-            {
-                scan.SkipValue();
-                return;
-            }
-
-            scan.ReadObject(idText =>
-            {
-                if (scan.IsNoneValue())
-                {
-                    scan.SkipValue();
-                    return;
-                }
-
-                var estate = new EstateDraft();
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "estate_type":
-                            estate.Type = scan.ReadScalar();
-                            break;
-                        case "country":
-                            estate.CountryId = scan.ReadInt();
-                            break;
-                        case "satisfaction":
-                            estate.Satisfaction = scan.ReadDouble();
-                            break;
-                        case "wealth_impact":
-                            estate.WealthImpact = scan.ReadDoubleOrNull();
-                            break;
-                        case "gold":
-                            estate.Gold = scan.ReadDoubleOrNull();
-                            break;
-                        case "existence":
-                            estate.Exists = scan.ReadYesNo();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                state.Estates.Add(estate);
-            });
-        });
-    }
-
-    private static void ReadCountries(Eu5ClausewitzScan scan, State state)
-    {
-        scan.ReadObject(key =>
+        parse.ReadObject(key =>
         {
             switch (key)
             {
                 case "tags":
-                    state.Tags = scan.ReadIntToScalarMap();
-                    if (state.PlayerTag.Length > 0)
+                    parse.ReadObject(idText =>
                     {
-                        foreach (var pair in state.Tags)
-                        {
-                            if (string.Equals(pair.Value, state.PlayerTag, StringComparison.OrdinalIgnoreCase))
-                            {
-                                state.PlayerId = pair.Key;
-                                break;
-                            }
-                        }
-                    }
-
+                        state.Tags[parse.ParseInt(idText)] = parse.ReadScalar();
+                    });
+                    ResolveFlagCandidate(state);
                     break;
                 case "database":
-                    scan.ReadObject(idText =>
+                    parse.ReadObject(idText =>
                     {
-                        if (!scan.TryParseInt(idText, out var id) || scan.IsNoneValue())
+                        if (parse.IsNone())
                         {
-                            scan.SkipValue();
+                            parse.Skip();
                             return;
                         }
 
-                        state.Countries[id] = ReadCountry(scan, id);
+                        var id = parse.ParseInt(idText);
+                        state.Countries[id] = ReadCountry(parse, id);
                     });
                     break;
                 default:
-                    scan.SkipValue();
+                    parse.Skip();
                     break;
             }
         });
     }
 
-    private static CountryDraft ReadCountry(Eu5ClausewitzScan scan, int id)
+    private static CountryDraft ReadCountry(Eu5SnapshotParse parse, int id)
     {
         var country = new CountryDraft { Id = id };
-        scan.ReadObject(key =>
+        parse.ReadObject(key =>
         {
             switch (key)
             {
-                case "country_name":
-                case "flag":
-                case "original_tag":
-                {
-                    var tag = scan.ReadScalarOrNamedObject();
-                    if (tag.Length > 0)
-                    {
-                        country.Tag = tag;
-                    }
-
-                    break;
-                }
-                case "country_type":
-                    country.CountryType = scan.ReadOptionalScalar() ?? country.CountryType;
-                    break;
                 case "currency_data":
-                    scan.ReadObject(field =>
-                    {
-                        switch (field)
-                        {
-                            case "gold":
-                                country.Gold = scan.ReadDoubleOrNull();
-                                break;
-                            case "manpower":
-                                country.Manpower = scan.ReadDoubleOrNull();
-                                break;
-                            case "sailors":
-                                country.Sailors = scan.ReadDoubleOrNull();
-                                break;
-                            case "stability":
-                                country.Stability = scan.ReadDoubleOrNull();
-                                break;
-                            case "prestige":
-                                country.Prestige = scan.ReadDoubleOrNull();
-                                break;
-                            case "government_power":
-                                country.GovernmentPower = scan.ReadDoubleOrNull();
-                                break;
-                            case "war_exhaustion":
-                                country.WarExhaustion = scan.ReadDoubleOrNull();
-                                break;
-                            case "inflation":
-                                country.Inflation = scan.ReadDoubleOrNull();
-                                break;
-                            default:
-                                scan.SkipValue();
-                                break;
-                        }
-                    });
+                    ReadCurrency(parse.Value(), parse, country);
                     break;
                 case "government":
-                    scan.ReadObject(field =>
-                    {
-                        switch (field)
-                        {
-                            case "type":
-                                country.GovernmentType = scan.ReadOptionalScalar() ?? country.GovernmentType;
-                                break;
-                            case "active_regent":
-                                country.RegentId = scan.ReadIntOrNull();
-                                break;
-                            case "implemented_reforms":
-                                scan.ReadObject(
-                                    _ => scan.SkipValue(),
-                                    onUnkeyedObject: () =>
-                                    {
-                                        scan.ReadObject(reformKey =>
-                                        {
-                                            if (reformKey == "object")
-                                            {
-                                                country.Reforms.Add(scan.ReadScalar());
-                                            }
-                                            else
-                                            {
-                                                scan.SkipValue();
-                                            }
-                                        });
-                                    });
-                                break;
-                            default:
-                                scan.SkipValue();
-                                break;
-                        }
-                    });
+                    ReadGovernment(parse, country);
                     break;
                 case "economy":
-                    scan.ReadObject(field =>
-                    {
-                        switch (field)
-                        {
-                            case "income":
-                                country.Income = scan.ReadDoubleOrNull();
-                                break;
-                            case "expense":
-                                country.Expense = scan.ReadDoubleOrNull();
-                                break;
-                            default:
-                                scan.SkipValue();
-                                break;
-                        }
-                    });
+                    var economy = parse.Value();
+                    country.Income = economy.OptDouble("income", parse);
+                    country.Expense = economy.OptDouble("expense", parse);
                     break;
                 case "primary_culture":
-                    country.CultureId = scan.ReadIntOrNull();
+                    country.CultureId = parse.ReadInt();
                     break;
                 case "primary_religion":
-                    country.ReligionId = scan.ReadIntOrNull();
+                    country.ReligionId = parse.ReadInt();
                     break;
                 case "capital":
-                    country.Capital = scan.ReadIntOrNull();
+                    country.Capital = parse.ReadInt();
                     break;
                 case "last_months_population":
-                    country.Population = scan.ReadDoubleOrNull();
+                    country.Population = parse.ReadDouble();
                     break;
                 case "last_month_maintenance":
-                    country.ExpenseBreakdown = scan.ReadNamedAmounts();
+                    country.Maintenance = parse.Value().NamedAmounts(parse);
                     break;
                 case "last_month_produced":
-                    country.ProducedGoods = scan.ReadNamedAmounts();
+                    country.Produced = parse.Value().NamedAmounts(parse);
+                    break;
+                case "last_months_tax_income":
+                case "last_months_tariff_income":
+                case "last_months_subject_tax":
+                case "monthly_trade_balance":
+                case "last_months_burgher_tariff_revenue":
+                    country.IncomeParts.Add(new Eu5NamedAmount(key, parse.ReadDouble()));
                     break;
                 case "great_power":
-                    country.GreatPower = scan.ReadYesNo();
+                    country.GreatPower = parse.ReadYesNo();
                     break;
                 case "great_power_rank":
-                    country.GreatPowerRank = scan.ReadIntOrNull();
+                    country.GreatPowerRank = parse.ReadInt();
                     break;
                 case "units":
-                    country.UnitCount = scan.CountUnkeyedScalarsInObject();
+                    country.UnitCount = parse.CountScalars();
                     break;
                 case "owned_subunits":
-                    country.SubunitCount = scan.CountUnkeyedScalarsInObject();
+                    country.SubunitCount = parse.CountScalars();
                     break;
                 case "owned_locations":
-                    country.LocationCount = scan.CountUnkeyedScalarsInObject();
-                    break;
-                case "amount_of_location_rank":
-                    var ranks = 0;
-                    scan.ReadObject(_ =>
-                    {
-                        ranks += scan.ReadIntOrNull() ?? 0;
-                    });
-                    if (country.LocationCount == 0)
-                    {
-                        country.LocationCount = ranks;
-                    }
-
+                    country.LocationCount = parse.CountScalars();
                     break;
                 case "expected_army_size":
-                    country.ExpectedArmySize = scan.ReadDoubleOrNull();
+                    country.ExpectedArmySize = parse.ReadDouble();
                     break;
                 case "expected_navy_size":
-                    country.ExpectedNavySize = scan.ReadDoubleOrNull();
+                    country.ExpectedNavySize = parse.ReadDouble();
                     break;
                 case "max_manpower":
-                    country.MaxManpower = scan.ReadDoubleOrNull();
+                    country.MaxManpower = parse.ReadDouble();
                     break;
                 case "max_sailors":
-                    country.MaxSailors = scan.ReadDoubleOrNull();
+                    country.MaxSailors = parse.ReadDouble();
+                    break;
+                case "country_type":
+                    country.CountryType = parse.ReadScalar();
                     break;
                 default:
-                    scan.SkipValue();
+                    parse.Skip();
                     break;
             }
         });
         return country;
     }
 
-    private static void ReadMarkets(Eu5ClausewitzScan scan, State state)
+    private static void ReadCurrency(ClausewitzNode node, Eu5SnapshotParse parse, CountryDraft country)
     {
-        scan.ReadObject(key =>
+        country.Gold = node.OptDouble("gold", parse);
+        country.Manpower = node.OptDouble("manpower", parse);
+        country.Sailors = node.OptDouble("sailors", parse);
+        country.Stability = node.OptDouble("stability", parse);
+        country.Prestige = node.OptDouble("prestige", parse);
+        country.GovernmentPower = node.OptDouble("government_power", parse);
+        country.WarExhaustion = node.OptDouble("war_exhaustion", parse);
+        country.Inflation = node.OptDouble("inflation", parse);
+    }
+
+    private static void ReadGovernment(Eu5SnapshotParse parse, CountryDraft country)
+    {
+        parse.ReadObject(key =>
         {
-            if (key != "database")
+            switch (key)
             {
-                scan.SkipValue();
-                return;
-            }
-
-            scan.ReadObject(idText =>
-            {
-                if (!scan.TryParseInt(idText, out var id) || scan.IsNoneValue())
-                {
-                    scan.SkipValue();
-                    return;
-                }
-
-                var market = new MarketDraft { Id = id };
-                scan.ReadObject(field =>
-                {
-                    switch (field)
+                case "type":
+                    country.GovernmentType = parse.ReadScalar();
+                    break;
+                case "ruler":
+                    country.RulerId = parse.ReadInt();
+                    break;
+                case "active_regent":
+                    country.RegentId = parse.ReadInt();
+                    break;
+                case "implemented_reforms":
+                    foreach (var child in parse.Value().Children())
                     {
-                        case "center":
-                            market.Center = scan.ReadIntOrNull();
-                            break;
-                        case "price":
-                            market.Price = scan.ReadDoubleOrNull();
-                            break;
-                        case "population":
-                            market.Population = scan.ReadDoubleOrNull();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
+                        var name = child.OptScalar("object", parse);
+                        if (name is not null)
+                        {
+                            country.Reforms.Add(name);
+                        }
                     }
-                });
-                state.Markets[id] = market;
-            });
+
+                    break;
+                default:
+                    parse.Skip();
+                    break;
+            }
         });
     }
 
-    private static void ReadDiplomacy(Eu5ClausewitzScan scan, State state)
+    private static void ReadMarkets(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
+        parse.ReadDatabaseEntries(id =>
+        {
+            var market = new MarketDraft { Id = id };
+            parse.ReadObject(field =>
+            {
+                switch (field)
+                {
+                    case "center":
+                        market.Center = parse.ReadInt();
+                        break;
+                    case "price":
+                        market.FoodPrice = parse.ReadDouble();
+                        break;
+                    case "population":
+                        market.Population = parse.ReadDouble();
+                        break;
+                    case "goods":
+                        parse.ReadObject(good =>
+                        {
+                            double? price = null, supply = null, demand = null;
+                            parse.ReadObject(member =>
+                            {
+                                switch (member)
+                                {
+                                    case "price":
+                                        price = parse.ReadDouble();
+                                        break;
+                                    case "supply":
+                                        supply = parse.ReadDouble();
+                                        break;
+                                    case "demand":
+                                        demand = parse.ReadDouble();
+                                        break;
+                                    default:
+                                        parse.Skip();
+                                        break;
+                                }
+                            });
+                            if (price is { } p)
+                            {
+                                market.Goods.Add(new Eu5GoodPrice(good, p, supply, demand));
+                            }
+                        });
+                        break;
+                    default:
+                        parse.Skip();
+                        break;
+                }
+            });
+            state.Markets[id] = market;
+        });
+    }
+
+    private static void ReadDiplomacy(Eu5SnapshotParse parse, State state)
+    {
+        parse.ReadObject(key =>
         {
             switch (key)
             {
                 case "scripted_mutual":
                 case "scripted_oneway":
                 case "dependency":
-                    ReadScriptedLink(scan, state, key);
+                    ReadLink(parse, state, key);
                     break;
                 default:
-                    if (scan.TryParseInt(key, out var countryId))
+                    if (parse.TryParseInt(key, out var id))
                     {
-                        ReadDiplomacyCountry(scan, state, countryId);
+                        ReadDiplomacyCountry(parse, state, id);
                     }
                     else
                     {
-                        scan.SkipValue();
+                        parse.Skip();
                     }
 
                     break;
@@ -621,525 +455,378 @@ public sealed class Eu5SnapshotExtractor
         });
     }
 
-    private static void ReadDiplomacyCountry(Eu5ClausewitzScan scan, State state, int countryId)
+    private static void ReadDiplomacyCountry(Eu5SnapshotParse parse, State state, int countryId)
     {
-        var isPlayer = state.PlayerId is { } player && player == countryId;
-        if (!isPlayer)
-        {
-            scan.SkipValue();
-            return;
-        }
-
-        scan.ReadObject(key =>
+        var keepRelations = state.FlagCandidateId == countryId;
+        parse.ReadObject(key =>
         {
             switch (key)
             {
                 case "rivals_2":
-                    scan.ReadObject(field =>
+                    parse.ReadObject(field =>
                     {
                         if (field != "list")
                         {
-                            scan.SkipValue();
+                            parse.Skip();
                             return;
                         }
 
-                        scan.ReadObject(
-                            _ => scan.SkipValue(),
+                        parse.ReadObject(
+                            _ => parse.Skip(),
                             onUnkeyedObject: () =>
                             {
-                                scan.ReadObject(entryKey =>
+                                var node = parse.Value();
+                                var rival = node.OptInt("country", parse);
+                                if (rival is { } r)
                                 {
-                                    if (entryKey == "country")
-                                    {
-                                        var rivalId = scan.ReadIntOrNull();
-                                        if (rivalId is { } id)
-                                        {
-                                            state.RivalIds.Add(id);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        scan.SkipValue();
-                                    }
-                                });
+                                    state.Rivals.GetOrAdd(countryId).Add(r);
+                                }
                             });
                     });
                     break;
+                case "enemies":
+                    parse.ReadObject(_ => parse.Skip(), unkeyed => state.Enemies.GetOrAdd(countryId).Add(parse.ParseInt(unkeyed)));
+                    break;
                 case "relations":
-                    scan.ReadObject(otherIdText =>
+                    if (!keepRelations)
                     {
-                        if (!scan.TryParseInt(otherIdText, out var otherId))
-                        {
-                            scan.SkipValue();
-                            return;
-                        }
+                        parse.Skip();
+                        break;
+                    }
 
+                    parse.ReadObject(otherText =>
+                    {
+                        var other = parse.ParseInt(otherText);
                         string? disposition = null;
-                        var opinion = 0d;
-                        scan.ReadObject(field =>
+                        double? opinion = null;
+                        parse.ReadObject(field =>
                         {
                             switch (field)
                             {
                                 case "disposition":
-                                    disposition = scan.ReadScalar();
+                                    disposition = parse.ReadScalar();
                                     break;
                                 case "timed_biases":
-                                    scan.ReadObject(bias =>
+                                    parse.ReadObject(bias =>
                                     {
                                         if (bias != "Opinion")
                                         {
-                                            scan.SkipValue();
+                                            parse.Skip();
                                             return;
                                         }
 
-                                        scan.ReadObject(
-                                            _ => scan.SkipValue(),
+                                        var sum = 0d;
+                                        var any = false;
+                                        parse.ReadObject(
+                                            _ => parse.Skip(),
                                             onUnkeyedObject: () =>
                                             {
-                                                scan.ReadObject(entryKey =>
+                                                var entry = parse.Value();
+                                                var value = entry.OptDouble("value", parse);
+                                                if (value is { } v)
                                                 {
-                                                    if (entryKey == "value")
-                                                    {
-                                                        opinion += scan.ReadDoubleOrNull() ?? 0;
-                                                    }
-                                                    else
-                                                    {
-                                                        scan.SkipValue();
-                                                    }
-                                                });
+                                                    sum += v;
+                                                    any = true;
+                                                }
                                             });
+                                        if (any)
+                                        {
+                                            opinion = (opinion ?? 0) + sum;
+                                        }
                                     });
                                     break;
                                 default:
-                                    scan.SkipValue();
+                                    parse.Skip();
                                     break;
                             }
                         });
-                        state.Relations[otherId] = (disposition, opinion);
+                        state.Relations[other] = (disposition, opinion);
                     });
                     break;
                 default:
-                    scan.SkipValue();
+                    parse.Skip();
                     break;
             }
         });
     }
 
-    private static void ReadScriptedLink(Eu5ClausewitzScan scan, State state, string kind)
+    private static void ReadLink(Eu5SnapshotParse parse, State state, string kind)
     {
-        int? first = null;
-        int? second = null;
+        var node = parse.Value();
+        var first = node.OptInt("first", parse);
+        var second = node.OptInt("second", parse);
         string? relation = null;
-        scan.ReadObject(key =>
+        if (node.TryGet("named_targets", out var targets))
         {
-            switch (key)
+            foreach (var target in targets.Children())
             {
-                case "first":
-                    first = scan.ReadIntOrNull();
-                    break;
-                case "second":
-                    second = scan.ReadIntOrNull();
-                    break;
-                case "named_targets":
-                    scan.ReadObject(
-                        _ => scan.SkipValue(),
-                        onUnkeyedObject: () =>
-                        {
-                            scan.ReadObject(entryKey =>
-                            {
-                                if (entryKey == "target")
-                                {
-                                    scan.ReadObject(targetKey =>
-                                    {
-                                        if (targetKey == "object")
-                                        {
-                                            relation = scan.ReadScalar();
-                                        }
-                                        else
-                                        {
-                                            scan.SkipValue();
-                                        }
-                                    });
-                                }
-                                else
-                                {
-                                    scan.SkipValue();
-                                }
-                            });
-                        });
-                    break;
-                default:
-                    scan.SkipValue();
-                    break;
-            }
-        });
-
-        if (first is null || second is null || state.PlayerId is not { } player)
-        {
-            return;
-        }
-
-        if (kind == "dependency")
-        {
-            var type = relation ?? "subject";
-            if (first == player)
-            {
-                state.SubjectIds.Add((second.Value, type));
-            }
-            else if (second == player)
-            {
-                state.OverlordId = first;
+                if (target.TryGet("target", out var inner))
+                {
+                    relation = inner.OptScalar("object", parse) ?? relation;
+                }
             }
         }
-        else if (kind == "scripted_mutual"
-                 && relation == "alliance"
-                 && (first == player || second == player))
+
+        if (first is { } a && second is { } b)
         {
-            var other = first == player ? second.Value : first.Value;
-            state.AllyIds.Add(other);
+            state.Links.Add((kind, a, b, relation));
         }
     }
 
-    private static void ReadWars(Eu5ClausewitzScan scan, State state)
+    private static void ReadWars(Eu5SnapshotParse parse, State state)
     {
-        scan.ReadObject(key =>
+        parse.ReadDatabaseEntries(_ =>
         {
-            if (key != "database")
+            WarDraft? war = null;
+            parse.ReadObject(field =>
             {
-                scan.SkipValue();
-                return;
-            }
-
-            scan.ReadObject(_ =>
-            {
-                if (scan.IsNoneValue())
+                switch (field)
                 {
-                    scan.SkipValue();
-                    return;
-                }
-
-                WarDraft? war = null;
-                scan.ReadObject(field =>
-                {
-                    switch (field)
-                    {
-                        case "all":
-                            war ??= new WarDraft();
-                            ReadWarParticipants(scan, war);
-                            break;
-                        case "war_name":
-                            war ??= new WarDraft();
-                            scan.ReadObject(nameKey =>
-                            {
-                                if (nameKey == "name")
-                                {
-                                    war.Name = scan.ReadScalar();
-                                }
-                                else
-                                {
-                                    scan.SkipValue();
-                                }
-                            });
-                            break;
-                        case "original_attacker":
-                            war ??= new WarDraft();
-                            war.OriginalAttacker = scan.ReadIntOrNull();
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (war is { Participants.Count: > 0 } &&
-                    state.PlayerId is { } player &&
-                    war.Participants.Any(p => p.CountryId == player &&
-                                              (p.Status is null || p.Status == "Active")))
-                {
-                    state.Wars.Add(war);
+                    case "all":
+                        war ??= new WarDraft();
+                        parse.ReadObject(
+                            _ => parse.Skip(),
+                            onUnkeyedObject: () => war.Participants.Add(ReadParticipant(parse.Value(), parse)));
+                        break;
+                    case "war_name":
+                        war ??= new WarDraft();
+                        war.Name = parse.Value().OptScalar("name", parse) ?? "";
+                        break;
+                    case "original_attacker":
+                        war ??= new WarDraft();
+                        war.OriginalAttacker = parse.ReadInt();
+                        break;
+                    case "original_attacker_target":
+                        war ??= new WarDraft();
+                        war.OriginalDefender = parse.ReadInt();
+                        break;
+                    case "attacker_score":
+                        war ??= new WarDraft();
+                        war.AttackerScore = parse.ReadDouble();
+                        break;
+                    case "defender_score":
+                        war ??= new WarDraft();
+                        war.DefenderScore = parse.ReadDouble();
+                        break;
+                    default:
+                        parse.Skip();
+                        break;
                 }
             });
+            if (war is { Participants.Count: > 0 })
+            {
+                state.Wars.Add(war);
+            }
         });
     }
 
-    private static void ReadWarParticipants(Eu5ClausewitzScan scan, WarDraft war)
+    private static WarParticipantDraft ReadParticipant(ClausewitzNode node, Eu5SnapshotParse parse)
     {
-        scan.ReadObject(
-            _ => scan.SkipValue(),
-            onUnkeyedObject: () =>
+        IReadOnlyList<Eu5NamedAmount> score = [];
+        string? side = null;
+        if (node.TryGet("all_history", out var history))
+        {
+            foreach (var entry in history.Children())
             {
-                var participant = new WarParticipantDraft();
-                scan.ReadObject(field =>
+                if (entry.TryGet("request", out var request))
                 {
-                    switch (field)
-                    {
-                        case "country":
-                            participant.CountryId = scan.ReadInt();
-                            break;
-                        case "status":
-                            participant.Status = scan.ReadScalar();
-                            break;
-                        case "all_history":
-                            scan.ReadObject(
-                                _ => scan.SkipValue(),
-                                onUnkeyedObject: () =>
-                                {
-                                    scan.ReadObject(histKey =>
-                                    {
-                                        switch (histKey)
-                                        {
-                                            case "request":
-                                                scan.ReadObject(reqKey =>
-                                                {
-                                                    if (reqKey == "side")
-                                                    {
-                                                        participant.Side ??= scan.ReadScalar();
-                                                    }
-                                                    else
-                                                    {
-                                                        scan.SkipValue();
-                                                    }
-                                                });
-                                                break;
-                                            case "joined":
-                                                scan.ReadObject(joinKey =>
-                                                {
-                                                    if (joinKey == "score")
-                                                    {
-                                                        scan.ReadObject(scoreKey =>
-                                                        {
-                                                            if (scoreKey == "JoiningWar")
-                                                            {
-                                                                participant.Participation = scan.ReadDoubleOrNull();
-                                                            }
-                                                            else
-                                                            {
-                                                                scan.SkipValue();
-                                                            }
-                                                        });
-                                                    }
-                                                    else
-                                                    {
-                                                        scan.SkipValue();
-                                                    }
-                                                });
-                                                break;
-                                            default:
-                                                scan.SkipValue();
-                                                break;
-                                        }
-                                    });
-                                });
-                            break;
-                        default:
-                            scan.SkipValue();
-                            break;
-                    }
-                });
-                if (participant.CountryId != 0)
-                {
-                    war.Participants.Add(participant);
+                    side ??= request.OptScalar("side", parse);
                 }
-            });
+
+                if (entry.TryGet("joined", out var joined) && joined.TryGet("score", out var scoreNode))
+                {
+                    score = scoreNode.NamedAmounts(parse);
+                }
+            }
+        }
+
+        return new WarParticipantDraft(
+            node.OptInt("country", parse) ?? 0,
+            side,
+            node.OptScalar("status", parse),
+            score);
     }
 
-    private static void ReadLocations(Eu5ClausewitzScan scan, State state)
+    private static void ReadLocations(Eu5SnapshotParse parse, State state)
     {
-        var capital = state.PlayerId is { } pid && state.Countries.TryGetValue(pid, out var country)
-            ? country.Capital
-            : null;
-        scan.ReadObject(key =>
+        var capitals = state.Countries.Values.Where(c => c.Capital is not null).Select(c => c.Capital!.Value).ToHashSet();
+        parse.ReadObject(key =>
         {
             if (key != "locations")
             {
-                scan.SkipValue();
+                parse.Skip();
                 return;
             }
 
-            scan.ReadObject(idText =>
+            parse.ReadObject(idText =>
             {
-                if (!scan.TryParseInt(idText, out var id) || capital is not { } cap || id != cap || scan.IsNoneValue())
+                var id = parse.IsNone() ? -1 : parse.ParseInt(idText);
+                if (id < 0 || !capitals.Contains(id))
                 {
-                    scan.SkipValue();
+                    parse.Skip();
                     return;
                 }
-
-                scan.ReadObject(field =>
+                parse.ReadObject(field =>
                 {
                     if (field == "market")
                     {
-                        state.PlayerMarketId = scan.ReadIntOrNull();
+                        state.LocationMarket[id] = parse.ReadInt();
                     }
                     else
                     {
-                        scan.SkipValue();
+                        parse.Skip();
                     }
                 });
             });
         });
     }
 
-    private static void ReadPlayedCountry(Eu5ClausewitzScan scan, State state)
+    private static Eu5Snapshot Build(State state, Eu5SnapshotParse parse)
     {
-        scan.ReadObject(key =>
+        if (state.Tags.Count == 0)
         {
-            if (key == "country")
-            {
-                state.PlayedCountryId = scan.ReadIntOrNull();
-                if (state.PlayerId is null)
-                {
-                    state.PlayerId = state.PlayedCountryId;
-                }
-            }
-            else
-            {
-                scan.SkipValue();
-            }
-        });
-    }
+            throw new InvalidDataException("countries.tags was missing.");
+        }
 
-    private static Eu5Snapshot Build(State state)
-    {
-        var playerId = state.PlayerId ?? state.PlayedCountryId
-            ?? throw new InvalidDataException("Player country id was not found in tags, flag, or played_country.");
+        if (state.PlayedCountryId is not { } playerId)
+        {
+            throw new InvalidDataException("played_country.country was missing.");
+        }
+
+        if (state.FlagCandidateId is { } candidate && candidate != playerId)
+        {
+            throw new InvalidDataException(
+                $"metadata.flag resolved to country {candidate} but played_country.country is {playerId}.");
+        }
+
         if (!state.Countries.TryGetValue(playerId, out var playerCountry))
         {
-            throw new InvalidDataException($"Player country {playerId} was not found in countries.database.");
+            throw new InvalidDataException($"Player country {playerId} was not in countries.database.");
         }
 
-        var tag = playerCountry.Tag.Length > 0 ? playerCountry.Tag : state.PlayerTag;
-        if (tag.Length == 0 && state.Tags.TryGetValue(playerId, out var mapped))
-        {
-            tag = mapped;
-        }
-
-        Eu5Ruler? ruler = null;
-        if (playerCountry.RegentId is { } regent && state.Characters.TryGetValue(regent, out var names))
-        {
-            ruler = new Eu5Ruler(regent, names.First, names.Last);
-        }
-        else if (playerCountry.RegentId is { } regentId)
-        {
-            ruler = new Eu5Ruler(regentId, "", "");
-        }
-
+        var tag = TagOf(state, playerId, parse);
         var debt = 0d;
-        var loanCount = 0;
-        foreach (var loan in state.Loans)
+        var loans = 0;
+        foreach (var loan in state.Loans.Where(l => l.Borrower == playerId))
         {
-            if (loan.Borrower == playerId)
+            debt += loan.Amount;
+            loans++;
+        }
+
+        var player = new Eu5PlayerCountry(
+            tag,
+            playerId,
+            new Eu5Government(
+                playerCountry.GovernmentType,
+                playerCountry.Reforms,
+                Character(state, playerCountry.RulerId),
+                Character(state, playerCountry.RegentId),
+                playerCountry.GovernmentPower),
+            new Eu5Finances(
+                playerCountry.Gold,
+                playerCountry.Income,
+                playerCountry.Expense,
+                playerCountry.IncomeParts,
+                playerCountry.Maintenance,
+                loans == 0 ? null : debt,
+                loans,
+                playerCountry.Inflation),
+            new Eu5Military(
+                playerCountry.Manpower,
+                playerCountry.MaxManpower,
+                playerCountry.Sailors,
+                playerCountry.MaxSailors,
+                playerCountry.ExpectedArmySize,
+                playerCountry.ExpectedNavySize,
+                playerCountry.UnitCount,
+                playerCountry.SubunitCount,
+                playerCountry.WarExhaustion),
+            Lookup(state.Religions, playerCountry.ReligionId),
+            Lookup(state.Cultures, playerCountry.CultureId),
+            playerCountry.LocationCount,
+            playerCountry.Population,
+            playerCountry.Stability,
+            playerCountry.Prestige,
+            playerCountry.GreatPower,
+            playerCountry.GreatPowerRank,
+            playerCountry.Produced);
+
+        var rivalIds = state.Rivals.GetValueOrDefault(playerId) ?? [];
+        var enemyIds = state.Enemies.GetValueOrDefault(playerId) ?? [];
+        var allies = new List<Eu5TaggedCountry>();
+        var subjects = new List<Eu5Subject>();
+        Eu5TaggedCountry? overlord = null;
+        foreach (var (kind, first, second, relation) in state.Links)
+        {
+            if (kind == "dependency")
             {
-                debt += loan.Amount;
-                loanCount++;
+                if (first == playerId)
+                {
+                    subjects.Add(new Eu5Subject(TagOf(state, second, parse), second, relation ?? "subject"));
+                }
+                else if (second == playerId)
+                {
+                    overlord = new Eu5TaggedCountry(TagOf(state, first, parse), first);
+                }
+            }
+            else if (kind == "scripted_mutual" && relation == "alliance")
+            {
+                if (first == playerId)
+                {
+                    allies.Add(new Eu5TaggedCountry(TagOf(state, second, parse), second));
+                }
+                else if (second == playerId)
+                {
+                    allies.Add(new Eu5TaggedCountry(TagOf(state, first, parse), first));
+                }
             }
         }
 
-        var isRepublic = playerCountry.GovernmentType?.Contains("republic", StringComparison.OrdinalIgnoreCase) == true;
-        var player = new Eu5PlayerCountry(
-            Tag: tag,
-            Name: state.PlayerName,
-            CountryId: playerId,
-            GovernmentType: playerCountry.GovernmentType,
-            GovernmentReforms: playerCountry.Reforms,
-            Ruler: ruler,
-            Religion: Lookup(state.Religions, playerCountry.ReligionId),
-            Culture: Lookup(state.Cultures, playerCountry.CultureId),
-            Treasury: playerCountry.Gold,
-            Income: playerCountry.Income,
-            Expenses: playerCountry.Expense,
-            ExpenseBreakdown: playerCountry.ExpenseBreakdown,
-            Debt: loanCount == 0 ? null : debt,
-            LoanCount: loanCount,
-            Stability: playerCountry.Stability,
-            Prestige: playerCountry.Prestige,
-            Legitimacy: isRepublic ? null : playerCountry.GovernmentPower,
-            RepublicanTradition: isRepublic ? playerCountry.GovernmentPower : null,
-            Manpower: playerCountry.Manpower,
-            MaxManpower: playerCountry.MaxManpower,
-            Sailors: playerCountry.Sailors,
-            MaxSailors: playerCountry.MaxSailors,
-            ExpectedArmySize: playerCountry.ExpectedArmySize,
-            ExpectedNavySize: playerCountry.ExpectedNavySize,
-            ArmyStackCount: playerCountry.UnitCount,
-            SubunitCount: playerCountry.SubunitCount,
-            LocationCount: playerCountry.LocationCount,
-            Population: playerCountry.Population,
-            WarExhaustion: playerCountry.WarExhaustion,
-            Inflation: playerCountry.Inflation,
-            GreatPower: playerCountry.GreatPower,
-            GreatPowerRank: playerCountry.GreatPowerRank);
-
-        var rivals = DistinctTagged(state, state.RivalIds);
-        var allies = DistinctTagged(state, state.AllyIds);
-        var subjects = state.SubjectIds
-            .DistinctBy(s => s.Id)
-            .Select(s => new Eu5Subject(TagOf(state, s.Id), NameOf(state, s.Id), s.Id, s.Type))
-            .ToArray();
-        Eu5TaggedCountry? overlord = state.OverlordId is { } oid
-            ? new Eu5TaggedCountry(TagOf(state, oid), NameOf(state, oid), oid)
-            : null;
-
-        var relationIds = new HashSet<int>(state.RivalIds);
-        foreach (var id in state.AllyIds)
+        var relationIds = rivalIds.Concat(allies.Select(a => a.CountryId)).Concat(subjects.Select(s => s.CountryId)).ToHashSet();
+        if (overlord is { } o)
         {
-            relationIds.Add(id);
+            relationIds.Add(o.CountryId);
         }
 
-        foreach (var s in state.SubjectIds)
-        {
-            relationIds.Add(s.Id);
-        }
-
-        if (state.OverlordId is { } overlordId)
-        {
-            relationIds.Add(overlordId);
-        }
-
-        var relations = new List<Eu5Relation>();
-        foreach (var id in relationIds)
+        var relations = relationIds.Select(id =>
         {
             state.Relations.TryGetValue(id, out var rel);
-            relations.Add(new Eu5Relation(TagOf(state, id), NameOf(state, id), id, rel.Disposition, rel.Opinion));
-        }
+            return new Eu5Relation(TagOf(state, id, parse), id, rel.Disposition, rel.Opinion);
+        }).ToArray();
 
-        var wars = state.Wars.Select(w => new Eu5War(
-            w.Name,
-            w.OriginalAttacker is { } atk ? TagOf(state, atk) : null,
-            w.Participants.Select(p => new Eu5WarParticipant(
-                TagOf(state, p.CountryId),
-                NameOf(state, p.CountryId),
-                p.CountryId,
-                p.Side,
-                p.Status,
-                p.Participation)).ToArray())).ToArray();
+        var wars = state.Wars
+            .Where(w => w.Participants.Any(p => p.CountryId == playerId && p.Status == "Active"))
+            .Select(w => new Eu5War(
+                w.Name,
+                w.OriginalAttacker is { } atk ? TagOf(state, atk, parse) : null,
+                w.OriginalDefender is { } def ? TagOf(state, def, parse) : null,
+                w.AttackerScore,
+                w.DefenderScore,
+                w.Participants.Where(p => p.Status == "Active").Select(p =>
+                {
+                    var sum = p.Score.Count == 0 ? (double?)null : p.Score.Sum(s => s.Amount);
+                    return new Eu5WarParticipant(TagOf(state, p.CountryId, parse), p.CountryId, p.Side, p.Status, p.Score, sum);
+                }).ToArray()))
+            .ToArray();
 
         var estates = state.Estates
-            .Where(e => e.CountryId == playerId)
+            .Where(e => e.CountryId == playerId && e.Exists != false && e.Satisfaction is not null)
             .Select(e => new Eu5Estate(e.Type, e.Satisfaction, e.WealthImpact, e.Gold, e.Exists))
             .ToArray();
 
         Eu5Market? market = null;
-        if (state.PlayerMarketId is { } marketId && state.Markets.TryGetValue(marketId, out var marketDraft))
+        if (playerCountry.Capital is { } cap && state.LocationMarket.TryGetValue(cap, out var marketId) &&
+            state.Markets.TryGetValue(marketId, out var draft))
         {
-            market = new Eu5Market(
-                marketId,
-                marketDraft.Center,
-                marketDraft.Price,
-                marketDraft.Population,
-                playerCountry.ProducedGoods);
-        }
-        else if (playerCountry.ProducedGoods.Count > 0)
-        {
-            market = new Eu5Market(-1, playerCountry.Capital, null, null, playerCountry.ProducedGoods);
+            market = new Eu5Market(marketId, draft.Center, draft.FoodPrice, draft.Population, draft.Goods);
         }
 
-        var rivalSet = state.RivalIds.ToHashSet();
+        var rivalSet = rivalIds.ToHashSet();
+        var enemySet = enemyIds.ToHashSet();
         var others = state.Countries.Values
-            .Where(c => c.Id != playerId &&
-                        !string.Equals(c.CountryType, "Dummy", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(c.Tag, "DUMMY", StringComparison.OrdinalIgnoreCase))
+            .Where(c => c.Id != playerId && c.LocationCount > 0)
             .Select(c => new Eu5CountrySummary(
-                TagOf(state, c.Id),
-                NameOf(state, c.Id),
+                TagOf(state, c.Id, parse),
                 c.Id,
                 c.Gold,
                 c.Population,
@@ -1147,7 +834,7 @@ public sealed class Eu5SnapshotExtractor
                 c.ExpectedNavySize,
                 c.LocationCount,
                 rivalSet.Contains(c.Id),
-                Neighbor: false))
+                enemySet.Contains(c.Id)))
             .ToArray();
 
         return new Eu5Snapshot(
@@ -1158,42 +845,58 @@ public sealed class Eu5SnapshotExtractor
                 state.PlaythroughName,
                 state.PlaythroughId,
                 state.SaveLabel,
-                tag,
                 state.PlayerName,
                 state.Ironman),
             player,
-            new Eu5Diplomacy(allies, subjects, overlord, rivals, relations),
+            new Eu5Diplomacy(allies, subjects, overlord, rivalIds.Select(id => new Eu5TaggedCountry(TagOf(state, id, parse), id)).ToArray(), relations),
             wars,
             estates,
             market,
             others);
     }
 
-    private static IReadOnlyList<Eu5TaggedCountry> DistinctTagged(State state, List<int> ids) =>
-        ids.Distinct().Select(id => new Eu5TaggedCountry(TagOf(state, id), NameOf(state, id), id)).ToArray();
+    private static void ResolveFlagCandidate(State state)
+    {
+        if (state.FlagPrefix.Length == 0)
+        {
+            return;
+        }
 
-    private static string TagOf(State state, int id)
+        foreach (var pair in state.Tags)
+        {
+            if (string.Equals(pair.Value, state.FlagPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                state.FlagCandidateId = pair.Key;
+                return;
+            }
+        }
+    }
+
+    private static Eu5Ruler? Character(State state, int? id)
+    {
+        if (id is not { } characterId)
+        {
+            return null;
+        }
+
+        state.Characters.TryGetValue(characterId, out var names);
+        return new Eu5Ruler(characterId, names.First, names.Last);
+    }
+
+    private static string TagOf(State state, int id, Eu5SnapshotParse parse)
     {
         if (state.Tags.TryGetValue(id, out var tag))
         {
             return tag;
         }
 
-        if (state.Countries.TryGetValue(id, out var country) && country.Tag.Length > 0)
-        {
-            return country.Tag;
-        }
-
-        return id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        throw parse.Error($"Country id {id} is missing from countries.tags");
     }
-
-    private static string NameOf(State state, int id) =>
-        id == state.PlayerId ? state.PlayerName : TagOf(state, id);
 
     private static string? Lookup(Dictionary<int, string> map, int? id) =>
         id is { } value && map.TryGetValue(value, out var name) ? name : null;
 
-    private static string TagFromFlag(string flag)
+    private static string FlagPrefix(string flag)
     {
         var eq = flag.IndexOf('=');
         return eq <= 0 ? flag : flag[..eq];
@@ -1206,32 +909,30 @@ public sealed class Eu5SnapshotExtractor
         public string PlaythroughName { get; set; } = "";
         public string PlaythroughId { get; set; } = "";
         public string SaveLabel { get; set; } = "";
-        public string PlayerTag { get; set; } = "";
         public string PlayerName { get; set; } = "";
-        public bool Ironman { get; set; }
-        public int? PlayerId { get; set; }
+        public string FlagPrefix { get; set; } = "";
+        public bool? Ironman { get; set; }
+        public int? FlagCandidateId { get; set; }
         public int? PlayedCountryId { get; set; }
-        public int? PlayerMarketId { get; set; }
-        public Dictionary<int, string> Tags { get; set; } = new();
+        public Dictionary<int, string> Tags { get; } = new();
         public Dictionary<int, string> Cultures { get; } = new();
         public Dictionary<int, string> Religions { get; } = new();
-        public Dictionary<int, (string First, string Last)> Characters { get; } = new();
+        public Dictionary<int, (string? First, string? Last)> Characters { get; } = new();
         public List<(int Borrower, double Amount)> Loans { get; } = [];
         public List<EstateDraft> Estates { get; } = [];
         public Dictionary<int, CountryDraft> Countries { get; } = new();
         public Dictionary<int, MarketDraft> Markets { get; } = new();
-        public List<int> RivalIds { get; } = [];
-        public List<int> AllyIds { get; } = [];
-        public List<(int Id, string Type)> SubjectIds { get; } = [];
-        public int? OverlordId { get; set; }
-        public Dictionary<int, (string? Disposition, double Opinion)> Relations { get; } = new();
+        public Dictionary<int, List<int>> Rivals { get; } = new();
+        public Dictionary<int, List<int>> Enemies { get; } = new();
+        public List<(string Kind, int First, int Second, string? Relation)> Links { get; } = [];
+        public Dictionary<int, (string? Disposition, double? Opinion)> Relations { get; } = new();
         public List<WarDraft> Wars { get; } = [];
+        public Dictionary<int, int> LocationMarket { get; } = new();
     }
 
     private sealed class CountryDraft
     {
         public int Id { get; set; }
-        public string Tag { get; set; } = "";
         public string CountryType { get; set; } = "";
         public double? Gold { get; set; }
         public double? Manpower { get; set; }
@@ -1250,6 +951,7 @@ public sealed class Eu5SnapshotExtractor
         public double? Inflation { get; set; }
         public string? GovernmentType { get; set; }
         public List<string> Reforms { get; } = [];
+        public int? RulerId { get; set; }
         public int? RegentId { get; set; }
         public int? Capital { get; set; }
         public int? CultureId { get; set; }
@@ -1259,40 +961,45 @@ public sealed class Eu5SnapshotExtractor
         public int LocationCount { get; set; }
         public bool GreatPower { get; set; }
         public int? GreatPowerRank { get; set; }
-        public IReadOnlyList<Eu5NamedAmount> ExpenseBreakdown { get; set; } = [];
-        public IReadOnlyList<Eu5NamedAmount> ProducedGoods { get; set; } = [];
+        public IReadOnlyList<Eu5NamedAmount> Maintenance { get; set; } = [];
+        public IReadOnlyList<Eu5NamedAmount> Produced { get; set; } = [];
+        public List<Eu5NamedAmount> IncomeParts { get; } = [];
     }
 
-    private sealed class EstateDraft
-    {
-        public string Type { get; set; } = "";
-        public int CountryId { get; set; }
-        public double Satisfaction { get; set; }
-        public double? WealthImpact { get; set; }
-        public double? Gold { get; set; }
-        public bool Exists { get; set; }
-    }
+    private sealed record EstateDraft(string Type, int CountryId, double? Satisfaction, double? WealthImpact, double? Gold, bool? Exists);
 
     private sealed class MarketDraft
     {
         public int Id { get; set; }
         public int? Center { get; set; }
-        public double? Price { get; set; }
+        public double? FoodPrice { get; set; }
         public double? Population { get; set; }
+        public List<Eu5GoodPrice> Goods { get; } = [];
     }
 
     private sealed class WarDraft
     {
         public string Name { get; set; } = "";
         public int? OriginalAttacker { get; set; }
+        public int? OriginalDefender { get; set; }
+        public double? AttackerScore { get; set; }
+        public double? DefenderScore { get; set; }
         public List<WarParticipantDraft> Participants { get; } = [];
     }
 
-    private sealed class WarParticipantDraft
+    private sealed record WarParticipantDraft(int CountryId, string? Side, string? Status, IReadOnlyList<Eu5NamedAmount> Score);
+}
+
+internal static class Eu5Dict
+{
+    public static List<int> GetOrAdd(this Dictionary<int, List<int>> map, int key)
     {
-        public int CountryId { get; set; }
-        public string? Side { get; set; }
-        public string? Status { get; set; }
-        public double? Participation { get; set; }
+        if (!map.TryGetValue(key, out var list))
+        {
+            list = [];
+            map[key] = list;
+        }
+
+        return list;
     }
 }

@@ -42,11 +42,12 @@ character_db={
 			first_name="name_alexis"
 			last_name="Semenov"
 			dna="QQ=="
-			alive_data={
-				regent_of={
-					2020
-				}
-			}
+			alive_data={ }
+		}
+		5={
+			first_name="name_gustav"
+			last_name="Vasa"
+			alive_data={ }
 		}
 		99={
 			first_name="dead"
@@ -62,7 +63,6 @@ religion_manager={
 		12={
 			name="catholic"
 			key="catholic"
-			definition=catholic
 		}
 	}
 }
@@ -76,11 +76,15 @@ estate_manager={
 			satisfaction=0.5
 			existence=yes
 		}
-		1={
+		16165={
+			estate_type=dhimmi_estate
+			country=2020
+		}
+		8={
 			estate_type=nobles_estate
-			country=3
-			satisfaction=0.9
-			existence=yes
+			country=2020
+			satisfaction=0.1
+			existence=no
 		}
 	}
 }
@@ -88,12 +92,14 @@ countries={
 	tags={
 		2020=NOV
 		3=SWE
+		289=GBR
 		0=DUMMY
 	}
 	database={
 		2020={
 			country_name="NOV"
 			flag=NOV
+			original_tag="NOV"
 			country_type=Real
 			currency_data={
 				manpower=1.4
@@ -122,13 +128,13 @@ countries={
 			primary_religion=12
 			capital=5272
 			last_months_population=5179.3
+			last_months_tax_income=98.6
+			last_months_tariff_income=0.4
 			last_month_produced={
 				fur=505.5
-				lumber=379.4
 			}
 			last_month_maintenance={
 				ArmyMaintenance=75.2
-				NavyMaintenance=22.3
 			}
 			great_power=yes
 			great_power_rank=15
@@ -141,11 +147,6 @@ countries={
 			owned_locations={
 				5272 1
 			}
-			amount_of_location_rank={
-				city=1
-				town=0
-				rural_settlement=1
-			}
 			expected_army_size=16.3
 			expected_navy_size=7
 			max_manpower=20.4
@@ -153,15 +154,30 @@ countries={
 		}
 		3={
 			country_name="SWE"
+			original_tag="SWE"
 			country_type=Real
 			currency_data={
 				gold=50
+			}
+			government={
+				type=monarchy
+				ruler=5
 			}
 			last_months_population=200
 			expected_army_size=10
 			expected_navy_size=5
 			owned_locations={
 				9
+			}
+			capital=100
+		}
+		289={
+			country_name="ENG"
+			flag=GBR
+			original_tag="ENG"
+			country_type=Real
+			owned_locations={
+				10
 			}
 		}
 		0={
@@ -172,10 +188,25 @@ countries={
 }
 market_manager={
 	database={
-		7={
+		3={
 			center=5272
-			price=1.5
+			price=0.01163
 			population=10
+			goods={
+				clay={
+					price=0.35348
+					supply=12.5
+					demand=11.2
+					history={
+						1 2 3
+					}
+				}
+				sand={
+					price=0.48367
+					supply=1
+					demand=2
+				}
+			}
 		}
 	}
 }
@@ -188,6 +219,9 @@ diplomacy_manager={
 					date=1353.11.17
 				}
 			}
+		}
+		enemies={
+			3
 		}
 		relations={
 			3={
@@ -238,18 +272,24 @@ war_manager={
 	names={ }
 	database={
 		8=none
-		9={
+		973078532={
 			all={
 				{
 					country=2020
 					all_history={
 						{
 							request={
+								reason=Instigator
+								join_type=Always
 								side=Attacker
 							}
 							joined={
+								reason={ }
+								date=1528.2.26
 								score={
-									JoiningWar=1.5
+									Combat=277.47686
+									Siege=1.11744
+									JoiningWar=1
 								}
 							}
 						}
@@ -261,16 +301,45 @@ war_manager={
 					all_history={
 						{
 							request={
+								reason=Target
+								join_type=Always
 								side=Defender
+							}
+							joined={
+								reason={ }
+								date=1528.2.26
+								score={
+									Combat=15.79703
+									Siege=0.04819
+									JoiningWar=1
+								}
 							}
 						}
 					}
 					status=Active
 				}
+				{
+					country=289
+					all_history={
+						{
+							request={
+								side=Defender
+							}
+						}
+					}
+					status=Left
+				}
 			}
 			original_attacker=2020
+			original_attacker_target=3
+			original_defenders={
+				3
+			}
+			attacker_score=11
+			defender_score=25
 			war_name={
-				name="TEST_WAR"
+				name="NORMAL_WAR_NAME"
+				ordinal=2
 			}
 		}
 	}
@@ -279,11 +348,11 @@ locations={
 	locations={
 		5272={
 			owner=2020
-			market=7
+			market=3
 		}
-		1={
+		9={
 			owner=3
-			market=7
+			market=3
 		}
 	}
 }

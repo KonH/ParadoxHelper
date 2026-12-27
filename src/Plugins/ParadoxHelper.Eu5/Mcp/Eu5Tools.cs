@@ -30,14 +30,11 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
     [McpServerTool(Name = "eu5_get_country_overview"), Description("Get player identity, government, ruler and country metrics from the latest save. Start country analysis here.")]
     public string GetCountryOverview() => Section(snapshot => new { metadata = snapshot.Metadata, player = snapshot.Player });
 
-    [McpServerTool(Name = "eu5_get_finances"), Description("Get treasury, income, expenses, debt and inflation from the latest save. Use for budget advice.")]
-    public string GetFinances() => Section(snapshot => new { snapshot.Player.Treasury, snapshot.Player.Income,
-        snapshot.Player.Expenses, snapshot.Player.ExpenseBreakdown, snapshot.Player.Debt, snapshot.Player.LoanCount, snapshot.Player.Inflation });
+    [McpServerTool(Name = "eu5_get_finances"), Description("Get treasury, income, expenses, maintenance, debt and inflation from the latest save. Use for budget advice.")]
+    public string GetFinances() => Section(snapshot => snapshot.Player.Finances);
 
-    [McpServerTool(Name = "eu5_get_military"), Description("Get manpower, sailors, expected forces, stacks and exhaustion. Use to assess military capacity.")]
-    public string GetMilitary() => Section(snapshot => new { snapshot.Player.Manpower, snapshot.Player.MaxManpower,
-        snapshot.Player.Sailors, snapshot.Player.MaxSailors, snapshot.Player.ExpectedArmySize,
-        snapshot.Player.ExpectedNavySize, snapshot.Player.ArmyStackCount, snapshot.Player.SubunitCount, snapshot.Player.WarExhaustion });
+    [McpServerTool(Name = "eu5_get_military"), Description("Get manpower, sailors, expected forces, unit stacks and exhaustion. Use to assess military capacity.")]
+    public string GetMilitary() => Section(snapshot => snapshot.Player.Military);
 
     [McpServerTool(Name = "eu5_get_diplomacy"), Description("Get player allies, subjects, overlord, rivals and selected relations. Use for diplomatic advice.")]
     public string GetDiplomacy() => Section(snapshot => snapshot.Diplomacy);
@@ -48,8 +45,20 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
     [McpServerTool(Name = "eu5_get_estates"), Description("Get player estate satisfaction and wealth. Use to assess estate health; influence is unavailable.")]
     public string GetEstates() => Section(snapshot => snapshot.Estates);
 
-    [McpServerTool(Name = "eu5_get_market"), Description("Get capital market and country goods output. Use for economic analysis; per-good prices are unavailable.")]
-    public string GetMarket() => Section(snapshot => snapshot.Market);
+    [McpServerTool(Name = "eu5_get_market"), Description("Get capital market food price, per-good prices, and country goods output. Use for economic analysis.")]
+    public string GetMarket() => Section(snapshot =>
+    {
+        var market = snapshot.Market;
+        return new
+        {
+            marketId = market?.MarketId,
+            centerLocationId = market?.CenterLocationId,
+            foodPrice = market?.FoodPrice,
+            population = market?.Population,
+            goods = market?.Goods,
+            producedGoods = snapshot.Player.ProducedGoods
+        };
+    });
 
     [McpServerTool(Name = "eu5_get_recent_events"), Description("Get newest game.log events, optionally filtered by category. Use for developments since the last save.")]
     public string GetRecentEvents(string? category = null, int limit = 50) => Run(() =>
@@ -65,15 +74,22 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { events = plugin.GetRecentEvents(filter, limit) };
     });
 
-    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or case-insensitive name substring. Returns compact metrics; AI names may be tags.")]
+    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or the player's localized name. Other countries have no display names; dead tags are omitted.")]
     public string FindCountry(string query) => Section(snapshot =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var player = snapshot.Player;
-        var rows = snapshot.OtherCountries.Select(row => new { row.Tag, row.Name, row.CountryId, row.Treasury,
-            row.Population, row.ExpectedArmySize, row.ExpectedNavySize, row.LocationCount })
-            .Append(new { player.Tag, player.Name, player.CountryId, player.Treasury,
-                player.Population, player.ExpectedArmySize, player.ExpectedNavySize, player.LocationCount });
+        var playerName = snapshot.Metadata.PlayerName;
+        var rows = snapshot.OtherCountries.Select(row => new
+        {
+            row.Tag, Name = (string?)null, row.CountryId, row.Treasury, row.Population, row.ExpectedArmySize,
+            row.ExpectedNavySize, row.LocationCount, row.Rival, row.AtWar
+        }).Append(new
+        {
+            player.Tag, Name = (string?)playerName, player.CountryId, Treasury = player.Finances.Treasury,
+            player.Population, ExpectedArmySize = player.Military.ExpectedArmySize,
+            ExpectedNavySize = player.Military.ExpectedNavySize, player.LocationCount, Rival = false, AtWar = false
+        });
         return rows.Where(row => row.Tag.Equals(query, StringComparison.OrdinalIgnoreCase)
             || row.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray();
     });
@@ -103,20 +119,20 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
             if (first is not null && second is not null)
                 metrics[name] = new { before = first.Value, after = second.Value, change = second.Value - first.Value };
         }
-        Metric("treasury", before.Treasury, after.Treasury);
-        Metric("income", before.Income, after.Income);
-        Metric("expenses", before.Expenses, after.Expenses);
-        Metric("debt", before.Debt, after.Debt);
+        Metric("treasury", before.Finances.Treasury, after.Finances.Treasury);
+        Metric("income", before.Finances.Income, after.Finances.Income);
+        Metric("expenses", before.Finances.Expenses, after.Finances.Expenses);
+        Metric("debt", before.Finances.Debt, after.Finances.Debt);
         Metric("stability", before.Stability, after.Stability);
         Metric("prestige", before.Prestige, after.Prestige);
-        Metric("manpower", before.Manpower, after.Manpower);
-        Metric("sailors", before.Sailors, after.Sailors);
+        Metric("manpower", before.Military.Manpower, after.Military.Manpower);
+        Metric("sailors", before.Military.Sailors, after.Military.Sailors);
         Metric("population", before.Population, after.Population);
         Metric("locationCount", before.LocationCount, after.LocationCount);
-        Metric("expectedArmySize", before.ExpectedArmySize, after.ExpectedArmySize);
-        Metric("expectedNavySize", before.ExpectedNavySize, after.ExpectedNavySize);
-        Metric("warExhaustion", before.WarExhaustion, after.WarExhaustion);
-        Metric("inflation", before.Inflation, after.Inflation);
+        Metric("expectedArmySize", before.Military.ExpectedArmySize, after.Military.ExpectedArmySize);
+        Metric("expectedNavySize", before.Military.ExpectedNavySize, after.Military.ExpectedNavySize);
+        Metric("warExhaustion", before.Military.WarExhaustion, after.Military.WarExhaustion);
+        Metric("inflation", before.Finances.Inflation, after.Finances.Inflation);
         return new { older = Age(older), dataAge = Age(newer), metrics,
             wars = Changes(older.Snapshot.Wars.Select(WarKey), newer.Snapshot.Wars.Select(WarKey)),
             allies = Changes(older.Snapshot.Diplomacy.Allies.Select(row => row.Tag), newer.Snapshot.Diplomacy.Allies.Select(row => row.Tag)),
@@ -124,7 +140,8 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
             rivals = Changes(older.Snapshot.Diplomacy.Rivals.Select(row => row.Tag), newer.Snapshot.Diplomacy.Rivals.Select(row => row.Tag)) };
     });
 
-    private static string WarKey(Eu5War war) => $"{war.Name}:{war.OriginalAttackerTag}:{string.Join(',', war.Participants.Select(row => row.Tag).Order(StringComparer.Ordinal))}";
+    private static string WarKey(Eu5War war) =>
+        $"{war.Name}:{war.OriginalAttackerTag}:{war.OriginalDefenderTag}:{string.Join(',', war.Participants.Select(row => row.Tag).Order(StringComparer.Ordinal))}";
     private static object Changes(IEnumerable<string> before, IEnumerable<string> after) => new
     {
         added = after.Except(before).Order(StringComparer.Ordinal).ToArray(),

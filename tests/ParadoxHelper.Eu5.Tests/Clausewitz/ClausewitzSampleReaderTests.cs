@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using ParadoxHelper.Eu5.Clausewitz;
+using ParadoxHelper.Eu5.Tests.Snapshot;
 using Xunit.Abstractions;
 
 namespace ParadoxHelper.Eu5.Tests.Clausewitz;
 
+[Collection(Eu5MeltedSampleCollection.Name)]
 public sealed class ClausewitzSampleReaderTests
 {
     private const string MeltedSamplePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample_melted.eu5";
