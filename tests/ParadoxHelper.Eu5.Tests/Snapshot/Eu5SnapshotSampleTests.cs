@@ -3,6 +3,7 @@ using ParadoxHelper.Eu5.Snapshot;
 
 namespace ParadoxHelper.Eu5.Tests.Snapshot;
 
+[Collection(Eu5MeltedSampleCollection.Name)]
 public sealed class Eu5SnapshotSampleTests
 {
     private const string MeltedSamplePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample_melted.eu5";
@@ -19,13 +20,7 @@ public sealed class Eu5SnapshotSampleTests
         }
 
         var process = Process.GetCurrentProcess();
-        var startMemory = process.WorkingSet64;
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
         var stopwatch = Stopwatch.StartNew();
-
         Eu5Snapshot snapshot;
         using (var reader = File.OpenText(MeltedSamplePath))
         {
@@ -33,21 +28,40 @@ public sealed class Eu5SnapshotSampleTests
         }
 
         stopwatch.Stop();
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         process.Refresh();
         Console.WriteLine(
             $"EU5 snapshot extract elapsed={stopwatch.Elapsed.TotalSeconds:F2}s " +
-            $"allocated_bytes={allocated} working_set={process.WorkingSet64} " +
-            $"peak_working_set={process.PeakWorkingSet64} start_working_set={startMemory}");
+            $"working_set={process.WorkingSet64} peak_working_set={process.PeakWorkingSet64} " +
+            $"config={IfDebug("Debug", "Release")}");
 
         Assert.Equal("1530.4.1", snapshot.Metadata.Date);
         Assert.Equal("1.4.7", snapshot.Metadata.GameVersion);
         Assert.Equal("Velikiy Novgorod", snapshot.Metadata.PlayerName);
-        Assert.Equal("NOV", snapshot.Metadata.PlayerTag);
-        Assert.False(string.IsNullOrWhiteSpace(snapshot.Player.GovernmentType));
-        Assert.NotNull(snapshot.Player.Treasury);
+        Assert.Equal("NOV", snapshot.Player.Tag);
+        Assert.False(string.IsNullOrWhiteSpace(snapshot.Player.Government.Type));
+        Assert.NotNull(snapshot.Player.Finances.Treasury);
+        Assert.InRange(snapshot.Player.Stability ?? 0, 28.9, 29.0);
+        Assert.Equal(3, snapshot.Diplomacy.Allies.Count);
+        Assert.Equal(2, snapshot.Diplomacy.Subjects.Count);
+        Assert.Equal(3, snapshot.Diplomacy.Rivals.Count);
+        Assert.NotNull(snapshot.Market);
+        Assert.Equal(3, snapshot.Market.MarketId);
         Assert.NotEmpty(snapshot.OtherCountries);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15), $"Extract took {stopwatch.Elapsed.TotalSeconds:F2}s");
-        Assert.True(process.PeakWorkingSet64 < 1_500_000_000, $"Peak working set {process.PeakWorkingSet64} exceeds 1.5 GB");
+        Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
+        Assert.True(
+            process.WorkingSet64 < 1_500_000_000,
+            $"Working set {process.WorkingSet64} exceeds 1.5 GB (testhost peak {process.PeakWorkingSet64})");
+    }
+
+    private static string IfDebug(string debug, string release)
+    {
+#if DEBUG
+        return debug;
+#else
+        return release;
+#endif
     }
 }

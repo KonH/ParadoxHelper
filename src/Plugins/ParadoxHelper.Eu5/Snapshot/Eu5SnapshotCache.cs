@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,6 +8,8 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotCache
 {
+    public const int MaxEntries = 20;
+
     public Eu5SnapshotCache(string? cacheDirectory = null)
     {
         CacheDirectory = cacheDirectory ?? Path.Combine(AppPaths.DataDirectory, "cache", "eu5");
@@ -23,22 +26,47 @@ public sealed class Eu5SnapshotCache
             throw new FileNotFoundException($"Save file '{savePath}' was not found.", savePath);
         }
 
-        var key = $"{Path.GetFullPath(savePath)}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}";
+        var full = Path.GetFullPath(savePath);
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            full = full.ToUpperInvariant();
+        }
+
+        var key = $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
         return Path.Combine(CacheDirectory, hash + ".json");
     }
 
-    public Eu5Snapshot GetOrExtract(string savePath, TextReader meltedText)
+    public Eu5Snapshot GetOrCreate(string savePath, Func<TextReader> openMeltedText)
     {
-        ArgumentNullException.ThrowIfNull(meltedText);
+        ArgumentNullException.ThrowIfNull(openMeltedText);
         var cachePath = GetCacheFilePath(savePath);
         if (File.Exists(cachePath))
         {
             return Read(cachePath);
         }
 
-        var snapshot = new Eu5SnapshotExtractor().Extract(meltedText);
-        WriteAtomic(cachePath, snapshot);
+        Eu5Snapshot snapshot;
+        using (var melted = openMeltedText())
+        {
+            snapshot = new Eu5SnapshotExtractor().Extract(melted);
+        }
+
+        try
+        {
+            WriteAtomic(cachePath, snapshot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (File.Exists(cachePath))
+            {
+                return Read(cachePath);
+            }
+
+            throw;
+        }
+
+        Prune();
         return snapshot;
     }
 
@@ -47,8 +75,12 @@ public sealed class Eu5SnapshotCache
         ArgumentException.ThrowIfNullOrWhiteSpace(cachePath);
         try
         {
-            var json = File.ReadAllBytes(cachePath);
-            var snapshot = JsonSerializer.Deserialize<Eu5Snapshot>(json, Eu5SnapshotJson.Options);
+            using var stream = new FileStream(
+                cachePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            var snapshot = JsonSerializer.Deserialize<Eu5Snapshot>(stream, Eu5SnapshotJson.Options);
             if (snapshot is null)
             {
                 throw new Eu5SnapshotCacheException(cachePath, new JsonException("Cache JSON deserialized to null."));
@@ -85,12 +117,43 @@ public sealed class Eu5SnapshotCache
             File.WriteAllBytes(tempPath, json);
             File.Move(tempPath, cachePath, overwrite: true);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+
+            if (File.Exists(cachePath))
+            {
+                return;
+            }
+
+            throw;
+        }
         finally
         {
             if (File.Exists(tempPath))
             {
                 File.Delete(tempPath);
             }
+        }
+    }
+
+    public void Prune()
+    {
+        if (!Directory.Exists(CacheDirectory))
+        {
+            return;
+        }
+
+        var extras = Directory.GetFiles(CacheDirectory, "*.json")
+            .Select(path => new FileInfo(path))
+            .OrderByDescending(info => info.LastWriteTimeUtc)
+            .Skip(MaxEntries);
+        foreach (var info in extras)
+        {
+            info.Delete();
         }
     }
 }

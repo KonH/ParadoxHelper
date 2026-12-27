@@ -1,3 +1,4 @@
+using ParadoxHelper.Eu5.Clausewitz;
 using ParadoxHelper.Eu5.Snapshot;
 
 namespace ParadoxHelper.Eu5.Tests.Snapshot;
@@ -5,85 +6,144 @@ namespace ParadoxHelper.Eu5.Tests.Snapshot;
 public sealed class Eu5SnapshotExtractorTests
 {
     [Fact]
-    public void Extracts_player_metadata_and_country_from_fixture()
+    public void Extracts_player_from_tags_and_played_country()
     {
-        var snapshot = ExtractFixture();
-
+        var snapshot = Extract("mini_save.eu5");
         Assert.Equal(Eu5SnapshotExtractor.SchemaVersion, snapshot.SchemaVersion);
         Assert.Equal("1530.4.1", snapshot.Metadata.Date);
         Assert.Equal("1.4.7", snapshot.Metadata.GameVersion);
         Assert.Equal("Velikiy Novgorod", snapshot.Metadata.PlayerName);
-        Assert.Equal("NOV", snapshot.Metadata.PlayerTag);
-        Assert.False(snapshot.Metadata.Ironman);
-        Assert.Equal("Autosave", snapshot.Metadata.SaveLabel);
-
-        var player = snapshot.Player;
-        Assert.Equal("NOV", player.Tag);
-        Assert.Equal(2020, player.CountryId);
-        Assert.Equal("republic", player.GovernmentType);
-        Assert.Contains("veche_republic", player.GovernmentReforms);
-        Assert.Equal("catholic", player.Religion);
-        Assert.Equal("novgorodian", player.Culture);
-        Assert.Equal(197468.6, player.Treasury);
-        Assert.Equal(383.7, player.Income);
-        Assert.Equal(939.4, player.Expenses);
-        Assert.Contains(player.ExpenseBreakdown, e => e.Name == "ArmyMaintenance");
-        Assert.Equal(12.5, player.Debt);
-        Assert.Equal(1, player.LoanCount);
-        Assert.Equal(100, player.RepublicanTradition);
-        Assert.Null(player.Legitimacy);
-        Assert.Equal(16883848, player.Ruler?.CharacterId);
-        Assert.Equal("name_alexis", player.Ruler?.FirstName);
-        Assert.Equal("Semenov", player.Ruler?.LastName);
-        Assert.Equal(2, player.LocationCount);
-        Assert.Equal(2, player.ArmyStackCount);
-        Assert.Equal(3, player.SubunitCount);
-        Assert.True(player.GreatPower);
+        Assert.Null(snapshot.Metadata.Ironman);
+        Assert.Equal("NOV", snapshot.Player.Tag);
+        Assert.Equal(2020, snapshot.Player.CountryId);
+        Assert.Equal("republic", snapshot.Player.Government.Type);
+        Assert.Contains("veche_republic", snapshot.Player.Government.Reforms);
+        Assert.Equal(16883848, snapshot.Player.Government.Regent?.CharacterId);
+        Assert.Equal("name_alexis", snapshot.Player.Government.Regent?.FirstName);
+        Assert.Null(snapshot.Player.Government.Ruler);
+        Assert.Equal(100, snapshot.Player.Government.GovernmentPower);
+        Assert.Equal("catholic", snapshot.Player.Religion);
+        Assert.Equal("novgorodian", snapshot.Player.Culture);
+        Assert.Equal(197468.6, snapshot.Player.Finances.Treasury);
+        Assert.Equal(383.7, snapshot.Player.Finances.Income);
+        Assert.Contains(snapshot.Player.Finances.IncomeBreakdown, e => e.Name == "last_months_tax_income");
+        Assert.Contains(snapshot.Player.Finances.MaintenanceBreakdown, e => e.Name == "ArmyMaintenance");
+        Assert.Equal(12.5, snapshot.Player.Finances.Debt);
+        Assert.Equal(2, snapshot.Player.LocationCount);
+        Assert.Equal(2, snapshot.Player.Military.UnitCount);
     }
 
     [Fact]
-    public void Extracts_diplomacy_wars_estates_market_and_others()
+    public void Formed_country_tag_comes_from_tags_not_original_tag()
     {
-        var snapshot = ExtractFixture();
+        var snapshot = Extract("mini_save.eu5");
+        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "GBR" && c.CountryId == 289);
+        Assert.DoesNotContain(snapshot.OtherCountries, c => c.Tag == "ENG");
+        Assert.DoesNotContain(snapshot.OtherCountries, c => c.Tag == "DUMMY");
+        Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
+    }
 
-        Assert.Single(snapshot.Diplomacy.Rivals);
-        Assert.Equal("SWE", snapshot.Diplomacy.Rivals[0].Tag);
-        Assert.Single(snapshot.Diplomacy.Allies);
-        Assert.Equal("SWE", snapshot.Diplomacy.Allies[0].Tag);
-        Assert.Single(snapshot.Diplomacy.Subjects);
-        Assert.Equal("vassal", snapshot.Diplomacy.Subjects[0].SubjectType);
-        Assert.Equal(7, snapshot.Diplomacy.Relations[0].Opinion);
-        Assert.Equal("friendly", snapshot.Diplomacy.Relations[0].Disposition);
+    [Fact]
+    public void Diplomacy_wars_estates_and_market()
+    {
+        var snapshot = Extract("mini_save.eu5");
+        Assert.Equal("SWE", Assert.Single(snapshot.Diplomacy.Rivals).Tag);
+        Assert.Equal("SWE", Assert.Single(snapshot.Diplomacy.Allies).Tag);
+        Assert.Equal("vassal", Assert.Single(snapshot.Diplomacy.Subjects).SubjectType);
+        var relation = Assert.Single(snapshot.Diplomacy.Relations);
+        Assert.Equal(7, relation.TimedOpinion);
+        Assert.Equal("friendly", relation.Disposition);
+        Assert.True(snapshot.OtherCountries.Single(c => c.Tag == "SWE").AtWar);
 
-        Assert.Single(snapshot.Wars);
-        Assert.Equal("TEST_WAR", snapshot.Wars[0].Name);
-        Assert.Equal("NOV", snapshot.Wars[0].OriginalAttackerTag);
-        Assert.Equal("Attacker", snapshot.Wars[0].Participants.Single(p => p.Tag == "NOV").Side);
+        var war = Assert.Single(snapshot.Wars);
+        Assert.Equal("NORMAL_WAR_NAME", war.Name);
+        Assert.Equal("NOV", war.OriginalAttackerTag);
+        Assert.Equal("SWE", war.OriginalDefenderTag);
+        Assert.Equal(11, war.AttackerScore);
+        Assert.Equal(25, war.DefenderScore);
+        Assert.DoesNotContain(war.Participants, p => p.Status != "Active");
+        var nov = war.Participants.Single(p => p.Tag == "NOV");
+        Assert.Equal(277.47686 + 1.11744 + 1, nov.Participation);
+        Assert.Contains(nov.Score, s => s.Name == "Combat");
 
         Assert.Single(snapshot.Estates);
         Assert.Equal("nobles_estate", snapshot.Estates[0].Type);
         Assert.Equal(0.5, snapshot.Estates[0].Satisfaction);
 
         Assert.NotNull(snapshot.Market);
-        Assert.Equal(7, snapshot.Market.MarketId);
-        Assert.Equal(1.5, snapshot.Market.Price);
-        Assert.Contains(snapshot.Market.ProducedGoods, g => g.Name == "fur");
-
-        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "SWE" && c.Rival);
-        Assert.DoesNotContain(snapshot.OtherCountries, c => c.Tag == "DUMMY");
-        Assert.All(snapshot.OtherCountries, c => Assert.False(c.Neighbor));
+        Assert.Equal(3, snapshot.Market.MarketId);
+        Assert.Equal(0.01163, snapshot.Market.FoodPrice);
+        Assert.Contains(snapshot.Market.Goods, g => g.Name == "clay" && g.Price == 0.35348);
+        Assert.Contains(snapshot.Player.ProducedGoods, g => g.Name == "fur");
     }
 
     [Fact]
-    public void Skips_dead_characters()
+    public void Monarchy_ruler_and_coa_flag_still_resolve_played_country()
     {
-        var snapshot = ExtractFixture();
-        Assert.NotEqual(99, snapshot.Player.Ruler?.CharacterId);
+        var snapshot = Extract("monarchy_player.eu5");
+        Assert.Equal("SWE", snapshot.Player.Tag);
+        Assert.Equal(3, snapshot.Player.CountryId);
+        Assert.Equal("monarchy", snapshot.Player.Government.Type);
+        Assert.Equal(5, snapshot.Player.Government.Ruler?.CharacterId);
+        Assert.Equal("name_gustav", snapshot.Player.Government.Ruler?.FirstName);
+        Assert.Equal("Vasa", snapshot.Player.Government.Ruler?.LastName);
+        Assert.Null(snapshot.Player.Government.Regent);
+        Assert.Null(snapshot.Metadata.Ironman);
     }
 
-    private static Eu5Snapshot ExtractFixture()
+    [Fact]
+    public void Flag_tag_mismatch_with_played_country_throws()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "mini_save.eu5");
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="SWE={}" }
+            countries={ tags={ 1=NOV 2=SWE } database={ 1={ owned_locations={ 1 } } 2={ owned_locations={ 2 } } } }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<InvalidDataException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains("played_country", ex.Message);
+    }
+
+    [Fact]
+    public void Missing_tag_throws()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="JAP_monarchy={}" }
+            countries={ tags={ 1=NOV } database={ 2020={ owned_locations={ 1 } } } }
+            played_country={ country=2020 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains("countries.tags", ex.Message);
+    }
+
+    [Fact]
+    public void Non_numeric_named_amount_throws_without_desync()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="NOV={}" }
+            countries={
+            	tags={ 1=NOV }
+            	database={
+            		1={
+            			last_month_maintenance={ ArmyMaintenance={ nested=1 } }
+            			owned_locations={ 1 }
+            		}
+            	}
+            }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains("ArmyMaintenance", ex.Message);
+    }
+
+    private static Eu5Snapshot Extract(string file)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", file);
         using var reader = File.OpenText(path);
         return new Eu5SnapshotExtractor().Extract(reader);
     }

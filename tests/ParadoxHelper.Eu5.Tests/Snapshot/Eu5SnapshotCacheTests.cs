@@ -5,22 +5,34 @@ namespace ParadoxHelper.Eu5.Tests.Snapshot;
 public sealed class Eu5SnapshotCacheTests
 {
     [Fact]
-    public void Cache_hit_returns_same_snapshot_without_reparse()
+    public void Cache_hit_does_not_open_melted_text()
     {
         using var dir = new TempDir();
         var save = WriteSave(dir.Path, "a");
         var cache = new Eu5SnapshotCache(dir.Cache);
-        using var melted = OpenFixture();
-        var first = cache.GetOrExtract(save, melted);
-        Assert.Equal("NOV", first.Metadata.PlayerTag);
+        var opened = 0;
+        var first = cache.GetOrCreate(save, () =>
+        {
+            opened++;
+            return OpenFixture();
+        });
+        Assert.Equal(1, opened);
+        Assert.Equal("NOV", first.Player.Tag);
 
-        var cacheFile = cache.GetCacheFilePath(save);
-        Assert.True(File.Exists(cacheFile));
-
-        using var shouldNotBeRead = new ThrowingReader();
-        var second = cache.GetOrExtract(save, shouldNotBeRead);
+        var second = cache.GetOrCreate(save, () => throw new InvalidOperationException("factory must not run on a cache hit"));
         Assert.Equal(first.Metadata.PlaythroughId, second.Metadata.PlaythroughId);
-        Assert.Equal(first.Player.Treasury, second.Player.Treasury);
+        Assert.Equal(1, opened);
+    }
+
+    [Fact]
+    public void Cache_disposes_reader_after_extract()
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        var tracking = new TrackingReader(OpenFixture());
+        cache.GetOrCreate(save, () => tracking);
+        Assert.True(tracking.Disposed);
     }
 
     [Fact]
@@ -29,18 +41,12 @@ public sealed class Eu5SnapshotCacheTests
         using var dir = new TempDir();
         var save = WriteSave(dir.Path, "a");
         var cache = new Eu5SnapshotCache(dir.Cache);
-        using (var melted = OpenFixture())
-        {
-            cache.GetOrExtract(save, melted);
-        }
-
+        cache.GetOrCreate(save, OpenFixture);
         var pathBefore = cache.GetCacheFilePath(save);
         File.SetLastWriteTimeUtc(save, File.GetLastWriteTimeUtc(save).AddMinutes(1));
         var pathAfter = cache.GetCacheFilePath(save);
         Assert.NotEqual(pathBefore, pathAfter);
-
-        using var meltedAgain = OpenFixture();
-        var snapshot = cache.GetOrExtract(save, meltedAgain);
+        var snapshot = cache.GetOrCreate(save, OpenFixture);
         Assert.True(File.Exists(pathAfter));
         Assert.Equal("Velikiy Novgorod", snapshot.Metadata.PlayerName);
     }
@@ -52,7 +58,7 @@ public sealed class Eu5SnapshotCacheTests
         var save = WriteSave(dir.Path, "a");
         var cache = new Eu5SnapshotCache(dir.Cache);
         var path = cache.GetCacheFilePath(save);
-        Assert.Contains(Eu5SnapshotExtractor.SchemaVersion.ToString(), ComputeKeyHint(save));
+        Assert.Contains(Eu5SnapshotExtractor.SchemaVersion.ToString(), KeyHint(save));
         Assert.EndsWith(".json", path, StringComparison.Ordinal);
         Assert.StartsWith(dir.Cache, path);
     }
@@ -63,14 +69,9 @@ public sealed class Eu5SnapshotCacheTests
         using var dir = new TempDir();
         var save = WriteSave(dir.Path, "a");
         var cache = new Eu5SnapshotCache(dir.Cache);
-        using (var melted = OpenFixture())
-        {
-            cache.GetOrExtract(save, melted);
-        }
-
+        cache.GetOrCreate(save, OpenFixture);
         var cacheFile = cache.GetCacheFilePath(save);
         File.WriteAllText(cacheFile, "{ not json");
-
         var ex = Assert.Throws<Eu5SnapshotCacheException>(() => cache.Read(cacheFile));
         Assert.Equal(cacheFile, ex.CacheFilePath);
         Assert.Contains(cacheFile, ex.Message);
@@ -82,24 +83,49 @@ public sealed class Eu5SnapshotCacheTests
         using var dir = new TempDir();
         var save = WriteSave(dir.Path, "a");
         var cache = new Eu5SnapshotCache(dir.Cache);
-        using (var melted = OpenFixture())
-        {
-            cache.GetOrExtract(save, melted);
-        }
-
+        cache.GetOrCreate(save, OpenFixture);
         var cacheFile = cache.GetCacheFilePath(save);
         var json = File.ReadAllText(cacheFile);
         json = json.Replace("\"schemaVersion\":" + Eu5SnapshotExtractor.SchemaVersion, "\"schemaVersion\":0");
         File.WriteAllText(cacheFile, json);
-
         var ex = Assert.Throws<Eu5SnapshotCacheException>(() => cache.Read(cacheFile));
         Assert.Equal(cacheFile, ex.CacheFilePath);
     }
 
-    private static string ComputeKeyHint(string savePath)
+    [Fact]
+    public void Incomplete_json_does_not_materialize_null_metadata()
+    {
+        using var dir = new TempDir();
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        Directory.CreateDirectory(dir.Cache);
+        var path = Path.Combine(dir.Cache, "partial.json");
+        File.WriteAllText(path, """{"schemaVersion":2}""");
+        Assert.Throws<Eu5SnapshotCacheException>(() => cache.Read(path));
+    }
+
+    [Fact]
+    public void Prune_keeps_newest_max_entries()
+    {
+        using var dir = new TempDir();
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        Directory.CreateDirectory(dir.Cache);
+        for (var i = 0; i < Eu5SnapshotCache.MaxEntries + 5; i++)
+        {
+            var path = Path.Combine(dir.Cache, $"old{i:D2}.json");
+            File.WriteAllText(path, "{}");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-i));
+        }
+
+        cache.Prune();
+        Assert.Equal(Eu5SnapshotCache.MaxEntries, Directory.GetFiles(dir.Cache, "*.json").Length);
+        Assert.True(File.Exists(Path.Combine(dir.Cache, "old00.json")));
+        Assert.False(File.Exists(Path.Combine(dir.Cache, "old24.json")));
+    }
+
+    private static string KeyHint(string savePath)
     {
         var info = new FileInfo(savePath);
-        return $"{Path.GetFullPath(savePath)}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}";
+        return $"{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}";
     }
 
     private static StreamReader OpenFixture()
@@ -115,9 +141,30 @@ public sealed class Eu5SnapshotCacheTests
         return path;
     }
 
-    private sealed class ThrowingReader : TextReader
+    private sealed class TrackingReader : TextReader
     {
-        public override int Read() => throw new InvalidOperationException("Melted text should not be read on a cache hit.");
+        private readonly TextReader _inner;
+
+        public TrackingReader(TextReader inner) => _inner = inner;
+
+        public bool Disposed { get; private set; }
+
+        public override int Read() => _inner.Read();
+
+        public override int Read(char[] buffer, int index, int count) => _inner.Read(buffer, index, count);
+
+        public override int Read(Span<char> buffer) => _inner.Read(buffer);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+                Disposed = true;
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class TempDir : IDisposable
