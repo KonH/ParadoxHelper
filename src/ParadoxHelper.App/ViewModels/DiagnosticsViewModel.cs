@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ParadoxHelper.App.Hosting;
@@ -10,6 +10,7 @@ public sealed record DiagnosticRow(string Source, string Name, CheckStatus Statu
 
 public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, string skillsDirectory) : ObservableObject
 {
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
     public ObservableCollection<DiagnosticRow> Checks { get; } = [];
 
     [RelayCommand]
@@ -24,16 +25,26 @@ public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, strin
         {
             try
             {
-                foreach (var check in plugin.ConnectionChecks)
+                using var listingTimeout = new CancellationTokenSource(CheckTimeout);
+                var checks = await Task.Run(() => plugin.ConnectionChecks.ToArray(), listingTimeout.Token)
+                    .WaitAsync(CheckTimeout);
+                foreach (var check in checks)
                 {
+                    CheckResult result;
+                    using var timeout = new CancellationTokenSource(CheckTimeout);
                     try
                     {
-                        var result = await check.RunAsync(CancellationToken.None);
-                        Checks.Add(new(plugin.DisplayName, check.Name, result.Status, result.Message));
+                        result = await Task.Run(() => check.RunAsync(timeout.Token), timeout.Token).WaitAsync(CheckTimeout);
                     }
-                    catch (Exception exception) { Checks.Add(new(plugin.DisplayName, check.Name, CheckStatus.Failed, exception.Message)); }
+                    catch (Exception exception) when (exception is TimeoutException || exception is OperationCanceledException && timeout.IsCancellationRequested)
+                    {
+                        result = new(CheckStatus.Failed, "Connection check timed out after 10 seconds.");
+                    }
+                    catch (Exception exception) { result = new(CheckStatus.Failed, exception.Message); }
+                    Checks.Add(new(plugin.DisplayName, check.Name, result.Status, result.Message));
                 }
             }
+            catch (TimeoutException) { Checks.Add(new(plugin.Id, "Connection checks", CheckStatus.Failed, "Listing checks timed out after 10 seconds.")); }
             catch (Exception exception) { Checks.Add(new(plugin.Id, "Connection checks", CheckStatus.Failed, exception.Message)); }
         }
     }

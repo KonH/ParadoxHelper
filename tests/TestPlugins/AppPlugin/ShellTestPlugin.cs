@@ -12,22 +12,29 @@ public sealed class ShellTestGame : IGamePlugin
 {
     public string Id => "shell-game";
     public string DisplayName => "Test game";
-    public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck(), new ThrowingCheck()];
+    public IReadOnlyList<IConnectionCheck> ConnectionChecks => File.Exists(Path.Combine(Path.GetDirectoryName(typeof(ShellTestGame).Assembly.Location)!, "slow-checks"))
+        ? [new SlowCheck()] : [new WorkspaceCheck(), new ThrowingCheck(), new ThreadCheck()];
 }
 
 public sealed class ShellTestUi : IGameUi
 {
     public string GameId => "shell-game";
-    public Control CreateMainView(IGamePlugin game, IGameUiContext context) => new Button
+    public Control CreateMainView(IGamePlugin game, IGameUiContext context)
     {
-        Content = "Send game prompt",
-        Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => context.SendToAgentAsync("Game prompt"))
-    };
+        if (File.Exists(Path.Combine(Path.GetDirectoryName(typeof(ShellTestUi).Assembly.Location)!, "throw-view")))
+            throw new InvalidOperationException("View failure evidence");
+        return new Button
+        {
+            Content = "Send game prompt",
+            Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => context.SendToAgentAsync("Game prompt"))
+        };
+    }
     public Control? CreateOverlayView(IGamePlugin game, IGameUiContext context) => null;
 }
 
 public sealed class ShellTestAgent : IAgentPlugin
 {
+    public static void ReleaseHungTurns() => FakeModelSession.ReleaseHungTurns();
     public string Id => "shell-agent";
     public string DisplayName => "Test agent";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck()];
@@ -37,6 +44,23 @@ public sealed class ShellTestAgent : IAgentPlugin
         File.WriteAllText(Path.Combine(options.WorkingDirectory, "options.json"), JsonSerializer.Serialize(options));
         File.AppendAllText(Path.Combine(options.WorkingDirectory, "starts.txt"), "start\n");
         return Task.FromResult<IAgentSession>(new FakeModelSession(options.WorkingDirectory));
+    }
+}
+
+internal sealed class ThreadCheck : IConnectionCheck
+{
+    public string Name => "Background thread";
+    public Task<CheckResult> RunAsync(CancellationToken cancellationToken) => Task.FromResult(new CheckResult(
+        Avalonia.Threading.Dispatcher.UIThread.CheckAccess() ? CheckStatus.Failed : CheckStatus.Ok, "Thread check evidence"));
+}
+
+internal sealed class SlowCheck : IConnectionCheck
+{
+    public string Name => "Slow synchronous check";
+    public Task<CheckResult> RunAsync(CancellationToken cancellationToken)
+    {
+        Thread.Sleep(11000);
+        return Task.FromResult(new CheckResult(CheckStatus.Ok, "Late result must not replace timeout"));
     }
 }
 
@@ -55,12 +79,24 @@ internal sealed class ThrowingCheck : IConnectionCheck
 
 internal sealed class FakeModelSession(string workspace) : IAgentSession
 {
+    private static readonly System.Collections.Concurrent.ConcurrentBag<TaskCompletionSource> hungTurns = [];
+
+    public static void ReleaseHungTurns()
+    {
+        while (hungTurns.TryTake(out var completion)) completion.TrySetResult();
+    }
     public async IAsyncEnumerable<AgentEvent> SendAsync(string message, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         yield return new AgentMessageEvent("Hello ");
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
         if (message == "wait") await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        if (message == "hang")
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            hungTurns.Add(completion);
+            await completion.Task;
+        }
         if (message == "fail") throw new IOException("Model failure evidence");
         yield return new AgentMessageEvent("world");
         yield return new AgentToolCallEvent("read_save", "{\n\"readOnly\":true}");

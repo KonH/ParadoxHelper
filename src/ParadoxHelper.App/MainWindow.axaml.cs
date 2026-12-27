@@ -19,7 +19,7 @@ public partial class MainWindow : Window
             if (closing) return;
             closing = true;
             try { await shell.DisposeAsync(); }
-            catch (Exception exception) { shell.Chat.Lines.Add(new("Error", $"Shutdown failed: {exception.Message}")); }
+            catch (Exception exception) { shell.Chat.Lines.Add(new(ChatRole.Error, $"Shutdown failed: {exception.Message}")); }
             disposed = true;
             Close();
         };

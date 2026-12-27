@@ -1,11 +1,12 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels" xmlns:agents="clr-namespace:ParadoxHelper.Core.Agents;assembly=ParadoxHelper.Core"
              x:Class="ParadoxHelper.App.Views.ChatView" x:DataType="vm:ChatViewModel">
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
       <ComboBox ItemsSource="{Binding Agents}" SelectedItem="{Binding SelectedAgent}" PlaceholderText="Choose agent plugin" MinWidth="240">
-        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="agents:IAgentPlugin"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
-      <Button Grid.Column="1" Content="New session" Command="{Binding NewSessionCommand}" />
+      <Button Grid.Column="1" Content="Stop" Command="{Binding StopCommand}" />
+      <Button Grid.Column="2" Content="New session" Command="{Binding NewSessionCommand}" />
     </Grid>
     <ScrollViewer Grid.Row="1" Name="Transcript" HorizontalScrollBarVisibility="Disabled">
       <ItemsControl ItemsSource="{Binding Lines}">
@@ -22,7 +23,7 @@
       </ItemsControl>
     </ScrollViewer>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBox Text="{Binding Input}" PlaceholderText="Ask about your gameâ€¦" AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
+      <TextBox Text="{Binding Input}" PlaceholderText="Ask about your game..." AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
       <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
     </Grid>
   </Grid>

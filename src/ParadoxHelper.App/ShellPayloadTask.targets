@@ -1,0 +1,95 @@
+﻿<Project>
+  <UsingTask TaskName="CopyShellPayload" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <HostFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DestinationDirectory ParameterType="System.String" Required="true" />
+      <ManifestDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var root = Path.GetFullPath(DestinationDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var comparison = StringComparison.OrdinalIgnoreCase;
+        Func<string, string> destination = relative => {
+            var path = Path.GetFullPath(Path.Combine(root, relative));
+            if (Path.IsPathRooted(relative) || !path.StartsWith(root, comparison))
+                throw new InvalidDataException("Payload path escapes output directory: " + relative);
+            return path;
+        };
+        Func<string, string, bool> identical = (left, right) =>
+            new FileInfo(left).Length == new FileInfo(right).Length &&
+            File.ReadAllBytes(left).SequenceEqual(File.ReadAllBytes(right));
+        var host = HostFiles.ToDictionary(item => destination(item.GetMetadata("RelativePath")),
+            item => item.GetMetadata("FullPath"), StringComparer.OrdinalIgnoreCase);
+        var shared = new HashSet<string>(HostFiles.Select(item => Path.GetFileName(item.ItemSpec)), StringComparer.OrdinalIgnoreCase);
+        var payload = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Files)
+        {
+            var relative = item.GetMetadata("RelativePath").Replace('/', Path.DirectorySeparatorChar);
+            if (string.IsNullOrWhiteSpace(relative)) throw new InvalidDataException("Payload item has no RelativePath: " + item.ItemSpec);
+            var name = Path.GetFileName(relative);
+            if (name.EndsWith(".pdb", comparison) || name.Equals(".gitkeep", comparison)) continue;
+            var pluginFile = relative.StartsWith("plugins" + Path.DirectorySeparatorChar, comparison);
+            if (pluginFile && (shared.Contains(name) && name.EndsWith(".dll", comparison) || name.StartsWith("Avalonia", comparison) ||
+                name.StartsWith("CommunityToolkit.Mvvm", comparison) || name.StartsWith("MicroCom", comparison) ||
+                name.Equals("ParadoxHelper.Core.dll", comparison) || name.Equals("ParadoxHelper.Ui.dll", comparison))) continue;
+            var source = item.GetMetadata("FullPath");
+            var target = destination(relative);
+            if (host.TryGetValue(target, out var hostSource))
+            {
+                if (!identical(source, hostSource))
+                {
+                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content.");
+                    return false;
+                }
+                continue;
+            }
+            if (payload.TryGetValue(target, out var previous) && !identical(source, previous))
+            {
+                Log.LogError("Conflicting shell payload files at '" + relative + "'.");
+                return false;
+            }
+            payload[target] = source;
+        }
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(ManifestDirectory);
+        string key;
+        using (var hash = SHA256.Create())
+            key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).Replace("-", "");
+        var manifest = Path.Combine(ManifestDirectory, key + ".txt");
+        if (File.Exists(manifest))
+            foreach (var previous in File.ReadAllLines(manifest))
+            {
+                var stale = destination(previous);
+                if (payload.ContainsKey(stale) || host.ContainsKey(stale)) continue;
+                if (File.Exists(stale)) File.Delete(stale);
+                var parent = Path.GetDirectoryName(stale);
+                while (parent != null && parent.StartsWith(root, comparison) && Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any())
+                {
+                    Directory.Delete(parent);
+                    parent = Path.GetDirectoryName(parent);
+                }
+            }
+        // Built-in plugin directories are owned entirely by this payload.
+        foreach (var plugin in new[] { "eu5", "claude" })
+        {
+            var directory = destination(Path.Combine("plugins", plugin));
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+        foreach (var pair in payload)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(pair.Key));
+            if (!File.Exists(pair.Key) || !identical(pair.Value, pair.Key)) File.Copy(pair.Value, pair.Key, true);
+        }
+        Directory.CreateDirectory(destination("skills"));
+        File.WriteAllLines(manifest, payload.Keys.Concat(host.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => path.Substring(root.Length)));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+</Project>

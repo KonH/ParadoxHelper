@@ -14,7 +14,6 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string hotkeysJson = "";
     [ObservableProperty] private string pluginSettingsJson = "";
     [ObservableProperty] private string status = "";
-    public event Action? Saved;
 
     public SettingsViewModel(SettingsStore store)
     {
@@ -32,7 +31,6 @@ public partial class SettingsViewModel : ObservableObject
             PluginSettingsJson = JsonSerializer.Serialize(Current.PluginSettings, new JsonSerializerOptions { WriteIndented = true });
             Error = null;
             Status = "Settings loaded.";
-            Saved?.Invoke();
         }
         catch (Exception exception)
         {
@@ -76,7 +74,6 @@ public partial class SettingsViewModel : ObservableObject
             Current = settings;
             Error = null;
             Status = "Settings saved.";
-            Saved?.Invoke();
         }
         catch (Exception exception) { Error = $"Cannot save {FilePath}: {exception.Message}"; }
     }

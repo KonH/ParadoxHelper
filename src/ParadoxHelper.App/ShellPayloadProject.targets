@@ -1,0 +1,7 @@
+﻿<Project>
+  <Target Name="GetShellPayloadFiles" DependsOnTargets="Build;ComputeFilesToPublish" Returns="@(ShellProjectOutput)">
+    <ItemGroup>
+      <ShellProjectOutput Include="@(ResolvedFileToPublish->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+</Project>
