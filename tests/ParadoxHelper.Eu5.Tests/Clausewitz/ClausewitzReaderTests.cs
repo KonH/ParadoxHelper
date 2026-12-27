@@ -1,0 +1,199 @@
+using ParadoxHelper.Eu5.Clausewitz;
+
+namespace ParadoxHelper.Eu5.Tests.Clausewitz;
+
+public sealed class ClausewitzReaderTests
+{
+    [Fact]
+    public void Reads_unquoted_scalar()
+    {
+        var tokens = ReadAll("yes");
+        Assert.Equal(ClausewitzTokenKind.Unquoted, tokens[0].Kind);
+        Assert.Equal("yes", tokens[0].Text);
+        Assert.Equal(ClausewitzTokenKind.End, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Reads_quoted_string_with_escapes()
+    {
+        using var reader = FromString("x=\"a\\\"b\\\\c\"");
+        Assert.Equal("x", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("a\"b\\c", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void Reads_multiline_quoted_string()
+    {
+        using var reader = FromString("flag=\"NOV={\n\tpattern=\\\"x.dds\\\"\n}\"");
+        Assert.Equal("flag", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("NOV={\n\tpattern=\"x.dds\"\n}", reader.ReadValue().Scalar);
+    }
+
+    [Theory]
+    [InlineData("=", ClausewitzTokenKind.Equals)]
+    [InlineData("<", ClausewitzTokenKind.Less)]
+    [InlineData(">", ClausewitzTokenKind.Greater)]
+    [InlineData("<=", ClausewitzTokenKind.LessOrEqual)]
+    [InlineData(">=", ClausewitzTokenKind.GreaterOrEqual)]
+    [InlineData("!=", ClausewitzTokenKind.NotEqual)]
+    [InlineData("?=", ClausewitzTokenKind.QuestionEquals)]
+    public void Reads_operator(string source, ClausewitzTokenKind kind)
+    {
+        var tokens = ReadAll($"a{source}1");
+        Assert.Equal(ClausewitzTokenKind.Unquoted, tokens[0].Kind);
+        Assert.Equal(kind, tokens[1].Kind);
+        Assert.Equal(source, tokens[1].Text);
+        Assert.Equal("1", tokens[2].Text);
+    }
+
+    [Fact]
+    public void Reads_braces()
+    {
+        var tokens = ReadAll("{ }");
+        Assert.Equal(ClausewitzTokenKind.OpenBrace, tokens[0].Kind);
+        Assert.Equal(ClausewitzTokenKind.CloseBrace, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Skips_hash_comments()
+    {
+        var tokens = ReadAll("a=1 # comment\nb=2");
+        Assert.Equal(["a", "=", "1", "b", "=", "2"], tokens.Where(t => t.Kind != ClausewitzTokenKind.End).Select(t => t.Text));
+    }
+
+    [Fact]
+    public void Reads_header_then_key_object()
+    {
+        using var reader = FromString("SAV0300\nmetadata={\n\tversion=\"1.4.7\"\n}\n");
+        var header = reader.ReadToken();
+        Assert.Equal("SAV0300", header.Text);
+        Assert.Equal("metadata", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        var metadata = reader.ReadValue();
+        Assert.Equal(ClausewitzNodeKind.Object, metadata.Kind);
+        Assert.Equal("1.4.7", metadata.Get("version").Scalar);
+    }
+
+    [Fact]
+    public void Reads_empty_block_as_object()
+    {
+        var node = ReadValue("{}");
+        Assert.Equal(ClausewitzNodeKind.Object, node.Kind);
+        Assert.Empty(node.Pairs);
+    }
+
+    [Fact]
+    public void Reads_scalar_array()
+    {
+        var node = ReadValue("{ 1 2 3 }");
+        Assert.Equal(ClausewitzNodeKind.Array, node.Kind);
+        Assert.Equal(["1", "2", "3"], node.Items.Select(i => i.Scalar));
+    }
+
+    [Fact]
+    public void Reads_object_array()
+    {
+        var node = ReadValue("{ { a=1 } { a=2 } }");
+        Assert.Equal(ClausewitzNodeKind.Array, node.Kind);
+        Assert.Equal(2, node.Items.Count);
+        Assert.Equal("1", node.Items[0].Get("a").Scalar);
+        Assert.Equal("2", node.Items[1].Get("a").Scalar);
+    }
+
+    [Fact]
+    public void Reads_mixed_block()
+    {
+        var node = ReadValue("{ 1 bar=2 3 }");
+        Assert.Equal(ClausewitzNodeKind.Object, node.Kind);
+        Assert.Equal(3, node.Pairs.Count);
+        Assert.Null(node.Pairs[0].Key);
+        Assert.Equal("1", node.Pairs[0].Value.Scalar);
+        Assert.Equal("bar", node.Pairs[1].Key);
+        Assert.Equal("2", node.Pairs[1].Value.Scalar);
+        Assert.Equal("3", node.Pairs[2].Value.Scalar);
+        Assert.Equal("2", node.Get("bar").Scalar);
+    }
+
+    [Fact]
+    public void Reads_repeated_keys()
+    {
+        var node = ReadValue("{ foo=1 foo=2 }");
+        Assert.Equal(2, node.Pairs.Count);
+        Assert.Equal("1", node.Get("foo").Scalar);
+        Assert.Equal(["1", "2"], node.Pairs.Where(p => p.Key == "foo").Select(p => p.Value.Scalar));
+    }
+
+    [Fact]
+    public void SkipValue_skips_nested_block_without_building_nodes()
+    {
+        using var reader = FromString("a={ nested={ 1 2 { 3 } } } b=ok");
+        Assert.Equal("a", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("ok", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void SkipValue_skips_quoted_string_containing_braces()
+    {
+        using var reader = FromString("flag=\"{\n}\" next=1");
+        Assert.Equal("flag", reader.ReadToken().Text);
+        reader.ReadToken();
+        reader.SkipValue();
+        Assert.Equal("next", reader.ReadToken().Text);
+    }
+
+    [Fact]
+    public void Unclosed_block_reports_line_and_column()
+    {
+        var ex = Assert.Throws<ClausewitzParseException>(() => ReadValue("{\n\ta=1"));
+        Assert.Equal(2, ex.Line);
+        Assert.True(ex.Column >= 1);
+        Assert.Contains("line 2", ex.Message);
+        Assert.Contains("column", ex.Message);
+    }
+
+    [Fact]
+    public void Unclosed_quoted_string_reports_line_and_column()
+    {
+        var ex = Assert.Throws<ClausewitzParseException>(() => ReadAll("\"abc"));
+        Assert.Equal(1, ex.Line);
+        Assert.Contains("line 1", ex.Message);
+        Assert.Contains("column", ex.Message);
+    }
+
+    [Fact]
+    public void Unexpected_bang_reports_position()
+    {
+        var ex = Assert.Throws<ClausewitzParseException>(() => ReadAll("a!b"));
+        Assert.Equal(1, ex.Line);
+        Assert.Equal(2, ex.Column);
+    }
+
+    private static List<ClausewitzToken> ReadAll(string source)
+    {
+        using var reader = FromString(source);
+        var tokens = new List<ClausewitzToken>();
+        while (true)
+        {
+            var token = reader.ReadToken();
+            tokens.Add(token);
+            if (token.Kind == ClausewitzTokenKind.End)
+            {
+                return tokens;
+            }
+        }
+    }
+
+    private static ClausewitzNode ReadValue(string source)
+    {
+        using var reader = FromString(source);
+        return reader.ReadValue();
+    }
+
+    private static ClausewitzReader FromString(string source) => new(new StringReader(source));
+}
