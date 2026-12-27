@@ -36,4 +36,3 @@
     <Copy SourceFiles="@(ShellPayload)" DestinationFiles="@(ShellPayload->'$(PublishDir)%(PayloadDirectory)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
 </Project>
-

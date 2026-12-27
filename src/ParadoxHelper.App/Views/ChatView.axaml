@@ -22,9 +22,8 @@
       </ItemsControl>
     </ScrollViewer>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBox Text="{Binding Input}" PlaceholderText="Ask about your game…" AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
+      <TextBox Text="{Binding Input}" PlaceholderText="Ask about your gameâ€¦" AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
       <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
     </Grid>
   </Grid>
 </UserControl>
-
