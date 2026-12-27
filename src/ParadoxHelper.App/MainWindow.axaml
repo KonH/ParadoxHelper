@@ -1,7 +1,24 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="ParadoxHelper.App.MainWindow"
+        xmlns:vm="using:ParadoxHelper.App.ViewModels"
+        x:Class="ParadoxHelper.App.MainWindow" x:DataType="vm:ShellViewModel"
         Title="ParadoxHelper"
         Width="1100" Height="720">
-  <TextBlock Text="ParadoxHelper" HorizontalAlignment="Center" VerticalAlignment="Center" />
+  <Grid ColumnDefinitions="210,*">
+    <Border Background="{DynamicResource SystemControlBackgroundChromeLowBrush}" Padding="16,24">
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
+        <TextBlock Text="ParadoxHelper" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="1" Text="Your strategy companion" FontSize="12" Opacity="0.6" />
+        <ListBox Grid.Row="2" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
+          <ListBox.ItemTemplate><DataTemplate x:DataType="vm:NavigationPage"><TextBlock Text="{Binding Title}" Margin="4,8" /></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="3" Text="Read-only game access" FontSize="11" Opacity="0.5" />
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" Margin="28,24" RowDefinitions="Auto,Auto,*" RowSpacing="16">
+      <TextBlock Text="{Binding SelectedPage.Title}" FontSize="26" FontWeight="SemiBold" />
+      <TextBlock Grid.Row="1" Text="{Binding Settings.Error}" Foreground="Crimson" TextWrapping="Wrap" />
+      <ContentControl Grid.Row="2" Content="{Binding SelectedPage.View}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Grid>
+  </Grid>
 </Window>

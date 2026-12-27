@@ -1,0 +1,38 @@
+<Project>
+  <Target Name="CollectShellPayload">
+    <MSBuild Projects="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="McpTarget" />
+    </MSBuild>
+    <MSBuild Projects="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="Eu5Target" />
+    </MSBuild>
+    <MSBuild Projects="../Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="ClaudeTarget" />
+    </MSBuild>
+    <PropertyGroup>
+      <McpPayloadRoot>@(McpTarget->'%(RootDir)%(Directory)')</McpPayloadRoot>
+      <Eu5PayloadRoot>@(Eu5Target->'%(RootDir)%(Directory)')</Eu5PayloadRoot>
+      <ClaudePayloadRoot>@(ClaudeTarget->'%(RootDir)%(Directory)')</ClaudePayloadRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <ShellPayload Include="$(McpPayloadRoot)**/*" Exclude="$(McpPayloadRoot)publish/**/*" />
+      <ShellPayload Include="$(Eu5PayloadRoot)**/*" Exclude="$(Eu5PayloadRoot)publish/**/*">
+        <PayloadDirectory>plugins/eu5/</PayloadDirectory>
+      </ShellPayload>
+      <ShellPayload Include="$(ClaudePayloadRoot)**/*" Exclude="$(ClaudePayloadRoot)publish/**/*">
+        <PayloadDirectory>plugins/claude/</PayloadDirectory>
+      </ShellPayload>
+      <ShellPayload Include="../Plugins/ParadoxHelper.Eu5/plugin.json"><PayloadDirectory>plugins/eu5/</PayloadDirectory></ShellPayload>
+      <ShellPayload Include="../Plugins/ParadoxHelper.Agents.Claude/plugin.json"><PayloadDirectory>plugins/claude/</PayloadDirectory></ShellPayload>
+      <ShellPayload Include="../../skills/**/*"><PayloadDirectory>skills/</PayloadDirectory></ShellPayload>
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyShellBuildPayload" AfterTargets="Build" DependsOnTargets="CollectShellPayload">
+    <MakeDir Directories="$(TargetDir)skills" />
+    <Copy SourceFiles="@(ShellPayload)" DestinationFiles="@(ShellPayload->'$(TargetDir)%(PayloadDirectory)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyShellPublishPayload" AfterTargets="Publish" DependsOnTargets="CollectShellPayload">
+    <MakeDir Directories="$(PublishDir)skills" />
+    <Copy SourceFiles="@(ShellPayload)" DestinationFiles="@(ShellPayload->'$(PublishDir)%(PayloadDirectory)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

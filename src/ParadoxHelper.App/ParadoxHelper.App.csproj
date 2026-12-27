@@ -18,4 +18,10 @@
     <ProjectReference Include="..\ParadoxHelper.Ui\ParadoxHelper.Ui.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Import Project="ShellPayload.targets" />
 </Project>

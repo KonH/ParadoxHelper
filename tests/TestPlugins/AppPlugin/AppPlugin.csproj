@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <ProjectReference Include="../../../src/ParadoxHelper.Ui/ParadoxHelper.Ui.csproj" />
+  </ItemGroup>
+</Project>
