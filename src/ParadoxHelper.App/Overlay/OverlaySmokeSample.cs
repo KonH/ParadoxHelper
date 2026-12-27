@@ -54,7 +54,7 @@ internal static class OverlaySmokeSample
                     alert,
                     new TextBlock
                     {
-                        Text = "Ctrl+Shift+O toggle visibility · Ctrl+Shift+I toggle clicks",
+                        Text = "Ctrl+Shift+Space toggle visibility · Ctrl+Shift+I toggle clicks",
                         Foreground = Brushes.LightGray,
                         FontSize = 11,
                         TextWrapping = TextWrapping.Wrap,

@@ -33,10 +33,10 @@ internal sealed class OverlaySmokeApplication : Application
                 Position = new PixelPoint(-32000, -32000),
             };
             desktop.MainWindow.Show();
-            _controller = new OverlayController { SmokeRelaxedForeground = true };
+            _controller = new OverlayController();
             try
             {
-                var error = _controller.Start(TargetProcessName, OverlaySmokeSample.CreatePanel());
+                var error = _controller.Start(TargetProcessName, OverlaySmokeSample.CreatePanel(), userWantsVisibleInitially: true);
                 if (error != null)
                 {
                     Console.Error.WriteLine(error);

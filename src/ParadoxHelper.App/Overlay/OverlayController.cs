@@ -6,7 +6,7 @@ namespace ParadoxHelper.App.Overlay;
 
 public sealed class OverlayController : IDisposable
 {
-    public const string DefaultVisibilityHotkey = "Ctrl+Shift+O";
+    public const string DefaultVisibilityHotkey = "Ctrl+Shift+Space";
     public const string DefaultInteractiveHotkey = "Ctrl+Shift+I";
     public const string UnavailableMessage = "Overlay unavailable on this OS.";
 
@@ -21,7 +21,6 @@ public sealed class OverlayController : IDisposable
     private bool _userWantsVisible;
     private bool _running;
     private bool _registerHotkeys = true;
-    private bool _smokeRelaxedForeground;
     private string? _error;
 
     public OverlayController()
@@ -47,19 +46,13 @@ public sealed class OverlayController : IDisposable
 
     public string? Error => _error;
 
-    internal bool SmokeRelaxedForeground
-    {
-        get => _smokeRelaxedForeground;
-        set => _smokeRelaxedForeground = value;
-    }
-
     public string TargetProcessName => _targetProcessName;
 
     public string VisibilityHotkey => _visibilityHotkey;
 
     public string InteractiveHotkey => _interactiveHotkey;
 
-    public string? Start(string targetProcessName, Control content)
+    public string? Start(string targetProcessName, Control content, bool userWantsVisibleInitially = false)
     {
         if (!IsAvailable)
         {
@@ -71,7 +64,7 @@ public sealed class OverlayController : IDisposable
         _error = null;
         _targetProcessName = string.IsNullOrWhiteSpace(targetProcessName) ? "eu5" : targetProcessName.Trim();
         _content = content;
-        _userWantsVisible = true;
+        _userWantsVisible = userWantsVisibleInitially;
 
         _window = new OverlayWindow();
         _window.SetContent(content);
@@ -194,20 +187,15 @@ public sealed class OverlayController : IDisposable
 
         var foreground = _foregroundSource.GetForeground();
         var overlayHwnd = _window.GetWindowHandle();
-        var shouldShow = _smokeRelaxedForeground
-            ? _userWantsVisible && IsTargetProcessRunning()
-            : ForegroundMatcher.ShouldShowOverlay(
-                foreground,
-                _targetProcessName,
-                overlayHwnd,
-                _window.InteractiveMode);
+        var shouldShow = _userWantsVisible && ForegroundMatcher.ShouldShowOverlay(
+            foreground,
+            _targetProcessName,
+            overlayHwnd,
+            _window.InteractiveMode);
 
         if (shouldShow)
         {
-            var referenceWindow = _smokeRelaxedForeground
-                ? FindTargetMainWindowHandle()
-                : foreground.WindowHandle;
-            _window.FitMonitor(referenceWindow);
+            _window.FitMonitor(foreground.WindowHandle);
             if (!_window.IsVisible)
             {
                 _window.ShowInactive();
@@ -234,49 +222,6 @@ public sealed class OverlayController : IDisposable
         }
 
         return null;
-    }
-
-    private IntPtr FindTargetMainWindowHandle()
-    {
-        var normalized = ForegroundMatcher.NormalizeProcessName(_targetProcessName);
-        foreach (var process in System.Diagnostics.Process.GetProcesses())
-        {
-            try
-            {
-                if (ForegroundMatcher.ProcessNameMatches(process.ProcessName, normalized)
-                    && process.MainWindowHandle != IntPtr.Zero)
-                {
-                    return process.MainWindowHandle;
-                }
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
-
-        return IntPtr.Zero;
-    }
-
-    private bool IsTargetProcessRunning()
-    {
-        var normalized = ForegroundMatcher.NormalizeProcessName(_targetProcessName);
-        foreach (var process in System.Diagnostics.Process.GetProcesses())
-        {
-            try
-            {
-                if (ForegroundMatcher.ProcessNameMatches(process.ProcessName, normalized))
-                {
-                    return true;
-                }
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
-
-        return false;
     }
 
     private string? RegisterHotkeys()

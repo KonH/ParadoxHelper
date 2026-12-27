@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels"
+             x:Class="ParadoxHelper.App.Views.DiagnosticsView" x:DataType="vm:DiagnosticsViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+    <Button Content="Refresh checks" Command="{Binding RefreshCommand}" />
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Checks}">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiagnosticRow">
+          <Border Padding="14" Margin="0,0,0,8" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="6">
+            <StackPanel Spacing="5">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="Bold"/></Grid>
+              <TextBlock Text="{Binding Source}" FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
+              <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

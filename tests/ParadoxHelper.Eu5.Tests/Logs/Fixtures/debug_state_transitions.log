@@ -1,0 +1,13 @@
+[19:59:08][pdx_transition_task.cpp:138]: Running Transition Empty->SplashScreen
+[19:59:12][pdx_transition_task.cpp:138]: Running Transition SplashScreen->LoadingScreen
+[19:59:19][pdx_transition_task.cpp:138]: Running Transition LoadingScreen->MainMenu
+[19:59:31][pdx_transition_task.cpp:268]: Transition LoadingScreen->MainMenu took: 12.395181 seconds
+[19:59:31][pdx_transition_task.cpp:305]: Running OnTransitionStateChanged callback for state 1, transition: MainMenu->Game
+[19:59:31][pdx_transition_task.cpp:156]: Transition MainMenu->Game started
+[19:59:31][pdx_transition_task.cpp:138]: Running Transition MainMenu->Game
+[20:00:13][pdx_transactions.cpp:209]: Commit MainMenu->Game took: 0.7949355 seconds
+[21:16:35][pdx_transition_task.cpp:138]: Running Transition Game->MainMenu
+[21:16:40][pdx_transition_task.cpp:268]: Transition Game->MainMenu took: 4.774423 seconds
+[21:16:40][pdx_transition_task.cpp:138]: Running Transition MainMenu->LoadingScreen
+[21:16:41][pdx_transition_task.cpp:138]: Running Transition LoadingScreen->SplashScreen
+[21:16:47][pdx_transition_task.cpp:138]: Running Transition SplashScreen->Empty

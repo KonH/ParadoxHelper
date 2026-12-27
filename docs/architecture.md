@@ -31,7 +31,7 @@ tests/
 
 ## Runtime layout
 
-App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/` and `rakaly/` ship in one folder. Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
+App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin output ship in one folder (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
 

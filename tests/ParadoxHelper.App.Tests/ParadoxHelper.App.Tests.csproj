@@ -1,22 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
-  <PropertyGroup>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
-
+  <PropertyGroup><IsPackable>false</IsPackable><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.XUnit" />
     <Using Include="Xunit" />
+    <ProjectReference Include="../../src/ParadoxHelper.App/ParadoxHelper.App.csproj" />
+    <ProjectReference Include="../TestPlugins/AppPlugin/AppPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\ParadoxHelper.App\ParadoxHelper.App.csproj" />
-  </ItemGroup>
-
+  <Target Name="CopyShellTestPlugins" AfterTargets="Build">
+    <ItemGroup>
+      <ShellTestPlugin Include="../TestPlugins/AppPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <ExistingGame Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <ExistingUi Include="../TestPlugins/UiPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ShellTestPlugin)" DestinationFolder="$(OutDir)Fixtures/Shell" />
+    <Copy SourceFiles="@(ExistingGame);@(ExistingUi)" DestinationFolder="$(OutDir)Fixtures/Existing" />
+  </Target>
 </Project>

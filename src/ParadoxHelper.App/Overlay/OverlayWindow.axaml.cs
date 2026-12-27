@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using ParadoxHelper.App.Overlay.Win32;
 
 namespace ParadoxHelper.App.Overlay;
@@ -9,11 +10,14 @@ public partial class OverlayWindow : Window
 {
     private bool _interactive;
     private IntPtr _hwnd;
+    private DispatcherTimer? _styleTimer;
 
     public OverlayWindow()
     {
         InitializeComponent();
         Opened += OnOpened;
+        Closed += OnClosed;
+        LayoutUpdated += (_, _) => RefreshWin32ClickThrough();
     }
 
     public bool InteractiveMode
@@ -28,9 +32,14 @@ public partial class OverlayWindow : Window
 
             _interactive = value;
             IsHitTestVisible = value;
-            if (_hwnd != IntPtr.Zero && OperatingSystem.IsWindows())
+            RefreshWin32ClickThrough();
+            if (value)
             {
-                Win32OverlayWindowHelper.SetClickThrough(_hwnd, !value);
+                StopStyleTimer();
+            }
+            else if (IsVisible)
+            {
+                StartStyleTimer();
             }
         }
     }
@@ -48,7 +57,9 @@ public partial class OverlayWindow : Window
 
         if (OperatingSystem.IsWindows() && _hwnd != IntPtr.Zero)
         {
+            RefreshWin32ClickThrough();
             Win32Native.ShowWindow(_hwnd, 4);
+            Dispatcher.UIThread.Post(RefreshWin32ClickThrough, DispatcherPriority.Render);
         }
     }
 
@@ -70,6 +81,15 @@ public partial class OverlayWindow : Window
         Height = panelHeight;
     }
 
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        StopStyleTimer();
+        if (_hwnd != IntPtr.Zero && OperatingSystem.IsWindows())
+        {
+            Win32OverlayHitTestSubclass.Detach(_hwnd);
+        }
+    }
+
     private void OnOpened(object? sender, EventArgs e)
     {
         if (!OperatingSystem.IsWindows())
@@ -84,6 +104,60 @@ public partial class OverlayWindow : Window
 
         _hwnd = platformHandle.Handle;
         Win32OverlayWindowHelper.ApplyBaseStyles(_hwnd);
+        RefreshWin32ClickThrough();
+        if (!_interactive)
+        {
+            StartStyleTimer();
+        }
+    }
+
+    private void StartStyleTimer()
+    {
+        if (_styleTimer is not null || _interactive)
+        {
+            return;
+        }
+
+        _styleTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) =>
+        {
+            RefreshWin32ClickThrough();
+        });
+        _styleTimer.Start();
+    }
+
+    private void StopStyleTimer()
+    {
+        if (_styleTimer is null)
+        {
+            return;
+        }
+
+        _styleTimer.Stop();
+        _styleTimer = null;
+    }
+
+    private void EnsureClickThroughStyle()
+    {
+        if (!OperatingSystem.IsWindows() || _hwnd == IntPtr.Zero || _interactive)
+        {
+            return;
+        }
+
+        var style = (uint)Win32Native.GetWindowLongPtr(_hwnd, Win32Native.GwlExstyle).ToInt64();
+        if ((style & Win32Native.WsExTransparent) == 0)
+        {
+            Win32OverlayWindowHelper.SetClickThrough(_hwnd, clickThrough: true);
+        }
+    }
+
+    internal void RefreshWin32ClickThrough()
+    {
+        if (!OperatingSystem.IsWindows() || _hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
         Win32OverlayWindowHelper.SetClickThrough(_hwnd, !_interactive);
+        EnsureClickThroughStyle();
     }
 }

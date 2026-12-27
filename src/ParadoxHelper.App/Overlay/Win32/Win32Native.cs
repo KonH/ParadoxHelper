@@ -10,7 +10,7 @@ internal static class Win32Native
     internal const uint WsExTransparent = 0x00000020;
     internal const uint WsExNoActivate = 0x08000000;
     internal const uint WsExToolwindow = 0x00000080;
-
+    internal const uint WsExNoredirectionbitmap = 0x00200000;
     internal const uint WmHotkey = 0x0312;
 
     internal static readonly IntPtr HwndMessage = new(-3);
@@ -52,6 +52,26 @@ internal static class Win32Native
     public static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    private const uint GaRoot = 2;
+
+    public static bool IsSameOrDescendant(IntPtr root, IntPtr hwnd)
+    {
+        if (root == IntPtr.Zero || hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (hwnd == root)
+        {
+            return true;
+        }
+
+        return GetAncestor(hwnd, GaRoot) == root;
+    }
+
+    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
 
@@ -90,9 +110,13 @@ internal static class Win32Native
     private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNomove = 0x0002;
     private const uint SwpNosize = 0x0001;
+    private const uint SwpNozorder = 0x0004;
+    private const uint SwpNoactivate = 0x0010;
+    private const uint SwpFramechanged = 0x0020;
+    private const uint SwpShowwindow = 0x0040;
 
     [DllImport("user32.dll", SetLastError = true)]
-  private static extern bool SetWindowPos(
+    private static extern bool SetWindowPos(
         IntPtr hWnd,
         IntPtr hWndInsertAfter,
         int x,
@@ -103,6 +127,93 @@ internal static class Win32Native
 
     public static void SetWindowPosTopMost(IntPtr hwnd) =>
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNomove | SwpNosize);
+
+    public static void NotifyFrameChanged(IntPtr hwnd) =>
+        SetWindowPos(
+            hwnd,
+            IntPtr.Zero,
+            0,
+            0,
+            0,
+            0,
+            SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(Point point);
+
+    [DllImport("gdi32.dll")]
+    public static extern uint GetPixel(IntPtr hdc, int x, int y);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    public static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    public static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetClientRect(IntPtr hWnd, out Rect rect);
+
+    private const uint PwRenderFullContent = 0x00000002;
+
+    public static bool TrySampleClientPixel(IntPtr hwnd, int x, int y, out int colorRef)
+    {
+        colorRef = 0;
+        if (!GetClientRect(hwnd, out var rect))
+        {
+            return false;
+        }
+
+        var width = rect.Width;
+        var height = rect.Height;
+        if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height)
+        {
+            return false;
+        }
+
+        var screen = GetDC(IntPtr.Zero);
+        var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, width, height);
+        var oldBitmap = SelectObject(memory, bitmap);
+        try
+        {
+            if (!PrintWindow(hwnd, memory, PwRenderFullContent))
+            {
+                return false;
+            }
+
+            colorRef = (int)GetPixel(memory, x, y);
+            return true;
+        }
+        finally
+        {
+            SelectObject(memory, oldBitmap);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern ushort RegisterClassEx(ref WndclassEx lpWndClass);
@@ -208,9 +319,15 @@ internal static class Win32Native
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    public readonly struct Point
+    public struct Point
     {
-        public readonly int X;
-        public readonly int Y;
+        public int X;
+        public int Y;
+
+        public Point(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
     }
 }
