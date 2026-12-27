@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Include="Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tools\rakaly\rakaly.exe" Link="rakaly\rakaly.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\tools\rakaly\rakaly.exe')" />
   </ItemGroup>
 
 </Project>
