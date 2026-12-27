@@ -13,16 +13,19 @@ public sealed class Eu5SaveLocator
     {
         if (!Directory.Exists(_saveGamesDirectory))
         {
-            return [];
+            throw new DirectoryNotFoundException($"EU5 save folder not found: {_saveGamesDirectory}");
         }
 
         return Directory.EnumerateFiles(_saveGamesDirectory, "*.eu5", SearchOption.TopDirectoryOnly)
             .Select(ToSaveInfo)
             .OrderByDescending(s => s.LastWriteTimeUtc)
+            .ThenBy(s => s.FileName, StringComparer.Ordinal)
             .ToArray();
     }
 
     public Eu5SaveInfo? GetLatest() => ListSaves().FirstOrDefault();
+
+    public string SaveGamesDirectory => _saveGamesDirectory;
 
     public static Eu5SaveInfo ToSaveInfo(string path)
     {
