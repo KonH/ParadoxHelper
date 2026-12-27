@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace ParadoxHelper.Eu5.Logs;
@@ -8,6 +9,7 @@ public sealed class IncrementalLogTailer
     private long _fileOffset;
     private byte[] _partialBytes = [];
     private LogFileIdentity? _fileIdentity;
+    private byte[]? _firstLineFingerprint;
 
     public IncrementalLogTailer(string path) => _path = path;
 
@@ -17,8 +19,9 @@ public sealed class IncrementalLogTailer
     {
         if (!File.Exists(_path))
         {
+            var hadState = _fileIdentity is not null || _fileOffset > 0;
             Reset();
-            return new LogTailReadResult(false, []);
+            return new LogTailReadResult(hadState, []);
         }
 
         using var stream = new FileStream(
@@ -28,21 +31,16 @@ public sealed class IncrementalLogTailer
             FileShare.ReadWrite | FileShare.Delete);
 
         var identity = LogFileIdentity.FromPath(_path, stream);
-        var restarted = false;
-        if (_fileIdentity is { } previousIdentity && previousIdentity != identity)
-        {
-            restarted = true;
-            _fileOffset = 0;
-            _partialBytes = [];
-        }
-        else if (_fileOffset > stream.Length)
-        {
-            restarted = true;
-            _fileOffset = 0;
-            _partialBytes = [];
-        }
+        var fingerprint = ReadFirstLineFingerprint(stream);
+        var restarted = (_fileIdentity is { } previousIdentity && previousIdentity != identity)
+            || _fileOffset > stream.Length
+            || (_firstLineFingerprint is not null && fingerprint is not null
+                && !_firstLineFingerprint.AsSpan().SequenceEqual(fingerprint));
+        if (restarted)
+            Reset();
 
         _fileIdentity = identity;
+        _firstLineFingerprint = fingerprint;
 
         if (_fileOffset >= stream.Length)
             return new LogTailReadResult(restarted, []);
@@ -77,6 +75,22 @@ public sealed class IncrementalLogTailer
         _fileOffset = 0;
         _partialBytes = [];
         _fileIdentity = null;
+        _firstLineFingerprint = null;
+    }
+
+    private static byte[]? ReadFirstLineFingerprint(FileStream stream)
+    {
+        using var line = new MemoryStream();
+        int value;
+        while ((value = stream.ReadByte()) >= 0)
+        {
+            line.WriteByte((byte)value);
+            if (value == '\n')
+                return SHA256.HashData(line.GetBuffer().AsSpan(0, (int)line.Length));
+        }
+
+        // An unfinished first line can grow without marking a new session.
+        return null;
     }
 
     private static byte[] Combine(byte[] prefix, ReadOnlySpan<byte> suffix)
