@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
+using ParadoxHelper.Eu5.Analysis;
 using ParadoxHelper.Eu5.Logs;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Snapshot;
@@ -97,56 +98,13 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
     [McpServerTool(Name = "eu5_compare_saves"), Description("Compare player metrics and wars/allies/subjects/rivals. Defaults to previous versus latest; supply both file names for explicit comparison.")]
     public string CompareSaves(string? olderSave = null, string? newerSave = null) => Run(() =>
     {
-        if ((olderSave is null) != (newerSave is null))
-            throw new ArgumentException("Provide both olderSave and newerSave, or neither for previous versus latest.");
-        if (olderSave is null)
-        {
-            var recent = plugin.Snapshots.ListRecentSaves();
-            if (recent.Count < 2) throw new InvalidOperationException("At least two EU5 saves are required. Create another manual save.");
-            olderSave = recent[1].FileName;
-            newerSave = recent[0].FileName;
-        }
-        var older = plugin.Snapshots.LoadSave(olderSave);
-        var newer = plugin.Snapshots.LoadSave(newerSave!);
-        if (older.Snapshot.Metadata.PlaythroughId != newer.Snapshot.Metadata.PlaythroughId
-            || older.Snapshot.Player.Tag != newer.Snapshot.Player.Tag)
-            throw new InvalidOperationException("Choose saves from the same playthrough and player country.");
-        var before = older.Snapshot.Player;
-        var after = newer.Snapshot.Player;
-        var metrics = new Dictionary<string, object>();
-        void Metric(string name, double? first, double? second)
-        {
-            if (first is not null && second is not null)
-                metrics[name] = new { before = first.Value, after = second.Value, change = second.Value - first.Value };
-        }
-        Metric("treasury", before.Finances.Treasury, after.Finances.Treasury);
-        Metric("income", before.Finances.Income, after.Finances.Income);
-        Metric("expenses", before.Finances.Expenses, after.Finances.Expenses);
-        Metric("debt", before.Finances.Debt, after.Finances.Debt);
-        Metric("stability", before.Stability, after.Stability);
-        Metric("prestige", before.Prestige, after.Prestige);
-        Metric("manpower", before.Military.Manpower, after.Military.Manpower);
-        Metric("sailors", before.Military.Sailors, after.Military.Sailors);
-        Metric("population", before.Population, after.Population);
-        Metric("locationCount", before.LocationCount, after.LocationCount);
-        Metric("expectedArmySize", before.Military.ExpectedArmySize, after.Military.ExpectedArmySize);
-        Metric("expectedNavySize", before.Military.ExpectedNavySize, after.Military.ExpectedNavySize);
-        Metric("warExhaustion", before.Military.WarExhaustion, after.Military.WarExhaustion);
-        Metric("inflation", before.Finances.Inflation, after.Finances.Inflation);
-        return new { older = Age(older), dataAge = Age(newer), metrics,
-            wars = Changes(older.Snapshot.Wars.Select(WarKey), newer.Snapshot.Wars.Select(WarKey)),
-            allies = Changes(older.Snapshot.Diplomacy.Allies.Select(row => row.Tag), newer.Snapshot.Diplomacy.Allies.Select(row => row.Tag)),
-            subjects = Changes(older.Snapshot.Diplomacy.Subjects.Select(row => $"{row.Tag}:{row.SubjectType}"), newer.Snapshot.Diplomacy.Subjects.Select(row => $"{row.Tag}:{row.SubjectType}")),
-            rivals = Changes(older.Snapshot.Diplomacy.Rivals.Select(row => row.Tag), newer.Snapshot.Diplomacy.Rivals.Select(row => row.Tag)) };
+        var result = Eu5SaveComparison.Compare(plugin.Snapshots, olderSave, newerSave);
+        return new { older = Age(result.Older), dataAge = Age(result.Newer),
+            metrics = result.Metrics.ToDictionary(row => row.Metric, row => (object)new { before = row.Before, after = row.After, change = row.Change }),
+            wars = Changes(result.Wars), allies = Changes(result.Allies), subjects = Changes(result.Subjects), rivals = Changes(result.Rivals) };
     });
 
-    private static string WarKey(Eu5War war) =>
-        $"{war.Name}:{war.OriginalAttackerTag}:{war.OriginalDefenderTag}:{string.Join(',', war.Participants.Select(row => row.Tag).Order(StringComparer.Ordinal))}";
-    private static object Changes(IEnumerable<string> before, IEnumerable<string> after) => new
-    {
-        added = after.Except(before).Order(StringComparer.Ordinal).ToArray(),
-        removed = before.Except(after).Order(StringComparer.Ordinal).ToArray()
-    };
+    private static object Changes(Eu5ListChange change) => new { added = change.Added, removed = change.Removed };
 
     private string Section(Func<Eu5Snapshot, object?> select) => Run(() =>
     {

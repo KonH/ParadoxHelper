@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Analysis\*.json" LogicalName="ParadoxHelper.Eu5.Analysis.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ModelContextProtocol" />
     <ProjectReference Include="..\..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
   </ItemGroup>

@@ -1,0 +1,22 @@
+{
+  "rules": [
+    { "id": "negative-treasury", "title": "Treasury is negative", "metric": "treasury", "comparison": "ge", "value": 0, "severity": "critical",
+      "tip": "Negative gold at month end takes an automatic loan; with no lender the country goes bankrupt (-50 stability, 60 months of penalties)." },
+    { "id": "estate-no-levies", "title": "An estate is below 25% satisfaction", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.25, "severity": "critical",
+      "tip": "Below 25% an estate gives no levies; below 1% it pays no tax." },
+    { "id": "negative-balance", "title": "Monthly balance is negative", "metric": "balance", "comparison": "ge", "value": 0, "severity": "warning",
+      "tip": "Last month's expenses exceeded income. Cut army, navy or fort maintenance (floor 50%) before the treasury runs out." },
+    { "id": "outstanding-loans", "title": "Outstanding loans", "metric": "loanCount", "comparison": "eq", "value": 0, "severity": "warning",
+      "tip": "Loans repay over 60 months at about 10% base interest." },
+    { "id": "negative-stability", "title": "Stability is negative", "metric": "stability", "comparison": "ge", "value": 0, "severity": "warning",
+      "tip": "Each point of negative stability lowers estate satisfaction equilibrium by 0.3%. Use the stability investment slider." },
+    { "id": "unhappy-estate", "title": "An estate is below 50% satisfaction", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.5, "severity": "warning",
+      "tip": "Below 50% an estate applies penalties. Grant a privilege or bribe (+10% current satisfaction)." },
+    { "id": "low-manpower", "title": "Manpower below a quarter of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.25, "severity": "warning",
+      "tip": "Regular reinforcement stalls while manpower refills. Avoid new wars until it recovers." },
+    { "id": "high-war-exhaustion", "title": "War exhaustion above 5", "metric": "warExhaustion", "comparison": "le", "value": 5, "severity": "warning",
+      "tip": "Each point costs 2% morale and 1% production and trade; it decays by 0.1 per month at peace." },
+    { "id": "at-war", "title": "At war", "metric": "activeWars", "comparison": "eq", "value": 0, "severity": "info",
+      "tip": "Follow the war score in the war view; a peace demand needs at least 10 war score." }
+  ]
+}
