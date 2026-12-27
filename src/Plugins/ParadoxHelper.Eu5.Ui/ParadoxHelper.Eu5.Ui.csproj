@@ -10,4 +10,7 @@
     <ProjectReference Include="..\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
 </Project>
