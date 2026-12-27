@@ -20,12 +20,16 @@
   </ItemGroup>
 
   <Target Name="CopyStdoutThenFailTestProcess" AfterTargets="Build">
+    <MSBuild Projects="..\ParadoxHelper.Eu5.TestProcesses\StdoutThenFail\StdoutThenFail.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_StdoutThenFailTarget" />
+    </MSBuild>
     <PropertyGroup>
-      <_StdoutThenFailDir>$(MSBuildThisFileDirectory)..\ParadoxHelper.Eu5.TestProcesses\StdoutThenFail\bin\$(Configuration)\$(TargetFramework)\</_StdoutThenFailDir>
+      <_StdoutThenFailDir>@(_StdoutThenFailTarget->'%(RootDir)%(Directory)')</_StdoutThenFailDir>
     </PropertyGroup>
     <ItemGroup>
       <_StdoutThenFailFiles Include="$(_StdoutThenFailDir)StdoutThenFail.*" />
     </ItemGroup>
+    <Error Condition="'@(_StdoutThenFailFiles)' == ''" Text="No test helper files found beside @(_StdoutThenFailTarget)." />
     <MakeDir Directories="$(OutputPath)test-processes" />
     <Copy SourceFiles="@(_StdoutThenFailFiles)" DestinationFolder="$(OutputPath)test-processes\" SkipUnchangedFiles="true" />
   </Target>
@@ -33,7 +37,6 @@
   <ItemGroup>
     <None Include="Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Snapshot\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\tools\rakaly\rakaly.exe" Link="rakaly\rakaly.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\tools\rakaly\rakaly.exe')" />
   </ItemGroup>
 
 </Project>

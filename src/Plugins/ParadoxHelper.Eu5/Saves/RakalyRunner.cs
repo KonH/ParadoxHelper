@@ -31,17 +31,25 @@ public sealed class RakalyRunner
         };
         startInfo.ArgumentList.Add("melt");
         startInfo.ArgumentList.Add("--to-stdout");
+        startInfo.ArgumentList.Add("--format");
+        startInfo.ArgumentList.Add("eu5");
+        startInfo.ArgumentList.Add("-u");
+        startInfo.ArgumentList.Add("error");
         startInfo.ArgumentList.Add(savePath);
 
         var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start rakaly at '{_rakalyPath}'.");
 
-        return new RakalyMeltTextReader(process);
+        return new RakalyMeltTextReader(process, savePath);
     }
 
     public async Task<string> GetVersionAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         EnsureRakalyPresent();
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
         var startInfo = new ProcessStartInfo
         {
@@ -58,20 +66,42 @@ public sealed class RakalyRunner
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start rakaly at '{_rakalyPath}'.");
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-
-        var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
-        var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
-        if (process.ExitCode != 0)
+        try
         {
-            throw new RakalyMeltException(
-                string.IsNullOrWhiteSpace(stderr) ? $"rakaly --version failed with exit code {process.ExitCode}." : stderr,
-                stderr);
-        }
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
 
-        return stdout;
+            var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
+            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
+            if (process.ExitCode != 0)
+            {
+                throw new RakalyMeltException(
+                    string.IsNullOrWhiteSpace(stderr) ? $"rakaly --version failed with exit code {process.ExitCode}." : stderr,
+                    stderr);
+            }
+
+            return stdout;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"rakaly --version timed out at '{_rakalyPath}'.");
+        }
+        finally
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Process exited between the check and Kill.
+            }
+        }
     }
 
     public void EnsureRakalyPresent()

@@ -1,176 +1,157 @@
+using System.Diagnostics;
+
 namespace ParadoxHelper.Eu5.Saves;
 
 public sealed class Eu5SaveWatcher : IDisposable
 {
-    private readonly string _directory;
     private readonly FileSystemWatcher _watcher;
     private readonly object _gate = new();
-    private readonly Dictionary<string, Timer> _debounceTimers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PendingSave> _pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource _stop = new();
+    private DateTimeOffset _newest;
     private bool _disposed;
 
     public Eu5SaveWatcher(string? saveGamesDirectory = null)
     {
-        _directory = saveGamesDirectory ?? Eu5Paths.SaveGamesDirectory;
-        _watcher = new FileSystemWatcher(_directory, "*.eu5")
+        var directory = saveGamesDirectory ?? Eu5Paths.SaveGamesDirectory;
+        _newest = new Eu5SaveLocator(directory).GetLatest()?.LastWriteTimeUtc ?? DateTimeOffset.MinValue;
+        _watcher = new FileSystemWatcher(directory, "*.eu5")
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
             IncludeSubdirectories = false,
-            EnableRaisingEvents = Directory.Exists(_directory),
         };
         _watcher.Changed += OnWatcherEvent;
         _watcher.Created += OnWatcherEvent;
         _watcher.Renamed += OnWatcherEvent;
+        _watcher.Error += (_, e) => ReportError(e.GetException());
+        _watcher.EnableRaisingEvents = true;
     }
 
     public event EventHandler<Eu5SaveInfo>? SaveReady;
+    public event EventHandler<ErrorEventArgs>? Error;
+    internal event Action? StabilityCheckStarted;
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _watcher.EnableRaisingEvents = false;
-        _watcher.Dispose();
         lock (_gate)
         {
-            foreach (var timer in _debounceTimers.Values)
-            {
-                timer.Dispose();
-            }
-
-            _debounceTimers.Clear();
+            if (_disposed) return;
+            _disposed = true;
+            _stop.Cancel();
+            _pending.Clear();
         }
+
+        _watcher.Dispose();
+        _stop.Dispose();
     }
 
     private void OnWatcherEvent(object sender, FileSystemEventArgs e)
     {
-        if (_disposed || string.IsNullOrEmpty(e.FullPath))
-        {
-            return;
-        }
-
-        ScheduleStabilityCheck(e.FullPath);
-    }
-
-    private void ScheduleStabilityCheck(string fullPath)
-    {
+        if (!Path.GetExtension(e.FullPath).Equals(".eu5", StringComparison.OrdinalIgnoreCase)) return;
         lock (_gate)
         {
-            if (_debounceTimers.TryGetValue(fullPath, out var existing))
+            if (_disposed) return;
+            if (_pending.TryGetValue(e.FullPath, out var pending))
             {
-                existing.Change(DebouncedDelayMs, Timeout.Infinite);
+                pending.Revision++;
                 return;
             }
 
-            _debounceTimers[fullPath] = new Timer(
-                _ => _ = WaitForStableSaveAsync(fullPath),
-                null,
-                DebouncedDelayMs,
-                Timeout.Infinite);
+            pending = new PendingSave();
+            _pending.Add(e.FullPath, pending);
+            var token = _stop.Token;
+            _ = Task.Run(() => CheckAsync(e.FullPath, pending, token));
         }
     }
 
-    private async Task WaitForStableSaveAsync(string fullPath)
+    private async Task CheckAsync(string path, PendingSave pending, CancellationToken token)
     {
         try
         {
-            if (!await WaitUntilStableAsync(fullPath).ConfigureAwait(false))
+            while (true)
             {
-                return;
-            }
+                int revision;
+                lock (_gate) revision = pending.Revision;
+                await Task.Delay(300, token).ConfigureAwait(false);
+                StabilityCheckStarted?.Invoke();
+                var stableSince = Stopwatch.StartNew();
+                (long Size, DateTime Timestamp)? previous = null;
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    lock (_gate)
+                    {
+                        if (revision != pending.Revision) break;
+                    }
 
-            if (_disposed || !File.Exists(fullPath))
-            {
-                return;
-            }
+                    Eu5SaveInfo? ready = null;
+                    try
+                    {
+                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        var state = (stream.Length, File.GetLastWriteTimeUtc(path));
+                        if (previous != state)
+                        {
+                            previous = state;
+                            stableSince.Restart();
+                        }
+                        else if (stableSince.Elapsed >= TimeSpan.FromMilliseconds(400))
+                        {
+                            ready = Eu5SaveLocator.ToSaveInfo(path);
+                        }
+                    }
+                    catch (FileNotFoundException) { return; }
+                    catch (DirectoryNotFoundException) { return; }
+                    catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+                    {
+                        previous = null;
+                        stableSince.Restart();
+                    }
 
-            var info = Eu5SaveLocator.ToSaveInfo(fullPath);
-            SaveReady?.Invoke(this, info);
+                    if (ready is not null)
+                    {
+                        lock (_gate)
+                        {
+                            if (_disposed) return;
+                            if (revision != pending.Revision) break;
+                            _pending.Remove(path);
+                            if (ready.LastWriteTimeUtc > _newest)
+                            {
+                                _newest = ready.LastWriteTimeUtc;
+                                SaveReady?.Invoke(this, ready);
+                            }
+                            return;
+                        }
+                    }
+
+                    await Task.Delay(100, token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            ReportError(ex);
         }
         finally
         {
             lock (_gate)
             {
-                if (_debounceTimers.Remove(fullPath, out var timer))
-                {
-                    timer.Dispose();
-                }
+                if (_pending.TryGetValue(path, out var current) && ReferenceEquals(current, pending))
+                    _pending.Remove(path);
             }
         }
     }
 
-    private static async Task<bool> WaitUntilStableAsync(string fullPath, CancellationToken cancellationToken = default)
+    private void ReportError(Exception exception)
     {
-        long lastSize = -1;
-        var stableSince = (DateTimeOffset?)null;
-
-        while (!cancellationToken.IsCancellationRequested)
+        lock (_gate)
         {
-            if (!File.Exists(fullPath))
-            {
-                return false;
-            }
-
-            long size;
-            try
-            {
-                size = new FileInfo(fullPath).Length;
-            }
-            catch (IOException)
-            {
-                stableSince = null;
-                await Task.Delay(StabilityPollMs, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-
-            if (!IsReadable(fullPath))
-            {
-                stableSince = null;
-                await Task.Delay(StabilityPollMs, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-
-            if (size != lastSize)
-            {
-                lastSize = size;
-                stableSince = DateTimeOffset.UtcNow;
-                await Task.Delay(StabilityPollMs, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-
-            if (stableSince is not null
-                && DateTimeOffset.UtcNow - stableSince >= TimeSpan.FromMilliseconds(StableDurationMs))
-            {
-                return true;
-            }
-
-            await Task.Delay(StabilityPollMs, cancellationToken).ConfigureAwait(false);
+            if (!_disposed) Error?.Invoke(this, new ErrorEventArgs(exception));
         }
-
-        return false;
     }
 
-    private static bool IsReadable(string path)
+    private sealed class PendingSave
     {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            return stream.CanRead;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
+        public int Revision { get; set; }
     }
-
-    private const int DebouncedDelayMs = 300;
-    private const int StabilityPollMs = 100;
-    private const int StableDurationMs = 400;
 }

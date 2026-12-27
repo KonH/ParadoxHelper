@@ -6,6 +6,9 @@ namespace ParadoxHelper.Eu5.Tests.Saves;
 [Trait("Category", "Integration")]
 public sealed class RakalyIntegrationTests
 {
+    [Fact]
+    public async Task Reports_pinned_version() =>
+        Assert.Equal("0.8.29", await new RakalyRunner().GetVersionAsync());
     private const string SampleSavePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample.eu5";
 
     [Fact]
@@ -44,6 +47,7 @@ public sealed class RakalyIntegrationTests
 
             var key = reader.ReadToken();
             var op = reader.ReadToken();
+            Assert.Equal("=", op.Text);
             if (key.Text == "metadata")
             {
                 metadata = reader.ReadValue();
