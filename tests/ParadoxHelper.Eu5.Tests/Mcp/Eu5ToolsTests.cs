@@ -1,7 +1,12 @@
 using System.Reflection;
 using System.Text.Json;
 using ModelContextProtocol;
+using System.ComponentModel;
+using ModelContextProtocol.Server;
 using ParadoxHelper.Eu5.Mcp;
+using ParadoxHelper.Eu5.Logs;
+using ParadoxHelper.Eu5.Runtime;
+using ParadoxHelper.Eu5.Saves;
 using ParadoxHelper.Eu5.Tests.Runtime;
 
 namespace ParadoxHelper.Eu5.Tests.Mcp;
@@ -33,15 +38,91 @@ public sealed class Eu5ToolsTests
         Assert.Equal("1530.4.1", age.GetProperty("inGameDate").GetString());
         Assert.Equal(TimeSpan.Zero, age.GetProperty("saveWriteTimeUtc").GetDateTimeOffset().Offset);
         Assert.True(age.GetProperty("ageSeconds").GetDouble() >= 0);
-        Assert.DoesNotContain("\"legitimacy\":null", json);
+        Assert.DoesNotContain(":null", json);
     }
 
-    [Theory, MemberData(nameof(SnapshotTools))]
+    public static TheoryData<string, string> SectionTools
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var row in SnapshotTools.Where(row => (string)row[0] != nameof(Eu5Tools.GetStatus)))
+                data.Add((string)row[0], (string)row[1]);
+            return data;
+        }
+    }
+
+    [Theory, MemberData(nameof(SectionTools))]
     public void SnapshotToolsReportNoSaves(string method, string _)
     {
         using var fixture = new RuntimeFixture();
         var error = Assert.Throws<TargetInvocationException>(() => typeof(Eu5Tools).GetMethod(method)!.Invoke(new Eu5Tools(fixture.Plugin), null));
         Assert.Contains("No EU5 saves", Assert.IsType<McpException>(error.InnerException).Message);
+    }
+
+    [Fact]
+    public void StatusReportsProcessAndRakalyWithSnapshotErrorWhenThereAreNoSaves()
+    {
+        using var fixture = new RuntimeFixture();
+        using var doc = JsonDocument.Parse(new Eu5Tools(fixture.Plugin).GetStatus());
+        var root = doc.RootElement;
+        Assert.False(root.GetProperty("processRunning").GetBoolean());
+        Assert.True(root.TryGetProperty("phase", out _));
+        Assert.Equal(File.Exists(fixture.Plugin.Rakaly.RakalyExecutablePath), root.GetProperty("rakalyPresent").GetBoolean());
+        Assert.Contains("No EU5 saves", root.GetProperty("snapshotError").GetString());
+        Assert.False(root.TryGetProperty("dataAge", out _));
+        Assert.False(root.TryGetProperty("ironman", out _));
+    }
+
+    [Fact]
+    public void StatusReportsMissingRakalyAndMeltFailureWithoutLosingProcessState()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        File.WriteAllText(Path.Combine(fixture.Root, "debug.log"), "");
+        var missing = new RakalyRunner(Path.Combine(fixture.Root, "missing-rakaly.exe"));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(fixture.Root), fixture.Cache, missing.Melt);
+        using (var doc = JsonDocument.Parse(new Eu5Tools(new Eu5Plugin(service, fixture.Root, rakaly: missing, processDetector: new Running())).GetStatus()))
+        {
+            var root = doc.RootElement;
+            Assert.True(root.GetProperty("processRunning").GetBoolean());
+            Assert.False(root.GetProperty("rakalyPresent").GetBoolean());
+            Assert.Contains("Could not melt", root.GetProperty("snapshotError").GetString());
+            Assert.False(root.TryGetProperty("dataAge", out _));
+        }
+        fixture.MeltOverride = _ => throw new IOException("melt exploded");
+        using var failed = JsonDocument.Parse(new Eu5Tools(fixture.Plugin).GetStatus());
+        Assert.Contains("melt exploded", failed.RootElement.GetProperty("snapshotError").GetString());
+        Assert.False(failed.RootElement.TryGetProperty("dataAge", out _));
+        fixture.MeltOverride = null;
+        using var healthy = JsonDocument.Parse(new Eu5Tools(fixture.Plugin).GetStatus());
+        Assert.False(healthy.RootElement.TryGetProperty("snapshotError", out _));
+        Assert.Equal("latest.eu5", healthy.RootElement.GetProperty("dataAge").GetProperty("saveName").GetString());
+    }
+
+    [Fact]
+    public void MarketOmitsMarketFieldsWhenCapitalHasNoMarket()
+    {
+        using var fixture = new RuntimeFixture();
+        var save = fixture.Save();
+        var snapshot = fixture.Service.LoadLatest().Snapshot;
+        fixture.Cache.WriteAtomic(fixture.Cache.GetCacheFilePath(save), snapshot with { Market = null });
+        var json = new Eu5Tools(fixture.Plugin).GetMarket();
+        using var doc = JsonDocument.Parse(json);
+        var data = doc.RootElement.GetProperty("data");
+        foreach (var key in new[] { "marketId", "foodPrice", "goods" })
+            Assert.False(data.TryGetProperty(key, out _), key);
+        Assert.True(data.TryGetProperty("producedGoods", out _));
+        Assert.DoesNotContain(":null", json);
+    }
+
+    [Fact]
+    public void EveryToolParameterHasADescription()
+    {
+        var parameters = typeof(Eu5Tools).GetMethods().Where(method => method.GetCustomAttribute<McpServerToolAttribute>() is not null)
+            .SelectMany(method => method.GetParameters()).ToArray();
+        Assert.NotEmpty(parameters);
+        Assert.All(parameters, parameter => Assert.NotNull(parameter.GetCustomAttribute<DescriptionAttribute>()));
     }
 
     [Fact]
@@ -57,6 +138,29 @@ public sealed class Eu5ToolsTests
     }
 
     [Fact]
+    public void FindCountryRejectsEmptyQueryBeforeMelting()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        Assert.Throws<McpException>(() => new Eu5Tools(fixture.Plugin).FindCountry(" "));
+        Assert.Equal(0, fixture.Melts);
+    }
+
+    [Fact]
+    public void FindCountryPlayerRowReportsActiveWarAndOmitsRival()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        var tools = new Eu5Tools(fixture.Plugin);
+        using var doc = JsonDocument.Parse(tools.FindCountry("NOV"));
+        var player = Assert.Single(doc.RootElement.GetProperty("data").EnumerateArray());
+        Assert.True(player.GetProperty("atWar").GetBoolean());
+        Assert.False(player.TryGetProperty("rival", out _));
+        using var other = JsonDocument.Parse(tools.FindCountry("SWE"));
+        Assert.True(Assert.Single(other.RootElement.GetProperty("data").EnumerateArray()).TryGetProperty("rival", out _));
+    }
+
+    [Fact]
     public void RecentEventsFilterNewestFirstAndRemainAvailableAcrossCalls()
     {
         using var fixture = new RuntimeFixture();
@@ -66,7 +170,11 @@ public sealed class Eu5ToolsTests
         var row = Assert.Single(doc.RootElement.GetProperty("events").EnumerateArray());
         Assert.Equal("WarDeclared", row.GetProperty("category").GetString());
         Assert.Throws<McpException>(() => tools.GetRecentEvents("garbage"));
+        Assert.Throws<McpException>(() => tools.GetRecentEvents("1"));
         Assert.Throws<McpException>(() => tools.GetRecentEvents(limit: 0));
+        Assert.Throws<McpException>(() => tools.GetRecentEvents(limit: Eu5Tools.MaxEventLimit + 1));
+        Assert.Contains("events", tools.GetRecentEvents(limit: Eu5Tools.MaxEventLimit));
+        Assert.Contains("events", tools.GetRecentEvents("warDECLARED"));
         File.Delete(Path.Combine(fixture.Root, "game.log"));
         Assert.Throws<McpException>(() => tools.GetRecentEvents());
     }
@@ -94,7 +202,14 @@ public sealed class Eu5ToolsTests
         foreach (var list in new[] { "allies", "subjects", "rivals" })
             Assert.Single(root.GetProperty(list).GetProperty("added").EnumerateArray());
         Assert.Contains("dataAge", tools.CompareSaves("previous.eu5", "latest.eu5"));
-        Assert.Throws<McpException>(() => tools.CompareSaves("../previous.eu5", "latest.eu5"));
+        var bad = Assert.Throws<McpException>(() => tools.CompareSaves("previous.eu5", "../latest.eu5"));
+        Assert.Contains("newerSave", bad.Message);
+        Assert.DoesNotContain("(Parameter", bad.Message);
+        Assert.Contains("olderSave", Assert.Throws<McpException>(() => tools.CompareSaves("../previous.eu5", "latest.eu5")).Message);
+        using var swapped = JsonDocument.Parse(tools.CompareSaves("latest.eu5", "previous.eu5"));
+        Assert.Equal("previous.eu5", swapped.RootElement.GetProperty("older").GetProperty("saveName").GetString());
+        Assert.Equal("latest.eu5", swapped.RootElement.GetProperty("dataAge").GetProperty("saveName").GetString());
+        Assert.Equal(68, swapped.RootElement.GetProperty("metrics").GetProperty("treasury").GetProperty("change").GetDouble(), 5);
         Assert.Throws<McpException>(() => tools.CompareSaves("previous.eu5"));
     }
 
@@ -108,4 +223,6 @@ public sealed class Eu5ToolsTests
         fixture.Save();
         Assert.Throws<McpException>(() => tools.CompareSaves());
     }
+
+    private sealed class Running : IEu5ProcessDetector { public bool IsRunning => true; }
 }

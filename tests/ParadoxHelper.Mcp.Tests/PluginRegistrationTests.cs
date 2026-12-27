@@ -41,6 +41,49 @@ public sealed class PluginRegistrationTests
             File.Delete(manifest);
     }
 
+    [Fact]
+    public void DiscoversToolsFromPluginAssemblyAndRejectsDuplicateToolNamesNamingBothPlugins()
+    {
+        CreateEu5Plugin("eu5-a");
+        CreateEu5Plugin("eu5-b");
+        var services = new ServiceCollection();
+        using var errors = new StringWriter();
+        services.AddLogging();
+        services.AddMcpServer().AddPluginTools([root], errors);
+        using var provider = services.BuildServiceProvider();
+        var status = provider.GetRequiredService<ServerStatus>();
+        var loaded = Assert.Single(status.LoadedPlugins);
+        var failure = Assert.Single(status.FailedPlugins);
+        var other = loaded.Id == "eu5-a" ? "eu5-b" : "eu5-a";
+        Assert.Contains($"Plugin '{other}'", failure.Error);
+        Assert.Contains($"already registered by plugin '{loaded.Id}'", failure.Error);
+        Assert.Contains("'eu5_get_status'", failure.Error);
+        Assert.Contains(failure.Error, errors.ToString());
+        var tools = provider.GetServices<McpServerTool>().Select(tool => tool.ProtocolTool.Name).ToArray();
+        Assert.Equal(1, tools.Count(name => name == "eu5_get_status"));
+        Assert.Contains("eu5_get_recent_events", tools);
+        Assert.Contains("get_server_status", tools);
+        foreach (var manifest in Directory.GetFiles(root, "plugin.json", SearchOption.AllDirectories))
+            File.Delete(manifest);
+    }
+
+    private void CreateEu5Plugin(string id)
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Payload", "Eu5");
+        var directory = Path.Combine(root, id);
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories)
+                     .Where(file => !Path.GetRelativePath(source, file).StartsWith("rakaly", StringComparison.OrdinalIgnoreCase)))
+        {
+            var destination = Path.Combine(directory, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
+        File.WriteAllText(Path.Combine(directory, "plugin.json"), JsonSerializer.Serialize(new
+        {
+            id, coreAssemblies = new[] { "ParadoxHelper.Eu5.dll" }, uiAssemblies = new[] { "missing-ui.dll" }
+        }));
+    }
+
     private void CreatePlugin(string id, string payload, string assembly)
     {
         var directory = Path.Combine(root, id);

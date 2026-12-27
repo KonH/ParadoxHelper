@@ -10,21 +10,26 @@ namespace ParadoxHelper.Eu5;
 public sealed class Eu5Plugin : IGamePlugin
 {
     private readonly object gate = new();
-    public Eu5Plugin() : this(new Eu5SnapshotService()) { }
+    private readonly string logsDirectory;
+    private readonly IEu5ProcessDetector processDetector;
+    private readonly Eu5GameStateReader gameState;
+
+    public Eu5Plugin() : this(new RakalyRunner()) { }
+
+    private Eu5Plugin(RakalyRunner rakaly) : this(new Eu5SnapshotService(melt: rakaly.Melt), rakaly: rakaly) { }
 
     public Eu5Plugin(Eu5SnapshotService snapshots, string? logsDirectory = null,
         IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null)
     {
         Snapshots = snapshots;
-        LogsDirectory = logsDirectory ?? Eu5LogsPaths.LogsDirectory;
-        ProcessDetector = processDetector ?? new Eu5ProcessDetector();
         Rakaly = rakaly ?? new RakalyRunner();
-        GameState = new Eu5GameStateReader(ProcessDetector, Path.Combine(LogsDirectory, "debug.log"));
-        GameLog = new GameLogReader(Path.Combine(LogsDirectory, "game.log"));
+        this.logsDirectory = logsDirectory ?? Eu5LogsPaths.LogsDirectory;
+        this.processDetector = processDetector ?? new Eu5ProcessDetector();
+        gameState = new Eu5GameStateReader(this.processDetector, Path.Combine(this.logsDirectory, "debug.log"));
         ConnectionChecks = [new Eu5SaveFolderConnectionCheck(), new Eu5LatestSaveAgeConnectionCheck(),
             new Eu5RakalyConnectionCheck(Rakaly), new RuntimeCheck("EU5 logs folder", () =>
-                Directory.Exists(LogsDirectory) ? new(CheckStatus.Ok, LogsDirectory)
-                    : new(CheckStatus.Failed, $"Logs folder not found: {LogsDirectory}")),
+                Directory.Exists(this.logsDirectory) ? new(CheckStatus.Ok, this.logsDirectory)
+                    : new(CheckStatus.Failed, $"Logs folder not found: {this.logsDirectory}")),
             new RuntimeCheck("EU5 game state", () =>
             {
                 var state = GetGameState();
@@ -36,34 +41,26 @@ public sealed class Eu5Plugin : IGamePlugin
     public string DisplayName => "Europa Universalis V";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     public Eu5SnapshotService Snapshots { get; }
-    public string LogsDirectory { get; }
     public RakalyRunner Rakaly { get; }
-    public IEu5ProcessDetector ProcessDetector { get; }
-    public Eu5GameStateReader GameState { get; }
-    public GameLogReader GameLog { get; private set; }
 
     public (bool Running, Eu5GamePhase Phase) GetGameState()
     {
         lock (gate)
         {
-            if (ProcessDetector.IsRunning && !File.Exists(Path.Combine(LogsDirectory, "debug.log")))
-                throw new FileNotFoundException($"EU5 debug.log not found in '{LogsDirectory}'. Wait for EU5 to initialize its logs.");
-            GameState.Refresh();
-            return (ProcessDetector.IsRunning, GameState.Phase);
+            if (processDetector.IsRunning && !File.Exists(Path.Combine(logsDirectory, "debug.log")))
+                throw new FileNotFoundException($"EU5 debug.log not found in '{logsDirectory}'. Wait for EU5 to initialize its logs.");
+            gameState.Refresh();
+            return (processDetector.IsRunning, gameState.Phase);
         }
     }
 
     public IReadOnlyList<GameLogEvent> GetRecentEvents(GameLogEventCategory? category, int limit)
     {
-        lock (gate)
-        {
-            var path = Path.Combine(LogsDirectory, "game.log");
-            if (!File.Exists(path))
-                throw new FileNotFoundException($"EU5 game log not found: {path}. Start EU5 to create it.");
-            GameLog = new GameLogReader(path);
-            return GameLog.ReadNewEvents().Reverse()
-                .Where(item => category is null || item.Category == category).Take(limit).ToArray();
-        }
+        var path = Path.Combine(logsDirectory, "game.log");
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"EU5 game log not found: {path}. Start EU5 to create it.");
+        return new GameLogReader(path).ReadNewEvents().Reverse()
+            .Where(item => category is null || item.Category == category).Take(limit).ToArray();
     }
 
     private sealed class RuntimeCheck(string name, Func<CheckResult> run) : IConnectionCheck

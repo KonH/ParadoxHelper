@@ -24,8 +24,8 @@ public static class PluginRegistration
     {
         var status = new ServerStatus();
         builder.Services.AddSingleton(status);
-        var toolNames = typeof(ServerTools).GetMethods().Select(method => method.GetCustomAttribute<McpServerToolAttribute>()?.Name)
-            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var owners = typeof(ServerTools).GetMethods().Select(method => method.GetCustomAttribute<McpServerToolAttribute>()?.Name)
+            .OfType<string>().ToDictionary(name => name, _ => "the MCP host", StringComparer.Ordinal);
         foreach (var result in PluginLoader.Load(roots, loadUiAssemblies: false))
         {
             try
@@ -39,15 +39,21 @@ public static class PluginRegistration
                 var names = types.SelectMany(type => type.GetMethods())
                     .Where(method => method.GetCustomAttribute<McpServerToolAttribute>() is not null)
                     .Select(method => method.GetCustomAttribute<McpServerToolAttribute>()!.Name ?? method.Name).ToArray();
-                if (names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Any(toolNames.Contains))
-                    throw new InvalidOperationException($"Plugin '{loaded.Manifest.Id}' contains duplicate MCP tool names.");
+                var conflicts = names.GroupBy(name => name, StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1 || owners.ContainsKey(group.Key))
+                    .Select(group => owners.TryGetValue(group.Key, out var owner)
+                        ? $"'{group.Key}' (already registered by {owner})"
+                        : $"'{group.Key}' (declared more than once in the plugin)").ToArray();
+                if (conflicts.Length > 0)
+                    throw new InvalidOperationException($"Plugin '{loaded.Manifest.Id}' has duplicate MCP tool names: {string.Join(", ", conflicts)}.");
                 var staged = new ServiceCollection();
                 new ToolRegistrationBuilder(staged).WithTools((IEnumerable<Type>)types);
                 foreach (var descriptor in staged)
                     builder.Services.Add(descriptor);
                 foreach (var plugin in plugins)
                     builder.Services.AddSingleton(plugin.GetType(), plugin);
-                toolNames.UnionWith(names);
+                foreach (var name in names)
+                    owners[name] = $"plugin '{loaded.Manifest.Id}'";
                 status.LoadedPlugins.Add(new(loaded.Manifest.Id, plugins.FirstOrDefault()?.DisplayName ?? loaded.Manifest.Id, loaded.Directory));
             }
             catch (Exception exception)
