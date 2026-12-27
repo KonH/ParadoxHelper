@@ -5,7 +5,7 @@ using PrivateDependency;
 
 namespace GamePlugin;
 
-public sealed class TestGamePlugin : IGamePlugin
+public sealed class TestGamePlugin : PluginBase, IGamePlugin
 {
     public string Id => "test-game";
     public string DisplayName => PluginName.Value;
