@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParadoxHelper.Eu5.Ui"
+             x:Class="ParadoxHelper.Eu5.Ui.Eu5OverlayView"
+             x:DataType="vm:Eu5Session"
+             Focusable="False">
+  <Border Background="#E6111822" Padding="14" CornerRadius="8" MinWidth="280" MaxWidth="420">
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="OverlayAgeText" Text="{Binding DataAge}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" Foreground="White" />
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#FF8A80" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding GoalTitle}" FontWeight="SemiBold" FontSize="16" Foreground="White" />
+      <ItemsControl x:Name="OverlayChecks" ItemsSource="{Binding GoalChecks}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RuleRow">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Foreground="White" FontSize="12" />
+              <TextBlock Grid.Column="1" Text="{Binding Outcome}" Foreground="#FFD54F" FontSize="12" Margin="8,0,0,0" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="Alerts" FontWeight="SemiBold" Foreground="White" Margin="0,6,0,0" />
+      <ItemsControl x:Name="OverlayAlerts" ItemsSource="{Binding OverlayAlerts}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RuleRow">
+            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Foreground="#FFAB91" FontSize="12" Margin="0,2" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</UserControl>

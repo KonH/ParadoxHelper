@@ -1,0 +1,59 @@
+using ParadoxHelper.Eu5;
+using ParadoxHelper.Eu5.Logs;
+using ParadoxHelper.Eu5.Runtime;
+using ParadoxHelper.Eu5.Saves;
+using ParadoxHelper.Eu5.Snapshot;
+using ParadoxHelper.Ui;
+
+namespace ParadoxHelper.Eu5.Ui.Tests;
+
+public sealed class UiFixture : IDisposable
+{
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "ParadoxHelper.Eu5.Ui.Tests", Guid.NewGuid().ToString("N"));
+    public string Text { get; } = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "mini_save.eu5"));
+    public Eu5SnapshotCache Cache { get; }
+    public Eu5SnapshotService Service { get; }
+    public Eu5Plugin Plugin { get; }
+    public Func<string, TextReader>? MeltOverride { get; set; }
+
+    public UiFixture()
+    {
+        Directory.CreateDirectory(Root);
+        Cache = new Eu5SnapshotCache(Path.Combine(Root, "cache"));
+        Service = new(new Eu5SaveLocator(Root), Cache, path =>
+        {
+            if (MeltOverride is not null) return MeltOverride(path);
+            return new StringReader(Text);
+        });
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
+        Plugin = new(Service, Root, new StoppedProcess());
+    }
+
+    public string Save(string name = "latest.eu5", int daysAgo = 0)
+    {
+        var path = Path.Combine(Root, name);
+        File.WriteAllText(path, "fixture save");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysAgo));
+        return path;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Root)) Directory.Delete(Root, true);
+    }
+
+    private sealed class StoppedProcess : IEu5ProcessDetector { public bool IsRunning => false; }
+}
+
+public sealed class RecordingContext : IGameUiContext
+{
+    public List<string> Prompts { get; } = [];
+    public bool Busy { get; set; }
+
+    public Task SendToAgentAsync(string prompt)
+    {
+        Prompts.Add(prompt);
+        if (Busy) throw new InvalidOperationException("A turn is already running.");
+        return Task.CompletedTask;
+    }
+}
