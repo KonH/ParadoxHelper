@@ -104,6 +104,49 @@ public sealed class Eu5SnapshotCacheTests
     }
 
     [Fact]
+    public void Missing_required_list_and_int_fail_to_load()
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        cache.GetOrCreate(save, OpenFixture);
+        var cacheFile = cache.GetCacheFilePath(save);
+        var json = File.ReadAllText(cacheFile);
+        json = json.Replace("\"otherCountries\":", "\"_otherCountries\":");
+        json = json.Replace("\"incomeBreakdown\":", "\"_incomeBreakdown\":");
+        json = json.Replace("\"locationCount\":", "\"_locationCount\":");
+        File.WriteAllText(cacheFile, json);
+        var ex = Assert.Throws<Eu5SnapshotCacheException>(() => cache.Read(cacheFile));
+        Assert.Equal(cacheFile, ex.CacheFilePath);
+        Assert.Contains("required", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+
+        var opened = 0;
+        var restored = cache.GetOrCreate(save, () =>
+        {
+            opened++;
+            return OpenFixture();
+        });
+        Assert.Equal(1, opened);
+        Assert.NotEmpty(restored.OtherCountries);
+        Assert.NotNull(restored.Player.Finances.IncomeBreakdown);
+        Assert.Equal(2, restored.Player.LocationCount);
+    }
+
+    [Fact]
+    public void GetOrCreate_throws_without_writing_when_save_changes_during_melt()
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        Assert.Throws<IOException>(() => cache.GetOrCreate(save, () =>
+        {
+            File.SetLastWriteTimeUtc(save, DateTime.UtcNow.AddDays(1));
+            return OpenFixture();
+        }));
+        Assert.False(Directory.Exists(dir.Cache));
+    }
+
+    [Fact]
     public void Prune_keeps_newest_max_entries()
     {
         using var dir = new TempDir();
