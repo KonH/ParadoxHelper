@@ -19,6 +19,7 @@ public sealed class RakalyRunnerTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void Melt_nonexistent_save_throws_with_stderr()
     {
         if (!File.Exists(RakalyRunner.ResolveDefaultRakalyPath()))
