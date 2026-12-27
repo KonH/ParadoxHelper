@@ -6,6 +6,9 @@ public static class SkillComposer
 {
     private const string Manifest = ".paradox-helper-skills.json";
 
+    private readonly record struct CompositionPlan(
+        string[] Skills, Dictionary<string, string> Files, string[] Previous);
+
     private static string[] OwnedSkills(string destination)
     {
         var manifest = Path.Combine(destination, Manifest);
@@ -18,7 +21,28 @@ public static class SkillComposer
         return names;
     }
 
+    public static void Validate(string source, string destination) => Plan(source, destination);
+
     public static void Compose(string source, string destination)
+    {
+        var plan = Plan(source, destination);
+        Directory.CreateDirectory(destination);
+        WriteManifest(destination, plan.Previous.Concat(plan.Skills).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        foreach (var skill in plan.Previous)
+        {
+            var target = Path.Combine(destination, skill);
+            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+        }
+        foreach (var (relative, file) in plan.Files)
+        {
+            var target = Path.Combine(destination, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+        WriteManifest(destination, plan.Skills);
+    }
+
+    private static CompositionPlan Plan(string source, string destination)
     {
         var shared = Path.Combine(source, "shared");
         var wrappers = Path.Combine(source, "agents", "claude");
@@ -45,20 +69,7 @@ public static class SkillComposer
             if ((Directory.Exists(target) || File.Exists(target)) && !previous.Contains(skill, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Skill destination is not owned by ParadoxHelper: {target}");
         }
-        Directory.CreateDirectory(destination);
-        WriteManifest(destination, previous.Concat(skills).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
-        foreach (var skill in previous)
-        {
-            var target = Path.Combine(destination, skill);
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
-        }
-        foreach (var (relative, file) in files)
-        {
-            var target = Path.Combine(destination, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
-        WriteManifest(destination, skills);
+        return new CompositionPlan(skills, files, previous);
     }
 
     private static void WriteManifest(string destination, string[] skills)

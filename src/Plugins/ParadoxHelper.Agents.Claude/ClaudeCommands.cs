@@ -53,29 +53,46 @@ public static class ClaudeCommands
         mcpServers = servers.ToDictionary(s => s.Name, s => new { type = "stdio", command = s.Command, args = s.Arguments })
     });
 
-    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null)
+    public static IReadOnlyList<string> SessionArguments(string configPath, string workingDirectory, string? model = null)
     {
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
-            "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Read", "Glob", "Grep", "Skill",
+            "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper",
+            FileToolAllowRule("Read", workingDirectory), FileToolAllowRule("Glob", workingDirectory),
+            FileToolAllowRule("Grep", workingDirectory), "Skill",
             "--permission-mode", "dontAsk", "--setting-sources", "project", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
         return args;
     }
 
-    public static void RejectForeignProjectSettings(string workingDirectory)
+    public static string FileToolAllowRule(string tool, string workingDirectory)
     {
-        foreach (var name in (string[])["settings.json", "settings.local.json"])
-        {
-            var path = Path.Combine(workingDirectory, ".claude", name);
-            if (File.Exists(path))
-                throw new InvalidOperationException(
-                    $"Unexpected Claude project settings at {path}. The session workspace may contain only composed skills.");
-        }
+        var path = Path.GetFullPath(workingDirectory).Replace('\\', '/');
+        return $"{tool}(//{path}/**)";
     }
+
+    public static void RejectForeignWorkspaceEntries(string workingDirectory)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(workingDirectory))
+            if (!IsNamedDirectory(entry, ".claude"))
+                throw ForeignWorkspace(entry);
+        var claude = Path.Combine(workingDirectory, ".claude");
+        if (!Directory.Exists(claude)) return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(claude))
+            if (!IsNamedDirectory(entry, "skills"))
+                throw ForeignWorkspace(entry);
+    }
+
+    private static bool IsNamedDirectory(string path, string name) =>
+        Directory.Exists(path) && Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    private static InvalidOperationException ForeignWorkspace(string path) =>
+        new($"Unexpected workspace entry at {path}. The session workspace may contain only composed skills under .claude/skills/.");
 
     public static IReadOnlyList<string> InstallArguments(string mcpExecutable) =>
         ["mcp", "add", "--scope", "user", "paradox-helper", "--", mcpExecutable];
 
     public static IReadOnlyList<string> UninstallArguments => ["mcp", "remove", "--scope", "user", "paradox-helper"];
+
+    public static IReadOnlyList<string> GetArguments => ["mcp", "get", "paradox-helper"];
 }

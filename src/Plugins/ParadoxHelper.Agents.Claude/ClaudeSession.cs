@@ -109,8 +109,9 @@ public sealed class ClaudeSession : IAgentSession
             linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
             await WriteAsync(message, linked.Token);
             var parser = new ClaudeStreamParser();
-            while (!completed && !disposed)
+            while (!completed)
             {
+                ObjectDisposedException.ThrowIf(disposed, this);
                 foreach (var evt in await ReadAsync(parser, linked.Token))
                 {
                     if (evt is AgentTurnCompletedEvent) completed = true;

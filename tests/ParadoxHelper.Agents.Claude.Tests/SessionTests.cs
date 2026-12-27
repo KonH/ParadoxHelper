@@ -80,6 +80,21 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task ContinuingEnumerationAfterDisposeThrows()
+    {
+        await using var session = Start("""
+            [Console]::In.ReadLine() | Out-Null
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}'
+            Start-Sleep -Seconds 120
+            """);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var enumerator = session.SendAsync("hello", timeout.Token).GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync());
+        await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await enumerator.MoveNextAsync());
+    }
+
+    [Fact]
     public async Task DisposeFromLoopBodyDoesNotWaitForEnumerator()
     {
         await using var session = Start("""

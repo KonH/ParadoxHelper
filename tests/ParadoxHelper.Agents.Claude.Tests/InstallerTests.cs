@@ -2,11 +2,25 @@ namespace ParadoxHelper.Agents.Claude.Tests;
 
 public sealed class InstallerTests : IDisposable
 {
+    // Fake `mcp get` stderr is ClaudeExternalInstaller.MissingRegistrationOutput
+    // (claude.exe 2.1.345 binary strings, not a recorded real run).
     private readonly ScriptCli cli = new("""
         $state = Join-Path $PSScriptRoot 'registered'
         $skills = Join-Path $PSScriptRoot 'destination/advisor/SKILL.md'
         Add-Content -Path (Join-Path $PSScriptRoot 'commands.log') -Value (($args -join '|') + ';skills=' + (Test-Path $skills))
         switch ($args[1]) {
+            'get' {
+                $failure = Join-Path $PSScriptRoot 'fail-get'
+                if (Test-Path $failure) {
+                    [Console]::Error.WriteLine((Get-Content $failure -Raw))
+                    exit 1
+                }
+                if (!(Test-Path $state)) {
+                    [Console]::Error.WriteLine('No MCP server named "paradox-helper"')
+                    exit 1
+                }
+                [Console]::Out.WriteLine('paradox-helper')
+            }
             'remove' {
                 $failure = Join-Path $PSScriptRoot 'fail-remove'
                 if (Test-Path $failure) {
@@ -14,7 +28,7 @@ public sealed class InstallerTests : IDisposable
                     exit 1
                 }
                 if (!(Test-Path $state)) {
-                    [Console]::Error.WriteLine('No user-scoped MCP server found with name: paradox-helper')
+                    [Console]::Error.WriteLine('unexpected remove of missing registration')
                     exit 1
                 }
                 Remove-Item -LiteralPath $state
@@ -55,8 +69,9 @@ public sealed class InstallerTests : IDisposable
         await Installer.InstallAsync(Mcp, Source, timeout.Token);
         Assert.Equal("second", File.ReadAllText(Skill));
         Assert.Equal([
-            "mcp|remove|--scope|user|paradox-helper;skills=False",
+            "mcp|get|paradox-helper;skills=False",
             $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=False",
+            "mcp|get|paradox-helper;skills=True",
             "mcp|remove|--scope|user|paradox-helper;skills=True",
             $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=True"
         ], Commands);
@@ -64,8 +79,10 @@ public sealed class InstallerTests : IDisposable
         await Installer.UninstallAsync(timeout.Token);
         Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
         Assert.False(Directory.Exists(Path.Combine(Destination, "advisor")));
-        Assert.Equal("mcp|remove|--scope|user|paradox-helper;skills=True", Commands[4]);
-        Assert.Equal("mcp|remove|--scope|user|paradox-helper;skills=False", Commands[5]);
+        Assert.Equal("mcp|get|paradox-helper;skills=True", Commands[5]);
+        Assert.Equal("mcp|remove|--scope|user|paradox-helper;skills=True", Commands[6]);
+        Assert.Equal("mcp|get|paradox-helper;skills=False", Commands[7]);
+        Assert.Equal(8, Commands.Length);
     }
 
     [Fact]
@@ -82,21 +99,45 @@ public sealed class InstallerTests : IDisposable
         File.Delete(failure);
         await Installer.InstallAsync(Mcp, Source, timeout.Token);
         Assert.Equal("updated", File.ReadAllText(Skill));
-        Assert.Equal(6, Commands.Length);
+        Assert.Equal(7, Commands.Length);
+    }
+
+    [Fact]
+    public async Task InstallValidatesCompositionBeforeRegistrationChanges()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/GUIDE.md"), "conflict");
+        Assert.Contains("conflict", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Installer.InstallAsync(Mcp, Source, timeout.Token))).Message);
+        Assert.Equal("first", File.ReadAllText(Skill));
+        Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+        Assert.Equal(2, Commands.Length);
     }
 
     [Theory]
     [InlineData("Access denied")]
     [InlineData("No MCP server found with name: somebody-else")]
+    [InlineData("No MCP server named \"somebody-else\"")]
     public async Task UninstallDoesNotSwallowUnrelatedFailures(string error)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await Installer.InstallAsync(Mcp, Source, timeout.Token);
-        File.WriteAllText(Path.Combine(cli.Root, "fail-remove"), error);
+        File.WriteAllText(Path.Combine(cli.Root, "fail-get"), error);
         var exception = await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.UninstallAsync(timeout.Token));
         Assert.Contains(error, exception.Message);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+    }
+
+    [Fact]
+    public async Task UninstallSkipsRemoveWhenGetReportsNotRegistered()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        Directory.CreateDirectory(Destination);
+        await Installer.UninstallAsync(timeout.Token);
+        Assert.Equal(["mcp|get|paradox-helper;skills=False"], Commands);
+        Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
     }
 
     [Fact]
@@ -110,7 +151,8 @@ public sealed class InstallerTests : IDisposable
         Assert.True(File.Exists(Skill));
         await Installer.UninstallAsync(timeout.Token);
         Assert.False(File.Exists(Skill));
-        Assert.Equal(4, Commands.Length);
+        Assert.Equal(5, Commands.Length);
+        Assert.Equal("mcp|get|paradox-helper;skills=True", Commands[4]);
     }
 
     [Fact]
@@ -122,7 +164,7 @@ public sealed class InstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
         await Installer.InstallAsync(Mcp, Source, timeout.Token);
         Assert.Equal("first", File.ReadAllText(Skill));
-        Assert.Equal(4, Commands.Length);
+        Assert.Equal(5, Commands.Length);
     }
 
     public void Dispose() => cli.Dispose();
