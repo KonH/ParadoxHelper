@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -42,7 +43,7 @@ public sealed class OverlayClickThroughIntegrationTests
         Assert.True(thread.Join(TimeSpan.FromSeconds(45)), "Integration test timed out.");
         if (failure is not null)
         {
-            throw failure;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 
@@ -55,11 +56,11 @@ public sealed class OverlayClickThroughIntegrationTests
             .LogToTrace()
             .AfterSetup(_ =>
             {
-                Dispatcher.UIThread.Post(() =>
+                Dispatcher.UIThread.Post(async () =>
                 {
                     try
                     {
-                        ExecuteScenario();
+                        await ExecuteScenario();
                         completion.TrySetResult();
                     }
                     catch (Exception exception)
@@ -80,73 +81,102 @@ public sealed class OverlayClickThroughIntegrationTests
         completion.Task.GetAwaiter().GetResult();
     }
 
-    private static void ExecuteScenario()
+    private static async Task ExecuteScenario()
     {
-        var background = new Window
+        using var background = Process.Start(new ProcessStartInfo(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "Overlay", "ParadoxHelper.Overlay.TestProcess.exe"))
         {
-            Width = 640,
-            Height = 480,
-            Background = Brushes.DodgerBlue,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            Title = "Overlay integration background"
-        };
-
-        var marker = new Border
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Cannot start cross-process background.");
+        try
         {
-            Width = 320,
-            Height = 200,
-            Margin = new Thickness(40),
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
-            Background = new SolidColorBrush(Color.FromArgb(255, 20, 24, 36)),
-            Child = new TextBlock { Text = "marker", Foreground = Brushes.White }
-        };
+            var bgHwnd = new IntPtr(long.Parse(await background.StandardOutput.ReadLineAsync()
+                .WaitAsync(TimeSpan.FromSeconds(10)) ?? throw new InvalidOperationException("Helper exited before ready.")));
+            Win32Native.GetWindowThreadProcessId(bgHwnd, out var backgroundPid);
+            Assert.Equal((uint)background.Id, backgroundPid);
+            Assert.NotEqual(Environment.ProcessId, background.Id);
+            var marker = new Border
+            {
+                Width = 320,
+                Height = 200,
+                Margin = new Thickness(40),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+                Background = new SolidColorBrush(Color.FromArgb(255, 20, 24, 36)),
+                Child = new TextBlock { Text = "marker", Foreground = Brushes.White }
+            };
 
-        var overlay = new OverlayWindow { InteractiveMode = false };
-        overlay.SetContent(new Panel { Children = { marker } });
-        overlay.Width = 400;
-        overlay.Height = 300;
-        overlay.Position = new PixelPoint(80, 80);
+            var overlay = new OverlayWindow { InteractiveMode = false };
+            overlay.SetContent(new Panel { Children = { marker } });
+            overlay.Width = 400;
+            overlay.Height = 300;
+            overlay.Position = new PixelPoint(80, 80);
 
-        background.Show();
-        background.Activate();
-        var bgHwnd = background.TryGetPlatformHandle()!.Handle;
-        if (bgHwnd != IntPtr.Zero)
-        {
-            Win32Native.SetForegroundWindow(bgHwnd);
+            overlay.ShowInactive();
+            overlay.UpdateLayout();
+            await Task.Delay(200);
+
+            var overlayHwnd = overlay.GetWindowHandle();
+            Assert.NotEqual(IntPtr.Zero, overlayHwnd);
+
+            async Task AssertHit(IntPtr expected)
+            {
+                var screen = overlay.PointToScreen(new Point(200, 140));
+                await background.StandardInput.WriteLineAsync($"{screen.X} {screen.Y}");
+                await background.StandardInput.FlushAsync();
+                var hit = new IntPtr(long.Parse(await background.StandardOutput.ReadLineAsync()
+                    .WaitAsync(TimeSpan.FromSeconds(5)) ?? throw new InvalidOperationException("Helper exited.")));
+                Assert.True(hit == expected, $"Cross-process WindowFromPoint expected {expected}, got {hit} (overlay {overlayHwnd}, styles {Win32Native.GetWindowLongPtr(overlayHwnd, Win32Native.GwlExstyle).ToInt64():X}).");
+            }
+
+            try
+            {
+                for (var i = 0; i < 40; i++)
+                {
+                    overlay.Width = 400 + i % 2 * 20;
+                    marker.Height = 200 + i % 2 * 10;
+                    overlay.UpdateLayout();
+                    if (i == 10)
+                    {
+                        overlay.Hide();
+                        overlay.ShowInactive();
+                    }
+                    // Simulate Avalonia replacing extended styles during a platform update.
+                    var style = (uint)Win32Native.GetWindowLongPtr(overlayHwnd, Win32Native.GwlExstyle).ToInt64();
+                    Win32Native.SetWindowLongPtr(overlayHwnd, Win32Native.GwlExstyle,
+                        new IntPtr(style & ~(Win32Native.WsExTransparent | Win32Native.WsExLayered)));
+                    await AssertHit(bgHwnd);
+                    await Task.Delay(50);
+                }
+
+                Assert.True(
+                    Win32Native.TrySampleClientPixel(overlayHwnd, 200, 140, out var clientPixel),
+                    "PrintWindow could not capture the overlay client area.");
+                Assert.Equal(OpaquePanelColorRef, clientPixel & 0xFFFFFF);
+
+                overlay.InteractiveMode = true;
+                await Task.Delay(200);
+                await AssertHit(overlayHwnd);
+                overlay.InteractiveMode = false;
+                await AssertHit(bgHwnd);
+            }
+            finally
+            {
+                overlay.Close();
+            }
         }
-
-        overlay.ShowInactive();
-        overlay.UpdateLayout();
-        background.UpdateLayout();
-        Dispatcher.UIThread.RunJobs(DispatcherPriority.Render);
-        Thread.Sleep(400);
-        overlay.RefreshWin32ClickThrough();
-
-        var overlayHwnd = overlay.GetWindowHandle();
-        Assert.NotEqual(IntPtr.Zero, overlayHwnd);
-
-        var screen = overlay.PointToScreen(new Point(200, 140));
-        var centerX = screen.X;
-        var centerY = screen.Y;
-        var screenPoint = new Win32Native.Point(centerX, centerY);
-
-        var hitPassive = Win32Native.WindowFromPoint(screenPoint);
-        Assert.False(Win32Native.IsSameOrDescendant(overlayHwnd, hitPassive));
-
-        Assert.True(
-            Win32Native.TrySampleClientPixel(overlayHwnd, 200, 140, out var clientPixel),
-            "PrintWindow could not capture the overlay client area.");
-        Assert.Equal(OpaquePanelColorRef, clientPixel & 0xFFFFFF);
-
-        overlay.InteractiveMode = true;
-        overlay.RefreshWin32ClickThrough();
-        Thread.Sleep(200);
-        var hitInteractive = Win32Native.WindowFromPoint(screenPoint);
-        Assert.True(Win32Native.IsSameOrDescendant(overlayHwnd, hitInteractive));
-
-        overlay.Close();
-        background.Close();
+        finally
+        {
+            background.StandardInput.Close();
+            if (!background.WaitForExit(5000))
+            {
+                background.Kill(entireProcessTree: true);
+                background.WaitForExit();
+            }
+        }
     }
 
     private sealed class IntegrationApp : Application;
