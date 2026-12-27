@@ -16,10 +16,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" />
+    <ProjectReference Include="..\ParadoxHelper.Eu5.TestProcesses\StdoutThenFail\StdoutThenFail.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyStdoutThenFailTestProcess" AfterTargets="Build">
+    <PropertyGroup>
+      <_StdoutThenFailDir>$(MSBuildThisFileDirectory)..\ParadoxHelper.Eu5.TestProcesses\StdoutThenFail\bin\$(Configuration)\$(TargetFramework)\</_StdoutThenFailDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StdoutThenFailFiles Include="$(_StdoutThenFailDir)StdoutThenFail.*" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutputPath)test-processes" />
+    <Copy SourceFiles="@(_StdoutThenFailFiles)" DestinationFolder="$(OutputPath)test-processes\" SkipUnchangedFiles="true" />
+  </Target>
 
   <ItemGroup>
     <None Include="Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tools\rakaly\rakaly.exe" Link="rakaly\rakaly.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\tools\rakaly\rakaly.exe')" />
   </ItemGroup>
 
 </Project>
