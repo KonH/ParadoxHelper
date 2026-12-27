@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ParadoxHelper</title>
+  <style>
+    :root { color-scheme: dark; --bg: #12141a; --fg: #e8eaef; --muted: #9aa3b2; --accent: #d4a017; --card: #1c2028; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
+    header, main, footer { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+    header { padding-top: 2.5rem; }
+    h1 { font-size: 1.8rem; margin: 0 0 0.35rem; }
+    h2 { font-size: 1.2rem; margin: 2rem 0 0.6rem; }
+    p, li { color: var(--fg); }
+    .lede { color: var(--muted); margin-top: 0; }
+    nav { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 1.25rem 0 0; }
+    nav a, main a { color: var(--accent); }
+    section { background: var(--card); border-radius: 0.5rem; padding: 1rem 1.15rem; margin-top: 1rem; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
+    footer { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ParadoxHelper</h1>
+    <p class="lede">A Windows desktop assistant for Paradox strategy games. Europa Universalis V first: it reads your saves and logs, shows country and goal progress, and lets an AI advisor use game-aware tools. It never writes into the game or your save folder.</p>
+    <nav>
+      <a href="#setup">Setup</a>
+      <a href="#reads">What it reads</a>
+      <a href="#overlay">Overlay</a>
+      <a href="#download">Download</a>
+    </nav>
+  </header>
+  <main>
+    <section id="setup">
+      <h2>Setup</h2>
+      <ol>
+        <li>Install Europa Universalis V and play until you have at least one save (autosave or manual).</li>
+        <li>Download the Windows zip from this page when a release is published, extract it, and run <code>ParadoxHelper.exe</code>.</li>
+        <li>Optional advisor: install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> and sign in with your existing subscription. ParadoxHelper talks to it locally; it does not collect your login.</li>
+        <li>In EU5, prefer windowed or borderless display if you want the overlay. Exclusive fullscreen hides it.</li>
+        <li>Turn on autosaves in the game if you want the dashboard to refresh without making a manual save.</li>
+      </ol>
+    </section>
+    <section id="reads">
+      <h2>What the app reads</h2>
+      <p>Only files the game already writes:</p>
+      <ul>
+        <li>Saves under <code>Documents\Paradox Interactive\Europa Universalis V\save games</code> (<code>*.eu5</code>). Binary and ironman saves are decoded with bundled <a href="https://github.com/rakaly/cli">rakaly</a> (MIT).</li>
+        <li><code>logs\game.log</code> for the global event feed (wars, colonization, and similar).</li>
+        <li><code>logs\debug.log</code> for whether you are in the menu, loading, or in game.</li>
+      </ul>
+      <p>Data is only as fresh as your last autosave or manual save. The UI shows that age. Cache and plugins live under <code>%LOCALAPPDATA%\ParadoxHelper</code>, not in the game directories.</p>
+    </section>
+    <section id="overlay">
+      <h2>Overlay notes</h2>
+      <p>The overlay is a separate topmost window. It does not inject into EU5 and does not use the Steam overlay. Enable it in ParadoxHelper settings (off by default).</p>
+      <ul>
+        <li>Shown while <code>eu5.exe</code> is in the foreground (or while you are clicking the overlay in interactive mode).</li>
+        <li>Default hotkeys: <code>Ctrl+Shift+O</code> toggles visibility, <code>Ctrl+Shift+I</code> toggles click-through vs interactive.</li>
+        <li>Passive mode lets clicks pass through to the game. Interactive mode lets you use the panel.</li>
+        <li>v1 shows the selected goal checklist, top health alerts, and data age. There is no chat in the overlay.</li>
+        <li>Use windowed or borderless mode in EU5. Exclusive fullscreen will not show the overlay.</li>
+      </ul>
+    </section>
+    <section id="download">
+      <h2>Download</h2>
+      <p>Windows x64 zip is not published yet. When a release is ready, the self-contained package will be linked here. It includes <code>ParadoxHelper.exe</code>, the MCP server, the EU5 and Claude plugins, bundled rakaly, and advisor skills.</p>
+      <p>Source: <a href="https://github.com/KonH/ParadoxHelper">github.com/KonH/ParadoxHelper</a>. License: MIT.</p>
+    </section>
+  </main>
+  <footer>
+    ParadoxHelper is unofficial and is not affiliated with Paradox Interactive.
+  </footer>
+</body>
+</html>
