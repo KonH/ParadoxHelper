@@ -30,7 +30,9 @@ public sealed class Eu5SaveWatcher : IDisposable
     public event EventHandler<Eu5SaveInfo>? SaveReady;
     public event EventHandler<ErrorEventArgs>? Error;
     internal event Action? StabilityCheckStarted;
+    internal event Action? StabilityCheckEnded;
 
+    /// <summary>Stops checks and deliveries. Handlers already running may finish after this method returns.</summary>
     public void Dispose()
     {
         lock (_gate)
@@ -87,7 +89,8 @@ public sealed class Eu5SaveWatcher : IDisposable
                     Eu5SaveInfo? ready = null;
                     try
                     {
-                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        // Do not share writers: a paused writer still means the save is incomplete.
+                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                         var state = (stream.Length, File.GetLastWriteTimeUtc(path));
                         if (previous != state)
                         {
@@ -109,6 +112,7 @@ public sealed class Eu5SaveWatcher : IDisposable
 
                     if (ready is not null)
                     {
+                        EventHandler<Eu5SaveInfo>? handlers = null;
                         lock (_gate)
                         {
                             if (_disposed) return;
@@ -117,10 +121,11 @@ public sealed class Eu5SaveWatcher : IDisposable
                             if (ready.LastWriteTimeUtc > _newest)
                             {
                                 _newest = ready.LastWriteTimeUtc;
-                                SaveReady?.Invoke(this, ready);
+                                handlers = SaveReady;
                             }
-                            return;
                         }
+                        Raise(handlers, ready);
+                        return;
                     }
 
                     await Task.Delay(100, token).ConfigureAwait(false);
@@ -139,14 +144,28 @@ public sealed class Eu5SaveWatcher : IDisposable
                 if (_pending.TryGetValue(path, out var current) && ReferenceEquals(current, pending))
                     _pending.Remove(path);
             }
+            StabilityCheckEnded?.Invoke();
         }
     }
 
     private void ReportError(Exception exception)
     {
+        EventHandler<ErrorEventArgs>? handlers;
         lock (_gate)
         {
-            if (!_disposed) Error?.Invoke(this, new ErrorEventArgs(exception));
+            if (_disposed) return;
+            handlers = Error;
+        }
+        Raise(handlers, new ErrorEventArgs(exception));
+    }
+
+    private void Raise<T>(EventHandler<T>? handlers, T args)
+    {
+        if (handlers is null) return;
+        foreach (EventHandler<T> handler in handlers.GetInvocationList())
+        {
+            if (Volatile.Read(ref _disposed)) return;
+            handler(this, args);
         }
     }
 
