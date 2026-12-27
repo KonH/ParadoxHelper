@@ -1,36 +1,32 @@
 # Estates and stability
 
-Wiki: [Estate](https://eu5.paradoxwikis.com/Estate), [Government](https://eu5.paradoxwikis.com/Government) (stability), [Economy](https://eu5.paradoxwikis.com/Economy) (stability investment).
+Wiki: [Estate](https://eu5.paradoxwikis.com/Estate), [Government](https://eu5.paradoxwikis.com/Government), [Economy](https://eu5.paradoxwikis.com/Economy) (stability investment).
 
 ## Check
 
-`eu5_get_status`, `eu5_get_estates`, `eu5_get_country_overview`.
+`eu5_get_status`, `eu5_get_estates`, `eu5_get_country_overview`. Quote **`dataAge`**.
 
-| Field | Notes |
+| JSON | Notes |
 |---|---|
-| Estates | `Type` (`crown_estate`, `nobles_estate`, …), `Satisfaction` **0–1**, `WealthImpact`, `Gold` (may be absent), `Exists` |
-| Stability | `Stability` — wiki **−100…+100**, not EU4 0–3. Sample start ~**30**. |
-| Government power | `Legitimacy` or `RepublicanTradition` from `government_power` by government type |
-| Prestige | `Prestige` |
+| estates `type`, `satisfaction` (0–1), `wealthImpact`, `gold`, `exists` | Keys omitted when absent; no influence |
+| `player.stability`, `player.prestige` | Stability not EU4 0–3 (wiki **−100…+100**) |
+| `player.government.type`, `governmentPower`, `reforms`, `ruler`, `regent` | `governmentPower` is **not** relabeled (tradition vs legitimacy is `type`) |
+| `metadata.playerName`, `player.tag` | |
 
-**Estate power / influence share is not in the save.** Do not quote EU4 influence.
+**Estate power is not in the save.**
 
 ## Warnings
 
-Map satisfaction **0.50 → 50%**, **0.25 → 25%**, **0.01 → 1%**.
+Map `satisfaction` **0.50 → 50%**, **0.25 → 25%**, **0.01 → 1%**.
 
-- **< 0.50:** estate penalties (nobles prestige/legitimacy, clergy research, burghers trade, commoners food/levies, …).
-- **< 0.25:** **no levies** from that estate.
-- **< 0.01:** **no tax** from that estate.
-- **Stability ≪ 0:** **−0.3%** estate satisfaction equilibrium per negative point (positive stability is only **+0.05%** per point). Decays **0.5%** of the absolute value toward 0 per month.
-
-Wiki equilibrium bonuses at 50%+ are **not** in the snapshot (no equilibrium field).
+- **< 0.50:** wiki estate penalties. **< 0.25:** no levies. **< 0.01:** no tax.
+- Negative `stability`: wiki **−0.3%** satisfaction equilibrium per point. Decay **0.5%** of |stability| toward 0 / month.
+- Equilibrium and privilege lists are **not** in tools.
 
 ## Actions
 
-- **Stability investment** slider: **10%** of tax base when full; **+0.005** monthly stability **per 1%** paid.
-- **Bribe** an estate: **+10%** current satisfaction, **not** equilibrium (gold cost not in snapshot).
-- **Privileges:** grant costs **5** government power; revoke costs stability that **scales with estate power** (power unknown — warn the player to read the revoke tooltip). Granting shifts satisfaction between estates (wiki: grant gives 3× that privilege’s equilibrium to the estate, half that penalty to others).
-- Court spending feeds monthly government power (legitimacy / republican tradition / …).
+- Stability investment slider (wiki **10%** tax base full; **+0.005** monthly stability per 1% paid) — slider % **not** in overview.
+- Bribe: wiki **+10%** current satisfaction, not equilibrium; gold cost **not** in tools.
+- Privileges: wiki **5** `governmentPower` to grant; revoke stability scales with **power** (unknown — read the tooltip).
 
-**Not in data:** estate power, satisfaction equilibrium, privilege list, parliament, tax rates.
+**Not in tools:** estate power, equilibrium, privileges, parliament, tax rates, legitimacy/republicanTradition field names.

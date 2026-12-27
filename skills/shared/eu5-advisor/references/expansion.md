@@ -1,31 +1,31 @@
 # Expansion
 
-Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy) (antagonism), [Warfare](https://eu5.paradoxwikis.com/Warfare) (CB, peace), [Economy](https://eu5.paradoxwikis.com/Economy) (control), [Subjects](https://eu5.paradoxwikis.com/Subjects).
+Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy) (antagonism), [Warfare](https://eu5.paradoxwikis.com/Warfare), [Economy](https://eu5.paradoxwikis.com/Economy) (control), [Subjects](https://eu5.paradoxwikis.com/Subjects).
 
 ## Check
 
-`eu5_get_status`, `eu5_get_country_overview`, `eu5_get_diplomacy`, `eu5_get_wars`. Add `eu5_get_recent_events` for wars/colonization in the log; `eu5_find_country` for a target tag.
+`eu5_get_status`, `eu5_get_country_overview`, `eu5_get_diplomacy`, `eu5_get_wars`. Quote **`dataAge`**. `eu5_get_recent_events` (`category` e.g. `WarDeclared`/`Colonisation`, `limit`) is **log**, not a save — **no `dataAge`**; say that. `eu5_find_country` (`query`) for a target **tag**.
 
-| Field | Notes |
+| JSON | Notes |
 |---|---|
-| Size | `LocationCount`, `Population` (scaled), ranks in locations if present |
-| Power | `GreatPower`, `GreatPowerRank` |
-| Diplomacy | subjects, overlord, rivals, allies |
-| Wars | active wars involving the player |
+| `player.locationCount`, `player.population` | Location count = owned locations, not ranks |
+| `player.greatPower`, `greatPowerRank` | Omitted/false if not |
+| `player.stability`, `player.military.warExhaustion`, `player.finances` | Pause-for-control if already bad |
+| diplomacy / wars | tags and subject types; war `attackerScore`/`defenderScore` |
 
-**Location adjacency is not in the save.** Never list “neighbors.”
+No adjacency. Never invent neighbors. Other countries: tags only.
 
 ## Warnings
 
-- **Antagonism** is **not** in the snapshot. Wiki: others with **> 50** antagonism toward you can form a **coalition**. After conquest, tell the player to read antagonism/coalition in the diplomacy UI before the next war.
-- **Control:** conquered **−10%** max control, integrated **+5%**, core **+20%**. Low control cuts tax base. Integration status is **not** in the snapshot.
-- Peace **demands** need **≥ 10** warscore (not in snapshot) and raise **your** antagonism. No-CB and truce-break costs: see [war-readiness](war-readiness.md).
-- **Vassalize** in peace requires **equal or higher rank** than the target (rank not in snapshot).
+- **Antagonism / coalitions:** not in tools. Wiki: **> 50** antagonism can coalition — check diplomacy UI.
+- **Control / integration / cores:** not in tools. Wiki: conquered **−10%** max control, integrated **+5%**, core **+20%**.
+- Peace demands: wiki **≥ 10** warscore. Tools give **war-level** `attackerScore`/`defenderScore` when present, not peace-cost or occupation lists.
+- Vassalize: wiki equal-or-higher rank — country rank **not** in tools.
 
 ## Actions
 
-- Take land **with a CB**; pause for control/integration buildings and cabinet **Increase Province Control** rather than chaining wars if gold/stability/WE are already bad (use finance/military tools).
-- Prefer **subjects** on distant or wrong-culture land if you cannot staff control — then check **loyalty in game** before relying on them in the next war.
-- Split expansion across regions so one coalition crowd (culture/religion/proximity) does not all jump at once — qualitative only, no antagonism numbers from tools.
+- Expand with a CB; if `treasury`/`stability`/`warExhaustion` are already bad, pause (finances/military fields).
+- Subjects for land you cannot control — **loyalty in game**.
+- Log events can be newer than `inGameDate`; do not merge them into save metrics.
 
-**Not in data:** cores, integration, control, antagonism, coalitions, neighbors, casus belli list, warscore.
+**Not in tools:** cores, integration, control, antagonism, coalitions, neighbors, CB list, AI names.
