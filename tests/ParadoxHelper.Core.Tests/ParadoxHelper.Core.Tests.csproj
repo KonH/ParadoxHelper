@@ -10,13 +10,16 @@
     <ProjectReference Include="../../src/ParadoxHelper.Ui/ParadoxHelper.Ui.csproj" />
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestPlugins/FaultyPlugin/FaultyPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="CopyTestPlugins" AfterTargets="Build">
     <ItemGroup>
       <GamePluginFiles Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <UiPluginFiles Include="../TestPlugins/UiPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <FaultyPluginFiles Include="../TestPlugins/FaultyPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(GamePluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Game" />
     <Copy SourceFiles="@(UiPluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Ui" />
+    <Copy SourceFiles="@(FaultyPluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Faulty" />
   </Target>
 </Project>
