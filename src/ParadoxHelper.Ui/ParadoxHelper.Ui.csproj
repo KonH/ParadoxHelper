@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
+  </ItemGroup>
+
+</Project>

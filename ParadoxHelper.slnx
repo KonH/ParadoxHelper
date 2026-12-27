@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ParadoxHelper.App/ParadoxHelper.App.csproj" />
+    <Project Path="src/ParadoxHelper.Core/ParadoxHelper.Core.csproj" />
+    <Project Path="src/ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" />
+    <Project Path="src/ParadoxHelper.Ui/ParadoxHelper.Ui.csproj" />
+  </Folder>
+  <Folder Name="/src/Plugins/">
+    <Project Path="src/Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" />
+    <Project Path="src/Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" />
+    <Project Path="src/Plugins/ParadoxHelper.Eu5/ParadoxHelper.Eu5.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ParadoxHelper.Eu5.Tests/ParadoxHelper.Eu5.Tests.csproj" />
+  </Folder>
+</Solution>

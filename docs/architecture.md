@@ -1,0 +1,40 @@
+# Architecture
+
+## Data sources (no debug mode, no game interference)
+
+- Saves: `<Documents>/Paradox Interactive/Europa Universalis V/save games/*.eu5` (Documents may be redirected, resolve via `Environment.SpecialFolder.MyDocuments`). Binary format: `SAV0...` header, binary metadata, ZIP with `gamestate` and `string_lookup`.
+- Decoding: bundled [rakaly](https://github.com/rakaly/cli) CLI (`rakaly melt --to-stdout <save>`) turns a binary or ironman save into Clausewitz plaintext (~460 MB for a late game). Paradox does not publish the token table, so rakaly must be updated after game patches.
+- Logs: `<Documents>/Paradox Interactive/Europa Universalis V/logs/game.log` (global event feed) and `debug.log` (game state: main menu, loading, in game).
+- Data freshness is bounded by autosaves and manual saves; the UI shows the data age.
+
+## Layout
+
+```
+src/
+  ParadoxHelper.Core/                 non-UI contracts and shared paths: IPlugin, IGamePlugin, IAgentPlugin,
+                                      IAgentSession, IConnectionCheck, PluginManifest, AppPaths
+  ParadoxHelper.Ui/                   Avalonia UI contracts: IGameUi, IGameUiContext
+  ParadoxHelper.App/                  Avalonia desktop app (ParadoxHelper.exe): shell, settings, plugin
+                                      loading, connection status, agent chat, overlay window
+  ParadoxHelper.Mcp/                  stdio MCP server (ParadoxHelper.Mcp.exe); loads plugin core assemblies
+                                      and exposes their [McpServerToolType] tools
+  Plugins/ParadoxHelper.Eu5/          EU5 core: save locator/watcher, rakaly runner, Clausewitz reader,
+                                      snapshot model + disk cache, log readers, MCP tools, goal checks
+  Plugins/ParadoxHelper.Eu5.Ui/       EU5 views: dashboard, goals, health, save diff, events, overlay panel
+  Plugins/ParadoxHelper.Agents.Claude/ Claude Code session over `claude` stream-json
+skills/
+  shared/<skill>/                     agent-independent skill text and references
+  agents/claude/<skill>/              thin Claude wrappers that point to the shared text
+site/                                 static docs site, published to konh.github.io/paradox-helper/
+tests/
+```
+
+## Runtime layout
+
+App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/` and `rakaly/` ship in one folder. Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
+
+The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
+
+## Agent integration
+
+The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into an external Claude Code.

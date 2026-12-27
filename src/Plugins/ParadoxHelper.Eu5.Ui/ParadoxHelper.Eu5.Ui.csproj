@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ParadoxHelper.Ui\ParadoxHelper.Ui.csproj" />
+    <ProjectReference Include="..\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" />
+  </ItemGroup>
+
+</Project>

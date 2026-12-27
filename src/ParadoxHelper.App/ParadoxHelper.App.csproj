@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>ParadoxHelper</AssemblyName>
+    <RootNamespace>ParadoxHelper.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
+    <ProjectReference Include="..\ParadoxHelper.Ui\ParadoxHelper.Ui.csproj" />
+  </ItemGroup>
+
+</Project>
