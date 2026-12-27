@@ -4,13 +4,14 @@ namespace ParadoxHelper.App.Overlay.Win32;
 
 internal static class Win32OverlayHitTestSubclass
 {
+    private const uint WmStyleChanging = 0x007C;
+    private const uint WmStyleChanged = 0x007D;
     private const uint WmNchittest = 0x0084;
     private static readonly IntPtr HtTransparent = new(-1);
     private const uint SubclassId = 0x504850;
 
     private static readonly Dictionary<IntPtr, bool> Passive = new();
     private static readonly SubclassProc SubclassDelegate = SubclassProcedure;
-    private static bool delegatePinned;
 
     public static void Attach(IntPtr hwnd)
     {
@@ -19,15 +20,12 @@ internal static class Win32OverlayHitTestSubclass
             return;
         }
 
-        if (!delegatePinned)
-        {
-            GC.KeepAlive(SubclassDelegate);
-            delegatePinned = true;
-        }
-
         if (!Passive.ContainsKey(hwnd))
         {
-            SetWindowSubclass(hwnd, SubclassDelegate, SubclassId, IntPtr.Zero);
+            if (!SetWindowSubclass(hwnd, SubclassDelegate, SubclassId, IntPtr.Zero))
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot protect overlay styles.");
+            }
             Passive[hwnd] = false;
         }
     }
@@ -62,7 +60,26 @@ internal static class Win32OverlayHitTestSubclass
             return HtTransparent;
         }
 
+        if (msg == WmStyleChanging && unchecked((int)wParam.ToInt64()) == Win32Native.GwlExstyle)
+        {
+            var styles = Marshal.PtrToStructure<StyleStruct>(lParam);
+            styles.New = Win32OverlayWindowHelper.ProtectStyles(styles.New, Passive[hwnd]);
+            Marshal.StructureToPtr(styles, lParam, false);
+            return IntPtr.Zero;
+        }
+        else if (msg == WmStyleChanged && unchecked((int)wParam.ToInt64()) == Win32Native.GwlExstyle)
+        {
+            Win32Native.EnableLayeredWindow(hwnd);
+        }
+
         return DefSubclassProc(hwnd, msg, wParam, lParam);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StyleStruct
+    {
+        public uint Old;
+        public uint New;
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]

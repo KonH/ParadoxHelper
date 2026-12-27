@@ -21,10 +21,10 @@ internal static class Win32Native
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern IntPtr GetWindowLong32(IntPtr hWnd, int nIndex);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
     private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
 
     public static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex) =>
@@ -34,11 +34,17 @@ internal static class Win32Native
     {
         if (IntPtr.Size == 8)
         {
-            SetWindowLongPtr64(hWnd, nIndex, dwNewLong);
+            if (SetWindowLongPtr64(hWnd, nIndex, dwNewLong) == IntPtr.Zero && Marshal.GetLastWin32Error() != 0)
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot set overlay window styles.");
+            }
         }
         else
         {
-            SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32());
+            if (SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()) == 0 && Marshal.GetLastWin32Error() != 0)
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot set overlay window styles.");
+            }
         }
     }
 
@@ -126,7 +132,7 @@ internal static class Win32Native
         uint uFlags);
 
     public static void SetWindowPosTopMost(IntPtr hwnd) =>
-        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNomove | SwpNosize);
+        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNomove | SwpNosize | SwpNoactivate);
 
     public static void NotifyFrameChanged(IntPtr hwnd) =>
         SetWindowPos(

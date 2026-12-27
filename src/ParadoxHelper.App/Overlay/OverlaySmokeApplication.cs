@@ -23,16 +23,7 @@ internal sealed class OverlaySmokeApplication : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            desktop.MainWindow = new Window
-            {
-                Width = 1,
-                Height = 1,
-                ShowInTaskbar = false,
-                Opacity = 0,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                Position = new PixelPoint(-32000, -32000),
-            };
-            desktop.MainWindow.Show();
+            desktop.Exit += (_, _) => _controller?.Dispose();
             _controller = new OverlayController();
             try
             {
@@ -44,7 +35,6 @@ internal sealed class OverlaySmokeApplication : Application
                     return;
                 }
 
-                OverlaySmokeFocus.TryFocusProcess(TargetProcessName);
                 _controller.UpdateForegroundVisibility();
             }
             catch (Exception ex)
@@ -53,7 +43,6 @@ internal sealed class OverlaySmokeApplication : Application
                 Environment.Exit(1);
                 return;
             }
-
         }
 
         base.OnFrameworkInitializationCompleted();
