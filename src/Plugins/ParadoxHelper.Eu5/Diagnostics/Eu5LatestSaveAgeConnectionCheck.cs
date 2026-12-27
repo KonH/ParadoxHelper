@@ -11,12 +11,20 @@ public sealed class Eu5LatestSaveAgeConnectionCheck(Eu5SaveLocator? locator = nu
 
     public Task<CheckResult> RunAsync(CancellationToken cancellationToken)
     {
-        var latest = _locator.GetLatest();
+        Eu5SaveInfo? latest;
+        try
+        {
+            latest = _locator.GetLatest();
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            return Task.FromResult(new CheckResult(CheckStatus.Failed, ex.Message));
+        }
         if (latest is null)
         {
             return Task.FromResult(new CheckResult(
                 CheckStatus.Warning,
-                "No .eu5 saves found in the save games folder."));
+                $"No .eu5 saves found. Save the game in EU5; looked in {_locator.SaveGamesDirectory}"));
         }
 
         var age = DateTimeOffset.UtcNow - latest.LastWriteTimeUtc;

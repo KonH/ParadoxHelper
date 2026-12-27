@@ -16,8 +16,9 @@ public sealed class Eu5SaveLocatorTests : IDisposable
         var manual = Path.Combine(_directory, "Campaign.eu5");
         var autosave = Path.Combine(_directory, "autosave.eu5");
         File.WriteAllText(manual, "m");
-        Thread.Sleep(50);
         File.WriteAllText(autosave, "a");
+        File.SetLastWriteTimeUtc(manual, DateTime.UtcNow.AddDays(-2));
+        File.SetLastWriteTimeUtc(autosave, DateTime.UtcNow.AddDays(-1));
 
         var locator = new Eu5SaveLocator(_directory);
         var saves = locator.ListSaves();
@@ -35,13 +36,42 @@ public sealed class Eu5SaveLocatorTests : IDisposable
         var older = Path.Combine(_directory, "older.eu5");
         var newer = Path.Combine(_directory, "newer.eu5");
         File.WriteAllText(older, "o");
-        Thread.Sleep(50);
         File.WriteAllText(newer, "n");
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-2));
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow.AddDays(-1));
 
         var latest = new Eu5SaveLocator(_directory).GetLatest();
 
         Assert.NotNull(latest);
         Assert.Equal(newer, latest.FilePath);
+    }
+
+    [Fact]
+    public void Equal_timestamps_sort_by_file_name()
+    {
+        var timestamp = DateTime.UtcNow.AddDays(-1);
+        foreach (var name in new[] { "z.eu5", "a.eu5" })
+        {
+            var path = Path.Combine(_directory, name);
+            File.WriteAllText(path, "save");
+            File.SetLastWriteTimeUtc(path, timestamp);
+        }
+        Assert.Equal(new[] { "a.eu5", "z.eu5" }, new Eu5SaveLocator(_directory).ListSaves().Select(s => s.FileName));
+    }
+
+    [Fact]
+    public void Missing_folder_throws_but_existing_empty_folder_returns_null()
+    {
+        Assert.Null(new Eu5SaveLocator(_directory).GetLatest());
+        var missing = Path.Combine(_directory, "missing");
+        Assert.Contains(missing, Assert.Throws<DirectoryNotFoundException>(() => new Eu5SaveLocator(missing).ListSaves()).Message);
+    }
+
+    [Fact]
+    public void Save_file_name_follows_file_path()
+    {
+        var info = Eu5SaveLocator.ToSaveInfo(Path.Combine(_directory, "old.eu5"));
+        Assert.Equal("new.eu5", (info with { FilePath = Path.Combine(_directory, "new.eu5") }).FileName);
     }
 
     [Theory]

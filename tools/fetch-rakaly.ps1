@@ -1,5 +1,6 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 
 $Version = '0.8.29'
 $AssetName = "rakaly-$Version-x86_64-pc-windows-msvc.zip"
@@ -8,31 +9,34 @@ $DownloadUrl = "https://github.com/rakaly/cli/releases/download/v$Version/$Asset
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $OutDir = Join-Path $RepoRoot 'tools\rakaly'
-$ZipPath = Join-Path $env:TEMP "paradoxhelper-$AssetName"
+$tempDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([Guid]::NewGuid().ToString('N')))
+try {
+    $ZipPath = Join-Path $tempDir.FullName $AssetName
+    Write-Host "Downloading $DownloadUrl"
+    Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    $hash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
+    if ($hash -ne $ExpectedSha256) {
+        throw "SHA256 mismatch for $AssetName. Expected $ExpectedSha256 but got $hash."
+    }
 
-Write-Host "Downloading $DownloadUrl"
-Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
+    $extractDir = Join-Path $tempDir.FullName 'extracted'
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $extractDir
+    $exe = Get-ChildItem -LiteralPath $extractDir -Filter 'rakaly.exe' -Recurse | Select-Object -First 1
+    if (-not $exe) {
+        throw 'rakaly.exe not found in downloaded archive.'
+    }
 
-$hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash
-if ($hash.ToUpperInvariant() -ne $ExpectedSha256) {
-    throw "SHA256 mismatch for $AssetName. Expected $ExpectedSha256 but got $hash."
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $OutDir 'rakaly.exe') -Force
+    Write-Host "Installed rakaly $Version to $OutDir\rakaly.exe"
 }
-
-$extractDir = Join-Path $env:TEMP "paradoxhelper-rakaly-$Version"
-if (Test-Path $extractDir) {
-    Remove-Item -Recurse -Force $extractDir
+finally {
+    # Only remove the unique directory created by this invocation.
+    $resolvedTemp = [IO.Path]::GetFullPath($tempDir.FullName)
+    $tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
+    if (-not $resolvedTemp.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to remove temporary directory outside TEMP: $resolvedTemp"
+    }
+    Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
 }
-Expand-Archive -Path $ZipPath -DestinationPath $extractDir -Force
-
-$exe = Get-ChildItem -Path $extractDir -Filter 'rakaly.exe' -Recurse | Select-Object -First 1
-if (-not $exe) {
-    throw "rakaly.exe not found in downloaded archive."
-}
-
-Copy-Item -Path $exe.FullName -Destination (Join-Path $OutDir 'rakaly.exe') -Force
-Write-Host "Installed rakaly $Version to $OutDir\rakaly.exe"
-
-Remove-Item -Force $ZipPath
-Remove-Item -Recurse -Force $extractDir

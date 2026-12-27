@@ -9,18 +9,26 @@ internal sealed class RakalyMeltTextReader : TextReader
     private readonly Process _process;
     private readonly StreamReader _stdout;
     private readonly Task<string> _stderrTask;
+    private readonly string _savePath;
     private bool _disposed;
     private bool _completionChecked;
     private RakalyMeltException? _failure;
 
-    public RakalyMeltTextReader(Process process)
+    public RakalyMeltTextReader(Process process, string savePath)
     {
+        _savePath = savePath;
         _process = process;
         _stdout = process.StandardOutput;
         _stderrTask = process.StandardError.ReadToEndAsync();
     }
 
-    public string ProcessStderr { get; private set; } = string.Empty;
+    public override int Peek()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var value = _stdout.Peek();
+        if (value < 0) EnsureSucceeded();
+        return value;
+    }
 
     public override int Read(char[] buffer, int index, int count)
     {
@@ -108,14 +116,11 @@ internal sealed class RakalyMeltTextReader : TextReader
         }
 
         var stderr = _stderrTask.GetAwaiter().GetResult();
-        ProcessStderr = stderr;
         _completionChecked = true;
 
         if (_process.ExitCode != 0)
         {
-            var message = string.IsNullOrWhiteSpace(stderr)
-                ? $"rakaly melt failed with exit code {_process.ExitCode}."
-                : stderr.Trim();
+            var message = $"rakaly melt failed (exit {_process.ExitCode}) for '{_savePath}': {stderr.Trim()}";
             _failure = new RakalyMeltException(message, stderr);
             throw _failure;
         }
