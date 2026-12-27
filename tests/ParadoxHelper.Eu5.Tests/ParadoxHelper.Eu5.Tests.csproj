@@ -18,4 +18,8 @@
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
