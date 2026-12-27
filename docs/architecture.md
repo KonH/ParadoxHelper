@@ -38,3 +38,7 @@ The App and the MCP server are separate processes; both read the EU5 snapshot th
 ## Agent integration
 
 The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into an external Claude Code.
+
+- MCP server name: `paradox-helper` (Claude tool names: `mcp__paradox-helper__<tool>`).
+- Skill layout: `skills/shared/<skill>/GUIDE.md` (+ `references/`) holds the agent-independent text; `skills/agents/<agent>/<skill>/SKILL.md` holds the agent's frontmatter and specifics and links `GUIDE.md` relatively.
+- Skill composition: the installed skill folder is the shared folder plus the wrapper folder merged into one; a file present in both is an error.
