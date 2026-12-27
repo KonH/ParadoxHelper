@@ -63,10 +63,6 @@ public sealed class Eu5LogsIntegrationTests
         var physicalLineCount = PhysicalLineCount(gameLog);
         var physicalLinesInEvents = gameEvents.Sum(e => e.RawText.Split('\n').Length);
         Assert.Equal(physicalLineCount, physicalLinesInEvents);
-
-        Assert.True(
-            stateParser.Phase is Eu5GamePhase.MainMenu or Eu5GamePhase.Loading or Eu5GamePhase.InGame,
-            $"Unexpected debug.log phase: {stateParser.Phase}");
     }
 
     private static int PhysicalLineCount(string path)

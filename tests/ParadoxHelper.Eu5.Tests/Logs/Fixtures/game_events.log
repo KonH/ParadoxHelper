@@ -6,5 +6,7 @@
 [21:11:06][religion.cpp:933]: Religion: Calvinism created on 1 January, 1530
 [20:39:37][rebel_manager.cpp:540]: REVOLT: Ladakh against Karauli
 [20:39:15][message_handler.cpp:381]: Message type 'WE_PERFORM_request_cardinal_seat_ACTION' defined in 'gui/messagetypes/00_messagetypes.txt' is overridden
-[20:49:03][production_methods.cpp:123]: # lacquerware_shop_maintenance
- => produces 1.00 lacquerware
+[20:00:09][production_methods.cpp:545]: 
+#########################################
+# lacquerware_shop_maintenance
+ => produces 1.00 lacquerware ( base price 5) for an output of 5.00 gold

@@ -5,10 +5,10 @@ public sealed class GameLogReader
     private readonly IncrementalLogTailer _tailer;
     private GameLogLineParser _parser = new();
 
-    public GameLogReader(string? gameLogPath = null, IncrementalLogTailer? tailer = null)
+    public GameLogReader(string? gameLogPath = null)
     {
         var path = gameLogPath ?? Eu5LogsPaths.GameLogPath;
-        _tailer = tailer ?? new IncrementalLogTailer(path);
+        _tailer = new IncrementalLogTailer(path);
     }
 
     public IReadOnlyList<GameLogEvent> ReadNewEvents()
