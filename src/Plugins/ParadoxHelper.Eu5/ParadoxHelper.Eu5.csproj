@@ -1,7 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ParadoxHelper.Eu5.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\..\tools\rakaly\rakaly.exe" Link="rakaly\rakaly.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\tools\rakaly\rakaly.exe')" />
   </ItemGroup>
 
 </Project>

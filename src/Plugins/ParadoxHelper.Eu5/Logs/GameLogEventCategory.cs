@@ -9,4 +9,5 @@ public enum GameLogEventCategory
     NewYear,
     Religion,
     CivilWar,
+    Revolt,
 }
