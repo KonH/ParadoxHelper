@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" />
+    <ProjectReference Include="../../src/Plugins/ParadoxHelper.Eu5/ParadoxHelper.Eu5.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestPlugins/FaultyPlugin/FaultyPlugin.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyPayloads" AfterTargets="Build">
+    <ItemGroup>
+      <ServerFiles Include="../../src/ParadoxHelper.Mcp/bin/$(Configuration)/$(TargetFramework)/*" />
+      <Eu5Files Include="../../src/Plugins/ParadoxHelper.Eu5/bin/$(Configuration)/$(TargetFramework)/**/*" />
+      <GameFiles Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <FaultyFiles Include="../TestPlugins/FaultyPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ServerFiles)" DestinationFolder="$(OutDir)Payload/Server" />
+    <Copy SourceFiles="@(Eu5Files)" DestinationFiles="@(Eu5Files->'$(OutDir)Payload/Eu5/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(GameFiles)" DestinationFolder="$(OutDir)Payload/Game" />
+    <Copy SourceFiles="@(FaultyFiles)" DestinationFolder="$(OutDir)Payload/Faulty" />
+  </Target>
+</Project>

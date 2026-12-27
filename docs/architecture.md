@@ -35,6 +35,16 @@ App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `r
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
 
+`AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). Relative overrides resolve against the process working directory. This directory contains user plugins and `cache/eu5/`; it does not change game save or log locations.
+
+## MCP runtime
+
+`ParadoxHelper.Mcp` runs `paradox-helper` over stdio. Stdout carries MCP messages only; logging goes to stderr. It uses `PluginLoader` with UI loading disabled for `AppPaths.BuiltInPluginsDirectory` and `AppPaths.UserPluginsDirectory`. Each game plugin instance is registered as a singleton under its concrete type. Only `[McpServerToolType]` classes from manifest core assemblies supply tools. `get_server_status` reports loaded plugins and all load, discovery or construction failures; failures also go to stderr.
+
+`Eu5Plugin` composes the snapshot service, rakaly and log readers. Snapshot tools resolve the latest save, check the shared disk cache before starting rakaly, extract on a miss and cache only a complete result. Explicit save comparisons accept names from the save folder only, rejecting paths and links. Every snapshot response carries its source name, UTC write time, age in seconds and in-game date. Saves modified during parsing fail with a retry message. Game events are read newest first from the current `game.log`, independently of save freshness.
+
+Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
+
 ## Agent integration
 
 The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into an external Claude Code.
