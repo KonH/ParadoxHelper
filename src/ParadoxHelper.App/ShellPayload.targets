@@ -5,17 +5,17 @@
       <ShellOutputTargets>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)ShellPayloadProject.targets'))</ShellOutputTargets>
     </PropertyGroup>
     <MSBuild Projects="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" Targets="GetShellPayloadFiles"
-             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath"
+             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="McpPayload" />
     </MSBuild>
     <MSBuild Projects="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" Targets="GetShellPayloadFiles"
-             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath"
+             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="Eu5Payload" />
     </MSBuild>
     <MSBuild Projects="../Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" Targets="GetShellPayloadFiles"
-             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath"
+             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="ClaudePayload" />
     </MSBuild>

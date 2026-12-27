@@ -45,6 +45,9 @@
             {
                 if (!identical(source, hostSource))
                 {
+                    if (name.StartsWith("System.", comparison) || name.StartsWith("Microsoft.", comparison) ||
+                        name.Equals("mscorlib.dll", comparison) || name.Equals("netstandard.dll", comparison))
+                        continue;
                     Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content.");
                     return false;
                 }
@@ -76,12 +79,13 @@
                     parent = Path.GetDirectoryName(parent);
                 }
             }
-        // Built-in plugin directories are owned entirely by this payload.
         foreach (var plugin in new[] { "eu5", "claude" })
         {
             var directory = destination(Path.Combine("plugins", plugin));
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
+        var leftoverRid = destination("win-x64");
+        if (Directory.Exists(leftoverRid)) Directory.Delete(leftoverRid, true);
         foreach (var pair in payload)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(pair.Key));
