@@ -53,9 +53,20 @@ public static class ClaudeCommands
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
             "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Read", "Glob", "Grep", "Skill",
-            "--permission-mode", "dontAsk", "--restricted", "--setting-sources", "", "--no-session-persistence"];
+            "--permission-mode", "dontAsk", "--setting-sources", "project", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
         return args;
+    }
+
+    public static void RejectForeignProjectSettings(string workingDirectory)
+    {
+        foreach (var name in (string[])["settings.json", "settings.local.json"])
+        {
+            var path = Path.Combine(workingDirectory, ".claude", name);
+            if (File.Exists(path))
+                throw new InvalidOperationException(
+                    $"Unexpected Claude project settings at {path}. The session workspace may contain only composed skills.");
+        }
     }
 
     public static IReadOnlyList<string> InstallArguments(string mcpExecutable) =>

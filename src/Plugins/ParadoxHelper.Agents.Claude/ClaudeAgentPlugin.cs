@@ -28,6 +28,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
         cancellationToken.ThrowIfCancellationRequested();
         var command = executable ?? ClaudeCommands.FindExecutable();
         if (!Directory.Exists(options.WorkingDirectory)) throw new DirectoryNotFoundException(options.WorkingDirectory);
+        ClaudeCommands.RejectForeignProjectSettings(options.WorkingDirectory);
         SkillComposer.Compose(options.SkillsDirectory, Path.Combine(options.WorkingDirectory, ".claude", "skills"));
         var temporary = Directory.CreateTempSubdirectory("paradox-helper-claude-").FullName;
         try
