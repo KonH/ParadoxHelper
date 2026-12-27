@@ -3,10 +3,23 @@ namespace ParadoxHelper.Core;
 /// <summary>App, MCP server, plugins and skills ship in one folder, so paths resolve from the base directory.</summary>
 public static class AppPaths
 {
-    public static string DataDirectory { get; } = Environment.GetEnvironmentVariable("PARADOX_HELPER_DATA_DIR") is { Length: > 0 } directory
-        ? Path.GetFullPath(directory) : Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ParadoxHelper");
+    public const string DataDirectoryVariable = "PARADOX_HELPER_DATA_DIR";
+
+    private static string? dataDirectory;
+
+    public static string DataDirectory => dataDirectory ??= ResolveDataDirectory(Environment.GetEnvironmentVariable(DataDirectoryVariable));
+
+    /// <summary>Resolves the data directory from the override value; the default is %LOCALAPPDATA%/ParadoxHelper.</summary>
+    /// <exception cref="InvalidOperationException">The override is not an absolute path.</exception>
+    public static string ResolveDataDirectory(string? overrideValue)
+    {
+        if (string.IsNullOrEmpty(overrideValue))
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ParadoxHelper");
+        // The App and the MCP server start from different working directories, so a relative value would split the data folder.
+        if (!Path.IsPathFullyQualified(overrideValue))
+            throw new InvalidOperationException($"{DataDirectoryVariable} must be an absolute path, got '{overrideValue}'.");
+        return Path.GetFullPath(overrideValue);
+    }
 
     public static string UserPluginsDirectory => Path.Combine(DataDirectory, "plugins");
 
