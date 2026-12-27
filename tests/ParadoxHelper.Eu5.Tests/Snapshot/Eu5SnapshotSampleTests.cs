@@ -19,25 +19,7 @@ public sealed class Eu5SnapshotSampleTests
                 MeltedSamplePath);
         }
 
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-
-        var process = Process.GetCurrentProcess();
-        process.Refresh();
-        var baselineWorkingSet = process.WorkingSet64;
-        long sampledExtractPeak = 0;
-        using var sampler = new Timer(
-            _ =>
-            {
-                process.Refresh();
-                var overBaseline = Math.Max(0, process.WorkingSet64 - baselineWorkingSet);
-                sampledExtractPeak = Math.Max(sampledExtractPeak, overBaseline);
-            },
-            null,
-            TimeSpan.Zero,
-            TimeSpan.FromMilliseconds(20));
-
+        using var memory = ExtractMemoryBudget.Start();
         var stopwatch = Stopwatch.StartNew();
         Eu5Snapshot snapshot;
         using (var reader = File.OpenText(MeltedSamplePath))
@@ -46,15 +28,12 @@ public sealed class Eu5SnapshotSampleTests
         }
 
         stopwatch.Stop();
-        sampler.Dispose();
-        process.Refresh();
-        sampledExtractPeak = Math.Max(
-            sampledExtractPeak,
-            Math.Max(0, process.WorkingSet64 - baselineWorkingSet));
+        memory.Stop();
         Console.WriteLine(
             $"EU5 snapshot extract elapsed={stopwatch.Elapsed.TotalSeconds:F2}s " +
-            $"baseline_working_set={baselineWorkingSet} sampled_extract_peak_working_set={sampledExtractPeak} " +
-            $"testhost_peak_working_set={process.PeakWorkingSet64} config={IfDebug("Debug", "Release")}");
+            $"baseline_managed_heap={memory.BaselineHeap} sampled_extract_peak_managed_heap={memory.PeakHeapOverBaseline} " +
+            $"baseline_working_set={memory.BaselineWorkingSet} sampled_extract_peak_working_set={memory.PeakWorkingSetOverBaseline} " +
+            $"testhost_peak_working_set={memory.TesthostPeakWorkingSet} config={IfDebug("Debug", "Release")}");
 
         Assert.Equal("1530.4.1", snapshot.Metadata.Date);
         Assert.Equal("1.4.7", snapshot.Metadata.GameVersion);
@@ -73,10 +52,7 @@ public sealed class Eu5SnapshotSampleTests
         Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
         Assert.Empty(snapshot.Wars);
         Assert.All(snapshot.OtherCountries, c => Assert.False(c.AtWar));
-        Assert.True(
-            sampledExtractPeak < 1_500_000_000,
-            $"Sampled peak working set during extract {sampledExtractPeak} exceeds 1.5 GB " +
-            $"(baseline {baselineWorkingSet}, testhost peak {process.PeakWorkingSet64})");
+        memory.AssertWithinLimit();
     }
 
     private static string IfDebug(string debug, string release)
