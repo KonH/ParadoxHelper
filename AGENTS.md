@@ -6,8 +6,9 @@ Desktop assistant for Paradox strategy games (EU5 first). Architecture, contract
 
 - Build: `dotnet build ParadoxHelper.slnx`
 - Fetch bundled rakaly (once per clone / after version bump): `powershell -ExecutionPolicy Bypass -File tools/fetch-rakaly.ps1`
-- Unit tests: `dotnet test ParadoxHelper.slnx --filter "Category!=Integration"`
+- Unit tests: `dotnet test ParadoxHelper.slnx --filter "Category!=Integration&Category!=Live"`
 - Integration tests (real saves, rakaly, CLIs on this machine): `dotnet test ParadoxHelper.slnx --filter "Category=Integration"`
+- Live Claude test (opt-in, two tiny paid Haiku turns using the existing Claude Code login): `dotnet test tests/ParadoxHelper.Agents.Claude.Tests --filter "Category=Live"`
 
 ## Conventions
 
