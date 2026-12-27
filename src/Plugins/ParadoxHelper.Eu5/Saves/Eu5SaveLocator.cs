@@ -33,7 +33,6 @@ public sealed class Eu5SaveLocator
         var name = file.Name;
         return new Eu5SaveInfo(
             file.FullName,
-            name,
             file.LastWriteTimeUtc,
             IsAutosaveFileName(name));
     }

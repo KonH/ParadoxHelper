@@ -17,6 +17,8 @@ public sealed class Eu5SnapshotCache
 
     public string CacheDirectory { get; }
 
+    internal Action? TestHookAfterRead { get; set; }
+
     public string GetCacheFilePath(string savePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(savePath);
@@ -43,7 +45,17 @@ public sealed class Eu5SnapshotCache
         var cachePath = GetCacheFilePath(savePath);
         if (File.Exists(cachePath))
         {
-            return Read(cachePath);
+            try
+            {
+                var cached = Read(cachePath);
+                TestHookAfterRead?.Invoke();
+                EnsureUnchanged(savePath, cachePath);
+                return cached;
+            }
+            catch (Eu5SnapshotCacheException)
+            {
+                // Incomplete or corrupt entry: treat as a miss and extract again.
+            }
         }
 
         Eu5Snapshot snapshot;
@@ -52,20 +64,8 @@ public sealed class Eu5SnapshotCache
             snapshot = new Eu5SnapshotExtractor().Extract(melted);
         }
 
-        try
-        {
-            WriteAtomic(cachePath, snapshot);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            if (File.Exists(cachePath))
-            {
-                return Read(cachePath);
-            }
-
-            throw;
-        }
-
+        EnsureUnchanged(savePath, cachePath);
+        WriteAtomic(cachePath, snapshot);
         Prune();
         return snapshot;
     }
@@ -154,6 +154,14 @@ public sealed class Eu5SnapshotCache
         foreach (var info in extras)
         {
             info.Delete();
+        }
+    }
+
+    private void EnsureUnchanged(string savePath, string cachePath)
+    {
+        if (GetCacheFilePath(savePath) != cachePath)
+        {
+            throw new IOException("Save changed while being read. Retry after saving finishes.");
         }
     }
 }

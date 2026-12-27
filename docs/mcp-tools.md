@@ -4,7 +4,7 @@ Server: `paradox-helper`, stdio (`ParadoxHelper.Mcp.exe`, or `dotnet ParadoxHelp
 
 ## Shared snapshot envelope
 
-Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted, including `data` when no market was captured. Numbers retain the save's units; manpower, sailors and population are not converted to individual people. Script keys and unlocalized tags remain unchanged.
+Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted (for `eu5_get_market`, the market fields; `data` itself is always present). Numbers retain the save's units; manpower, sailors and population are not converted to individual people. Script keys and unlocalized tags remain unchanged.
 
 ```json
 {"dataAge":{"saveName":"autosave.eu5","saveWriteTimeUtc":"2026-12-27T12:00:00+00:00","ageSeconds":120,"inGameDate":"1530.4.1"},"data":{}}
@@ -22,10 +22,14 @@ Parameters: none. Diagnose missing game tools. Includes plugins that failed to l
 
 ## eu5_get_status
 
-Parameters: none. Check process state, phase from `debug.log`, latest save freshness, ironman and bundled rakaly availability. Resolves the latest snapshot, potentially melting it; no saves or a failed melt is an error. A stopped game may still have a usable save. `rakalyPresent` checks the executable's existence, not its version. Unknown ironman state follows snapshot availability.
+Parameters: none. Check process state, phase from `debug.log`, bundled rakaly availability, latest save freshness and ironman. `processRunning`, `phase` and `rakalyPresent` are always returned (`rakalyPresent` checks the executable's existence, not its version). The latest snapshot is resolved too, potentially melting it. If that fails (no saves, rakaly missing, melt or extraction failure), `dataAge` and `ironman` are omitted and `snapshotError` carries the message; the call itself still succeeds. A stopped game may still have a usable save. A running game without `debug.log` is an error.
 
 ```json
-{"processRunning":true,"phase":"InGame","dataAge":{},"rakalyPresent":true}
+{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{}}
+```
+
+```json
+{"processRunning":false,"phase":"NoGame","rakalyPresent":true,"snapshotError":"No EU5 saves found. Create a manual save or enable autosaves in EU5."}
 ```
 
 `ironman` is omitted when the save does not confirm it (`null` / unknown).
@@ -88,17 +92,19 @@ Parameters: none. Capital market `foodPrice`, per-good `goods` (`price`/`supply`
 
 ## eu5_get_recent_events
 
-Parameters: `category` (optional, case-insensitive enum name), `limit` (integer, default 50, minimum 1). Categories: `General`, `WarDeclared`, `Colonisation`, `Exploration`, `NewYear`, `Religion`, `CivilWar`, `Revolt`. Invalid filters or limits are errors.
+Parameters: `category` (optional, case-insensitive enum name; numbers are rejected), `limit` (integer, default 50, range 1-500). Categories: `General`, `WarDeclared`, `Colonisation`, `Exploration`, `NewYear`, `Religion`, `CivilWar`, `Revolt`. Invalid filters or limits are errors.
 
-Newest events first, filtered before limiting. Reads the current `game.log` on each request, so repeated requests can return the same events; replacement or truncation of the log does not retain old events. Missing log is an error. No `dataAge`: events come from logs, not a save. Dates appear only when the log supplies them; `knownYear` may exist without a full date.
+World-wide `game.log` lines from the current game session, not limited to the player and not tied to the latest save. Newest first, filtered before limiting. Reads the current `game.log` on each request, so repeated requests can return the same events; replacement or truncation of the log does not retain old events. Missing log is an error. No `dataAge`: events come from logs, not a save. Dates appear only when the log supplies them; `knownYear` may exist without a full date.
+
+`rawText` is the log line as written: it keeps the `[time][source.cpp:line]: ` prefix and any trailing whitespace, and some lines contain raw markup such as `TOOLTIP:AREA,...` (cleaning is not done here).
 
 ```json
-{"events":[{"category":"WarDeclared","rawText":"WAR: Xia declared war on Wuding","knownYear":1527}]}
+{"events":[{"category":"WarDeclared","rawText":"[20:45:34][diplomatic_action_war.cpp:482]: WAR: Xià declared war on Wǔdìng ","knownYear":1527}]}
 ```
 
 ## eu5_compare_saves
 
-Parameters: `olderSave` and `newerSave` (optional strings; supply both or neither). Defaults to the previous save versus latest, ordered by UTC write time with file name as tie-breaker. Explicit inputs are file names such as `autosave.eu5`, never paths. Only existing regular `.eu5` files in the save folder are accepted. At least two saves are required for default comparison. Different playthrough IDs or player tags are rejected.
+Parameters: `olderSave` and `newerSave` (optional strings; supply both or neither). Defaults to the previous save versus latest, ordered by UTC write time with file name as tie-breaker. Explicit inputs are file names such as `autosave.eu5`, never paths; if they are given in the wrong order they are swapped by write time, so `change` is always newer minus older. An invalid name error names the offending parameter. Only existing regular `.eu5` files in the save folder are accepted. At least two saves are required for default comparison. Different playthrough IDs or player tags are rejected.
 
 `older` is the older source's full age object; `dataAge` describes the newer source. `metrics` includes before, after and signed change where both values exist: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, location count, expected army/navy size, war exhaustion and inflation. Lists return `added`/`removed`: tags for allies/rivals, `tag:subjectType` for subjects, and `name:originalAttackerTag:originalDefenderTag:sortedParticipantTags` for wars. Participant changes can appear as removal and addition.
 
@@ -108,8 +114,8 @@ Parameters: `olderSave` and `newerSave` (optional strings; supply both or neithe
 
 ## eu5_find_country
 
-Parameters: `query` (required nonempty string). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Dead tags (`owned_locations` empty) are omitted. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`.
+Parameters: `query` (required nonempty string, validated before any save is loaded). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Dead tags (`owned_locations` empty) are omitted. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`. For the player row `atWar` is true when the player has an active war and `rival` is omitted.
 
 ```json
-{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179.3,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"rival":false,"atWar":false}]}
+{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179.3,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"atWar":true}]}
 ```

@@ -34,7 +34,7 @@ public static class Eu5Metrics
         new("rivals", "Rivals", s => s.Diplomacy.Rivals.Count),
         new("population", "Population", s => s.Player.Population),
         new("locationCount", "Locations", s => s.Player.LocationCount),
-        new("lowestEstateSatisfaction", "Lowest estate satisfaction", s => s.Estates.Min(e => e.Satisfaction)),
+        new("lowestEstateSatisfaction", "Lowest estate satisfaction", LowestEstate),
     ];
 
     private static readonly Dictionary<string, Eu5MetricDefinition> ById = All.ToDictionary(m => m.Id, StringComparer.Ordinal);
@@ -48,4 +48,12 @@ public static class Eu5Metrics
         All.ToDictionary(m => m.Id, m => m.Read(snapshot), StringComparer.Ordinal);
 
     private static double? Ratio(double? value, double? max) => value is null || max is null or <= 0 ? null : value / max;
+
+    private static double? LowestEstate(Eu5Snapshot snapshot)
+    {
+        double? min = null;
+        foreach (var estate in snapshot.Estates)
+            if (estate.Satisfaction is { } value && (min is null || value < min)) min = value;
+        return min;
+    }
 }

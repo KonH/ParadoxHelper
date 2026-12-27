@@ -1,5 +1,6 @@
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
+using ParadoxHelper.Eu5.Snapshot;
 
 namespace ParadoxHelper.Eu5.Tests.Runtime;
 
@@ -73,6 +74,62 @@ public sealed class Eu5SnapshotServiceTests
     }
 
     [Fact]
+    public void MeltReaderThrowingRakalyMeltExceptionDoesNotPopulateCache()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        fixture.MeltOverride = _ => new ThrowingMeltReader();
+        Assert.Contains("Could not melt", Assert.Throws<IOException>(() => fixture.Service.LoadLatest()).Message);
+        Assert.False(Directory.Exists(fixture.Cache.CacheDirectory));
+    }
+
+    [Fact]
+    public void RejectsSaveChangedAfterCacheRead()
+    {
+        using var fixture = new RuntimeFixture();
+        var path = fixture.Save();
+        fixture.Service.LoadLatest();
+        Assert.Equal(1, fixture.Melts);
+        var cacheFile = fixture.Cache.GetCacheFilePath(path);
+        fixture.Cache.TestHookAfterRead = () => File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(1));
+        Assert.Contains("changed while", Assert.Throws<IOException>(() => fixture.Service.LoadLatest()).Message);
+        Assert.Equal(1, fixture.Melts);
+        Assert.True(File.Exists(cacheFile));
+    }
+
+    [Fact]
+    public void RejectsSymlinkedSave()
+    {
+        using var fixture = new RuntimeFixture();
+        var outside = Path.Combine(Path.GetTempPath(), "ph-eu5-link-target-" + Guid.NewGuid().ToString("N") + ".eu5");
+        File.WriteAllText(outside, "fixture save");
+        try
+        {
+            var link = Path.Combine(fixture.Root, "latest.eu5");
+            try
+            {
+                File.CreateSymbolicLink(link, outside);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                return;
+            }
+
+            if (!File.Exists(link) || (File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)
+            {
+                return;
+            }
+
+            Assert.Contains("link", Assert.Throws<IOException>(() => fixture.Service.LoadLatest()).Message);
+            Assert.Equal(0, fixture.Melts);
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
     public void ListsAndLoadsNamedSave()
     {
         using var fixture = new RuntimeFixture();
@@ -80,5 +137,15 @@ public sealed class Eu5SnapshotServiceTests
         fixture.Save();
         Assert.Equal(new[] { "latest.eu5", "previous.eu5" }, fixture.Service.ListRecentSaves().Select(save => save.FileName));
         Assert.Equal("previous.eu5", fixture.Service.LoadSave("previous.eu5").Save.FileName);
+    }
+
+    private sealed class ThrowingMeltReader : TextReader
+    {
+        public override int Read() => throw new RakalyMeltException("melt died", "stderr");
+
+        public override int Read(char[] buffer, int index, int count) =>
+            throw new RakalyMeltException("melt died", "stderr");
+
+        public override int Read(Span<char> buffer) => throw new RakalyMeltException("melt died", "stderr");
     }
 }

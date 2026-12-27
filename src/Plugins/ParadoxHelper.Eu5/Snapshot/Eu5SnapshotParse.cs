@@ -51,62 +51,13 @@ internal sealed class Eu5SnapshotParse
 
     public void ReadObject(Action<string> onMember, Action<string>? onUnkeyedScalar = null, Action? onUnkeyedObject = null)
     {
-        var open = _reader.ReadToken();
-        if (open.Kind == ClausewitzTokenKind.Unquoted && open.Text == "none")
+        if (IsNone())
         {
+            Skip();
             return;
         }
 
-        if (open.Kind != ClausewitzTokenKind.OpenBrace)
-        {
-            throw Error($"Expected '{{', got {open.Kind}");
-        }
-
-        while (true)
-        {
-            var token = _reader.PeekToken();
-            if (token.Kind == ClausewitzTokenKind.CloseBrace)
-            {
-                _reader.ReadToken();
-                return;
-            }
-
-            if (token.Kind == ClausewitzTokenKind.End)
-            {
-                throw Error("Unclosed '{'");
-            }
-
-            if (token.Kind == ClausewitzTokenKind.OpenBrace)
-            {
-                if (onUnkeyedObject is null)
-                {
-                    Skip();
-                }
-                else
-                {
-                    onUnkeyedObject();
-                }
-
-                continue;
-            }
-
-            if (!token.IsScalar)
-            {
-                throw Error($"Unexpected {token.Kind} inside object");
-            }
-
-            _reader.ReadToken();
-            var next = _reader.PeekToken();
-            if (next.IsOperator)
-            {
-                ReadEquals();
-                onMember(token.Text);
-            }
-            else
-            {
-                onUnkeyedScalar?.Invoke(token.Text);
-            }
-        }
+        _reader.ReadObject(onMember, onUnkeyedScalar, onUnkeyedObject);
     }
 
     public void ReadDatabase(Action<int, ClausewitzNode> onEntry) =>

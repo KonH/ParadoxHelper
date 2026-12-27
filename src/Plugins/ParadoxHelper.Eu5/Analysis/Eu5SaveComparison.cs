@@ -45,6 +45,8 @@ public static class Eu5SaveComparison
 
     public static Eu5SaveComparisonResult Compare(Eu5SaveSnapshot older, Eu5SaveSnapshot newer)
     {
+        if (older.Save.LastWriteTimeUtc > newer.Save.LastWriteTimeUtc)
+            (older, newer) = (newer, older);
         if (older.Snapshot.Metadata.PlaythroughId != newer.Snapshot.Metadata.PlaythroughId
             || older.Snapshot.Player.Tag != newer.Snapshot.Player.Tag)
             throw new InvalidOperationException("Choose saves from the same playthrough and player country.");

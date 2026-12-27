@@ -24,14 +24,13 @@ public sealed class Eu5SnapshotExtractor
                     ReadIronman(parse, state);
                     break;
                 case "loan_manager":
-                    parse.ReadDatabase((id, node) =>
+                    parse.ReadDatabase((_, node) =>
                     {
-                        var borrower = node.OptInt("borrower", parse);
-                        var amount = node.OptDouble("amount", parse);
-                        if (borrower is { } b && amount is { } a)
-                        {
-                            state.Loans.Add((b, a));
-                        }
+                        var borrower = node.OptInt("borrower", parse)
+                            ?? throw parse.Error("loan is missing borrower");
+                        var amount = node.OptDouble("amount", parse)
+                            ?? throw parse.Error("loan is missing amount");
+                        state.Loans.Add((borrower, amount));
                     });
                     break;
                 case "culture_manager":
@@ -122,7 +121,7 @@ public sealed class Eu5SnapshotExtractor
                     state.PlayerName = parse.ReadScalar();
                     break;
                 case "flag":
-                    state.FlagPrefix = FlagPrefix(parse.ReadScalar());
+                    parse.Skip();
                     break;
                 default:
                     parse.Skip();
@@ -182,7 +181,7 @@ public sealed class Eu5SnapshotExtractor
     private static EstateDraft ReadEstate(Eu5SnapshotParse parse)
     {
         string type = "";
-        var country = 0;
+        int? country = null;
         double? satisfaction = null, wealth = null, gold = null;
         bool? exists = null;
         parse.ReadObject(field =>
@@ -212,7 +211,17 @@ public sealed class Eu5SnapshotExtractor
                     break;
             }
         });
-        return new EstateDraft(type, country, satisfaction, wealth, gold, exists);
+        if (type.Length == 0)
+        {
+            throw parse.Error("estate is missing estate_type");
+        }
+
+        if (country is not { } countryId)
+        {
+            throw parse.Error("estate is missing country");
+        }
+
+        return new EstateDraft(type, countryId, satisfaction, wealth, gold, exists);
     }
 
     private static void ReadCountries(Eu5SnapshotParse parse, State state)
@@ -226,7 +235,6 @@ public sealed class Eu5SnapshotExtractor
                     {
                         state.Tags[parse.ParseInt(idText)] = parse.ReadScalar();
                     });
-                    ResolveFlagCandidate(state);
                     break;
                 case "database":
                     parse.ReadObject(idText =>
@@ -457,7 +465,6 @@ public sealed class Eu5SnapshotExtractor
 
     private static void ReadDiplomacyCountry(Eu5SnapshotParse parse, State state, int countryId)
     {
-        var keepRelations = state.FlagCandidateId == countryId;
         parse.ReadObject(key =>
         {
             switch (key)
@@ -484,16 +491,7 @@ public sealed class Eu5SnapshotExtractor
                             });
                     });
                     break;
-                case "enemies":
-                    parse.ReadObject(_ => parse.Skip(), unkeyed => state.Enemies.GetOrAdd(countryId).Add(parse.ParseInt(unkeyed)));
-                    break;
                 case "relations":
-                    if (!keepRelations)
-                    {
-                        parse.Skip();
-                        break;
-                    }
-
                     parse.ReadObject(otherText =>
                     {
                         var other = parse.ParseInt(otherText);
@@ -540,7 +538,10 @@ public sealed class Eu5SnapshotExtractor
                                     break;
                             }
                         });
-                        state.Relations[other] = (disposition, opinion);
+                        if (disposition is not null || opinion is not null)
+                        {
+                            state.Relations[(countryId, other)] = (disposition, opinion);
+                        }
                     });
                     break;
                 default:
@@ -590,7 +591,8 @@ public sealed class Eu5SnapshotExtractor
                         break;
                     case "war_name":
                         war ??= new WarDraft();
-                        war.Name = parse.Value().OptScalar("name", parse) ?? "";
+                        war.Name = parse.Value().OptScalar("name", parse)
+                            ?? throw parse.Error("war_name is missing name");
                         break;
                     case "original_attacker":
                         war ??= new WarDraft();
@@ -615,6 +617,11 @@ public sealed class Eu5SnapshotExtractor
             });
             if (war is { Participants.Count: > 0 })
             {
+                if (war.Name.Length == 0)
+                {
+                    throw parse.Error("war is missing war_name");
+                }
+
                 state.Wars.Add(war);
             }
         });
@@ -641,7 +648,7 @@ public sealed class Eu5SnapshotExtractor
         }
 
         return new WarParticipantDraft(
-            node.OptInt("country", parse) ?? 0,
+            node.OptInt("country", parse) ?? throw parse.Error("war participant is missing country"),
             side,
             node.OptScalar("status", parse),
             score);
@@ -693,12 +700,6 @@ public sealed class Eu5SnapshotExtractor
             throw new InvalidDataException("played_country.country was missing.");
         }
 
-        if (state.FlagCandidateId is { } candidate && candidate != playerId)
-        {
-            throw new InvalidDataException(
-                $"metadata.flag resolved to country {candidate} but played_country.country is {playerId}.");
-        }
-
         if (!state.Countries.TryGetValue(playerId, out var playerCountry))
         {
             throw new InvalidDataException($"Player country {playerId} was not in countries.database.");
@@ -717,42 +718,41 @@ public sealed class Eu5SnapshotExtractor
             tag,
             playerId,
             new Eu5Government(
-                playerCountry.GovernmentType,
                 playerCountry.Reforms,
+                playerCountry.GovernmentType,
                 Character(state, playerCountry.RulerId),
                 Character(state, playerCountry.RegentId),
                 playerCountry.GovernmentPower),
             new Eu5Finances(
+                playerCountry.IncomeParts,
+                playerCountry.Maintenance,
+                loans,
                 playerCountry.Gold,
                 playerCountry.Income,
                 playerCountry.Expense,
-                playerCountry.IncomeParts,
-                playerCountry.Maintenance,
                 loans == 0 ? null : debt,
-                loans,
                 playerCountry.Inflation),
             new Eu5Military(
+                playerCountry.UnitCount,
+                playerCountry.SubunitCount,
                 playerCountry.Manpower,
                 playerCountry.MaxManpower,
                 playerCountry.Sailors,
                 playerCountry.MaxSailors,
                 playerCountry.ExpectedArmySize,
                 playerCountry.ExpectedNavySize,
-                playerCountry.UnitCount,
-                playerCountry.SubunitCount,
                 playerCountry.WarExhaustion),
+            playerCountry.LocationCount,
+            playerCountry.GreatPower,
+            playerCountry.Produced,
             Lookup(state.Religions, playerCountry.ReligionId),
             Lookup(state.Cultures, playerCountry.CultureId),
-            playerCountry.LocationCount,
             playerCountry.Population,
             playerCountry.Stability,
             playerCountry.Prestige,
-            playerCountry.GreatPower,
-            playerCountry.GreatPowerRank,
-            playerCountry.Produced);
+            playerCountry.GreatPowerRank);
 
         var rivalIds = state.Rivals.GetValueOrDefault(playerId) ?? [];
-        var enemyIds = state.Enemies.GetValueOrDefault(playerId) ?? [];
         var allies = new List<Eu5TaggedCountry>();
         var subjects = new List<Eu5Subject>();
         Eu5TaggedCountry? overlord = null;
@@ -790,7 +790,7 @@ public sealed class Eu5SnapshotExtractor
 
         var relations = relationIds.Select(id =>
         {
-            state.Relations.TryGetValue(id, out var rel);
+            state.Relations.TryGetValue((playerId, id), out var rel);
             return new Eu5Relation(TagOf(state, id, parse), id, rel.Disposition, rel.Opinion);
         }).ToArray();
 
@@ -798,15 +798,15 @@ public sealed class Eu5SnapshotExtractor
             .Where(w => w.Participants.Any(p => p.CountryId == playerId && p.Status == "Active"))
             .Select(w => new Eu5War(
                 w.Name,
-                w.OriginalAttacker is { } atk ? TagOf(state, atk, parse) : null,
-                w.OriginalDefender is { } def ? TagOf(state, def, parse) : null,
-                w.AttackerScore,
-                w.DefenderScore,
                 w.Participants.Where(p => p.Status == "Active").Select(p =>
                 {
                     var sum = p.Score.Count == 0 ? (double?)null : p.Score.Sum(s => s.Amount);
-                    return new Eu5WarParticipant(TagOf(state, p.CountryId, parse), p.CountryId, p.Side, p.Status, p.Score, sum);
-                }).ToArray()))
+                    return new Eu5WarParticipant(TagOf(state, p.CountryId, parse), p.CountryId, p.Score, p.Side, p.Status, sum);
+                }).ToArray(),
+                w.OriginalAttacker is { } atk ? TagOf(state, atk, parse) : null,
+                w.OriginalDefender is { } def ? TagOf(state, def, parse) : null,
+                w.AttackerScore,
+                w.DefenderScore))
             .ToArray();
 
         var estates = state.Estates
@@ -818,23 +818,23 @@ public sealed class Eu5SnapshotExtractor
         if (playerCountry.Capital is { } cap && state.LocationMarket.TryGetValue(cap, out var marketId) &&
             state.Markets.TryGetValue(marketId, out var draft))
         {
-            market = new Eu5Market(marketId, draft.Center, draft.FoodPrice, draft.Population, draft.Goods);
+            market = new Eu5Market(marketId, draft.Goods, draft.Center, draft.FoodPrice, draft.Population);
         }
 
         var rivalSet = rivalIds.ToHashSet();
-        var enemySet = enemyIds.ToHashSet();
+        var atWar = AtWarWith(wars, playerId);
         var others = state.Countries.Values
             .Where(c => c.Id != playerId && c.LocationCount > 0)
             .Select(c => new Eu5CountrySummary(
                 TagOf(state, c.Id, parse),
                 c.Id,
+                c.LocationCount,
+                rivalSet.Contains(c.Id),
+                atWar.Contains(c.Id),
                 c.Gold,
                 c.Population,
                 c.ExpectedArmySize,
-                c.ExpectedNavySize,
-                c.LocationCount,
-                rivalSet.Contains(c.Id),
-                enemySet.Contains(c.Id)))
+                c.ExpectedNavySize))
             .ToArray();
 
         return new Eu5Snapshot(
@@ -848,28 +848,39 @@ public sealed class Eu5SnapshotExtractor
                 state.PlayerName,
                 state.Ironman),
             player,
-            new Eu5Diplomacy(allies, subjects, overlord, rivalIds.Select(id => new Eu5TaggedCountry(TagOf(state, id, parse), id)).ToArray(), relations),
+            new Eu5Diplomacy(
+                allies,
+                subjects,
+                rivalIds.Select(id => new Eu5TaggedCountry(TagOf(state, id, parse), id)).ToArray(),
+                relations,
+                overlord),
             wars,
             estates,
-            market,
-            others);
+            others,
+            market);
     }
 
-    private static void ResolveFlagCandidate(State state)
+    private static HashSet<int> AtWarWith(IReadOnlyList<Eu5War> wars, int playerId)
     {
-        if (state.FlagPrefix.Length == 0)
+        var ids = new HashSet<int>();
+        foreach (var war in wars)
         {
-            return;
-        }
-
-        foreach (var pair in state.Tags)
-        {
-            if (string.Equals(pair.Value, state.FlagPrefix, StringComparison.OrdinalIgnoreCase))
+            var player = war.Participants.First(p => p.CountryId == playerId);
+            foreach (var other in war.Participants)
             {
-                state.FlagCandidateId = pair.Key;
-                return;
+                if (other.CountryId == playerId)
+                {
+                    continue;
+                }
+
+                if (player.Side is null || other.Side is null || other.Side != player.Side)
+                {
+                    ids.Add(other.CountryId);
+                }
             }
         }
+
+        return ids;
     }
 
     private static Eu5Ruler? Character(State state, int? id)
@@ -896,12 +907,6 @@ public sealed class Eu5SnapshotExtractor
     private static string? Lookup(Dictionary<int, string> map, int? id) =>
         id is { } value && map.TryGetValue(value, out var name) ? name : null;
 
-    private static string FlagPrefix(string flag)
-    {
-        var eq = flag.IndexOf('=');
-        return eq <= 0 ? flag : flag[..eq];
-    }
-
     private sealed class State
     {
         public string Date { get; set; } = "";
@@ -910,9 +915,7 @@ public sealed class Eu5SnapshotExtractor
         public string PlaythroughId { get; set; } = "";
         public string SaveLabel { get; set; } = "";
         public string PlayerName { get; set; } = "";
-        public string FlagPrefix { get; set; } = "";
         public bool? Ironman { get; set; }
-        public int? FlagCandidateId { get; set; }
         public int? PlayedCountryId { get; set; }
         public Dictionary<int, string> Tags { get; } = new();
         public Dictionary<int, string> Cultures { get; } = new();
@@ -923,9 +926,8 @@ public sealed class Eu5SnapshotExtractor
         public Dictionary<int, CountryDraft> Countries { get; } = new();
         public Dictionary<int, MarketDraft> Markets { get; } = new();
         public Dictionary<int, List<int>> Rivals { get; } = new();
-        public Dictionary<int, List<int>> Enemies { get; } = new();
         public List<(string Kind, int First, int Second, string? Relation)> Links { get; } = [];
-        public Dictionary<int, (string? Disposition, double? Opinion)> Relations { get; } = new();
+        public Dictionary<(int From, int To), (string? Disposition, double? Opinion)> Relations { get; } = new();
         public List<WarDraft> Wars { get; } = [];
         public Dictionary<int, int> LocationMarket { get; } = new();
     }

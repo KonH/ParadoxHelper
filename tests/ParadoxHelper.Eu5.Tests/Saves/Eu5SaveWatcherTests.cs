@@ -115,7 +115,9 @@ public sealed class Eu5SaveWatcherTests : IDisposable
     {
         using var watcher = Watch();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         watcher.StabilityCheckStarted += () => started.TrySetResult();
+        watcher.StabilityCheckEnded += () => ended.TrySetResult();
         var path = Path.Combine(_directory, "locked.eu5");
         using (var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
         {
@@ -123,10 +125,108 @@ public sealed class Eu5SaveWatcherTests : IDisposable
             writer.Flush();
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
             await started.Task.WaitAsync(Timeout);
+            Assert.False(ended.Task.IsCompleted);
             watcher.Dispose();
+            await ended.Task.WaitAsync(Timeout);
         }
         Write("after-dispose.eu5", DateTime.UtcNow.AddMinutes(2));
         await AssertQuietAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Blocked_handler_does_not_delay_another_save(bool blockError)
+    {
+        using var watcher = Watch();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Block()
+        {
+            entered.TrySetResult();
+            try
+            {
+                Assert.True(release.Wait(TimeSpan.FromSeconds(15)), "Handler was not released.");
+            }
+            finally { ended.TrySetResult(); }
+        }
+        watcher.SaveReady += (_, save) =>
+        {
+            if (save.FileName != "first.eu5") return;
+            if (blockError) throw new InvalidOperationException("first handler failed");
+            Block();
+        };
+        if (blockError) watcher.Error += (_, _) => Block();
+        try
+        {
+            var first = Write("first.eu5", DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(first, (await NextAsync()).FilePath);
+            await entered.Task.WaitAsync(Timeout);
+            var second = Write("second.eu5", DateTime.UtcNow.AddMinutes(2));
+            Assert.Equal(second, (await NextAsync()).FilePath);
+            Assert.False(ended.Task.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+            if (entered.Task.IsCompleted) await ended.Task.WaitAsync(Timeout);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_returns_during_blocked_handler_and_prevents_later_invocations(bool blockError)
+    {
+        using var watcher = Watch();
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        watcher.StabilityCheckEnded += () => checkEnded.TrySetResult();
+        var laterInvocations = 0;
+        void Block()
+        {
+            entered.TrySetResult();
+            try
+            {
+                Assert.True(release.Wait(TimeSpan.FromSeconds(15)), "Handler was not released.");
+            }
+            finally { ended.TrySetResult(); }
+        }
+        watcher.SaveReady += (_, _) =>
+        {
+            if (blockError) throw new InvalidOperationException("handler failed");
+            Block();
+        };
+        if (blockError)
+        {
+            watcher.Error += (_, _) => Block();
+            watcher.Error += (_, _) => Interlocked.Increment(ref laterInvocations);
+        }
+        else
+        {
+            watcher.SaveReady += (_, _) => Interlocked.Increment(ref laterInvocations);
+        }
+        try
+        {
+            Write("first.eu5", DateTime.UtcNow.AddMinutes(1));
+            await NextAsync();
+            await entered.Task.WaitAsync(Timeout);
+            await Task.Run(watcher.Dispose).WaitAsync(Timeout);
+            Assert.False(ended.Task.IsCompleted);
+            Write("after-dispose.eu5", DateTime.UtcNow.AddMinutes(2));
+        }
+        finally
+        {
+            release.Set();
+            if (entered.Task.IsCompleted) await ended.Task.WaitAsync(Timeout);
+        }
+        if (blockError) await _errors.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+        await checkEnded.Task.WaitAsync(Timeout);
+        await AssertQuietAsync();
+        Assert.Equal(0, Volatile.Read(ref laterInvocations));
     }
 
     [Fact]

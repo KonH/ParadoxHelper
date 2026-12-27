@@ -156,6 +156,29 @@ public sealed class ClausewitzReaderTests
     }
 
     [Fact]
+    public void ReadObject_dispatches_members_unkeyed_scalars_and_objects()
+    {
+        using var reader = FromString("{ a=1 2 { x=3 } b=4 }");
+        var members = new List<string>();
+        var scalars = new List<string>();
+        var objects = 0;
+        reader.ReadObject(
+            key =>
+            {
+                members.Add(key + "=" + reader.ReadValue().Scalar);
+            },
+            scalar => scalars.Add(scalar),
+            () =>
+            {
+                objects++;
+                Assert.Equal("3", reader.ReadValue().Get("x").Scalar);
+            });
+        Assert.Equal(["a=1", "b=4"], members);
+        Assert.Equal(["2"], scalars);
+        Assert.Equal(1, objects);
+    }
+
+    [Fact]
     public void SkipValue_skips_nested_block_without_building_nodes()
     {
         using var reader = FromString("a={ nested={ 1 2 { 3 } } } b=ok");

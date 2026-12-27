@@ -4,7 +4,7 @@ Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample `.tmp/sample_m
 
 Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 2).
 
-**Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy` occur); it is used only to pick which `diplomacy_manager.<id>.relations` map to stream. The player country id is `played_country.country` (end of file). A mismatch between the flag-derived id and `played_country` is an error.
+**Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
 ## Metadata
 
@@ -35,7 +35,7 @@ Grouped as `Government`, `Finances`, `Military` plus identity fields.
 | `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` | Last-month totals. |
 | `Finances.IncomeBreakdown` | `last_months_tax_income`, `last_months_tariff_income`, `last_months_subject_tax`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue` | Non-exhaustive. |
 | `Finances.MaintenanceBreakdown` | `last_month_maintenance` | Partial vs `expense` (sample ~800 of 939). |
-| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`. Entries may be `none`. Sample: no loan with `borrower=2020`. |
+| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
 | `Finances.Inflation` | `currency_data.inflation` | |
 | `Stability` / `Prestige` | `currency_data.stability` / `prestige` | Stability is not EU4 0–3 (sample ~28.95). |
 | `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Save units, not raw headcount (sample ~1.40 / 20.43). Same for sailors. |
@@ -58,7 +58,7 @@ Per-country blocks plus `dependency` / `scripted_mutual` / `scripted_oneway`.
 | `Allies` | `scripted_mutual` with `named_targets[].target.object=alliance` | |
 | `Subjects` | `dependency` with `first=player`; type from `named_targets[].target.object` | `first` overlord, `second` subject. |
 | `Overlord` | `dependency` with `second=player` | |
-| `Relations` | `<flag-candidate>.relations.<otherId>` | `disposition` plus `TimedOpinion` = sum of `timed_biases.Opinion[].value` (timed biases only; null if none). Only rivals, allies, subjects, overlord. |
+| `Relations` | `diplomacy_manager.<playerId>.relations.<otherId>` | Compact `(from,to)` rows with `disposition` and/or Opinion biases are buffered for every country; `Build` keeps rivals, allies, subjects and overlord of `played_country`. `TimedOpinion` = sum of `timed_biases.Opinion[].value` (null if none). `metadata.flag` is not used. |
 
 `scripted_oneway` is not in the model.
 
@@ -68,11 +68,11 @@ Per-country blocks plus `dependency` / `scripted_mutual` / `scripted_oneway`.
 
 | Snapshot field | Save path | Notes |
 |---|---|---|
-| `Name` | `war_name.name` | Loc key. |
+| `Name` | `war_name.name` | Loc key. Required on a war that has `all` participants; missing throws. |
 | `OriginalAttackerTag` | `original_attacker` via tags | |
 | `OriginalDefenderTag` | `original_attacker_target` via tags | |
 | `AttackerScore` / `DefenderScore` | `attacker_score` / `defender_score` | Nullable when absent. |
-| `Participants` | `all[]` with `status=Active` only | `Left` / `Declined` / `Potential` are dropped. |
+| `Participants` | `all[]` with `status=Active` only | `country` is required (missing throws). `Left` / `Declined` / `Potential` are dropped. |
 | `Score` | `all_history[].joined.score` | Named amounts (`Combat`, `Siege`, `JoiningWar`, …). |
 | `Participation` | sum of those amounts | `JoiningWar` alone is 1 in the sample and is not participation. |
 
@@ -82,7 +82,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 
 | Snapshot field | Save path | Notes |
 |---|---|---|
-| `Type` | `estate_type` | |
+| `Type` | `estate_type` | Required; missing throws. `country` is required. |
 | `Satisfaction` | `satisfaction` | Nullable. 0–1 in the sample. No `estate_power` field exists. |
 | `WealthImpact` / `Gold` | `wealth_impact` / `gold` | |
 | `Exists` | `existence` | Nullable. Rows with `existence=no` or no `satisfaction` are omitted. |
@@ -101,7 +101,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 
 ## Other countries
 
-Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population). `Rival` from the player rival list. `AtWar` from the player `enemies` list. No adjacency in the save: neighbor is not modeled.
+Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbor is not modeled.
 
 ## Intentionally omitted
 
