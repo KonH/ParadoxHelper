@@ -1,7 +1,5 @@
 using System.Text.Json;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -11,14 +9,7 @@ using ParadoxHelper.App.ViewModels;
 using ParadoxHelper.Core.Agents;
 using ParadoxHelper.Core.Diagnostics;
 
-[assembly: AvaloniaTestApplication(typeof(ParadoxHelper.App.Tests.TestApplication))]
-
 namespace ParadoxHelper.App.Tests;
-
-public static class TestApplication
-{
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
-}
 
 public sealed class ShellTests : IDisposable
 {
@@ -158,7 +149,8 @@ public sealed class ShellTests : IDisposable
             Assert.Same(page.View, window.GetVisualDescendants().OfType<ContentControl>().Single(control => ReferenceEquals(control.Content, page.View)).Content);
         }
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
-        Assert.Equal(5, shell.Diagnostics.Checks.Count);
+        var expectedChecks = OperatingSystem.IsWindows() ? 6 : 5;
+        Assert.Equal(expectedChecks, shell.Diagnostics.Checks.Count);
         Assert.Contains(shell.Diagnostics.Checks, check => check.Status == CheckStatus.Failed && check.Message == "Check failure evidence");
         Assert.Equal(2, shell.Diagnostics.Checks.Count(check => check.Name == "Temporary directory" && check.Status == CheckStatus.Ok));
         window.Close();
@@ -175,7 +167,9 @@ public sealed class ShellTests : IDisposable
         await shell.Chat.PostAsync("hello");
         Assert.Contains(shell.Chat.Lines, line => line.Role == "Error" && line.Text.Contains("Choose an agent"));
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
-        Assert.All(shell.Diagnostics.Checks, row => Assert.Equal(CheckStatus.Failed, row.Status));
+        Assert.All(
+            shell.Diagnostics.Checks.Where(row => row.Name != "In-game overlay"),
+            row => Assert.Equal(CheckStatus.Failed, row.Status));
     }
 
     [Fact]

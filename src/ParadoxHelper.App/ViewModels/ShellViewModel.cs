@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ParadoxHelper.App.Hosting;
+using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.Settings;
 using ParadoxHelper.App.Views;
 using ParadoxHelper.Core;
@@ -19,11 +20,13 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public IReadOnlyList<NavigationPage> Pages { get; }
     [ObservableProperty] private NavigationPage? selectedPage;
     private readonly NavigationPage chatPage;
+    private readonly OverlayAppService overlay = new();
 
     public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory)
     {
         Host = host;
         Settings = new(settingsStore);
+        Settings.Saved += OnSettingsSaved;
         Chat = new(host.Agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);
         var pages = new List<NavigationPage>();
@@ -48,6 +51,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         pages.Add(new("Settings", new SettingsView { DataContext = Settings }));
         Pages = pages;
         SelectedPage = pages[0];
+        ApplyOverlayFromSettings();
     }
 
     public static ShellViewModel CreateDefault() => new(
@@ -61,6 +65,27 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         await Chat.PostAsync(prompt);
     }
 
-    // Overlay controller integration: use Host.Games and this IGameUiContext after window creation.
-    public ValueTask DisposeAsync() => Chat.DisposeAsync();
+    public string? OverlayError => overlay.LastError;
+
+    public async ValueTask DisposeAsync()
+    {
+        Settings.Saved -= OnSettingsSaved;
+        overlay.Dispose();
+        await Chat.DisposeAsync();
+    }
+
+    private void OnSettingsSaved() => ApplyOverlayFromSettings();
+
+    private void ApplyOverlayFromSettings()
+    {
+        if (Settings.Current is not { } settings)
+        {
+            Settings.OverlayError = overlay.LastError;
+            return;
+        }
+
+        overlay.Apply(Host, this, settings);
+        Settings.OverlayError = overlay.LastError;
+        Diagnostics.SetOverlayStatus(overlay.LastError, overlay.IsRunning);
+    }
 }

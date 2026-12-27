@@ -11,11 +11,29 @@ public sealed record DiagnosticRow(string Source, string Name, CheckStatus Statu
 public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, string skillsDirectory) : ObservableObject
 {
     public ObservableCollection<DiagnosticRow> Checks { get; } = [];
+    private string? overlayMessage;
+    private bool overlayRunning;
+
+    public void SetOverlayStatus(string? message, bool running)
+    {
+        overlayMessage = message;
+        overlayRunning = running;
+    }
 
     [RelayCommand]
     private async Task RefreshAsync()
     {
         Checks.Clear();
+        if (OperatingSystem.IsWindows())
+        {
+            var overlayStatus = overlayRunning && overlayMessage is null
+                ? CheckStatus.Ok
+                : overlayMessage is not null
+                    ? CheckStatus.Failed
+                    : CheckStatus.Ok;
+            var overlayText = overlayMessage ?? (overlayRunning ? "Overlay host running." : "Overlay disabled.");
+            Checks.Add(new("Host", "In-game overlay", overlayStatus, overlayText));
+        }
         Checks.Add(new("Host", "MCP server", File.Exists(mcpPath) ? CheckStatus.Ok : CheckStatus.Failed, mcpPath));
         Checks.Add(new("Host", "Skills folder", Directory.Exists(skillsDirectory) ? CheckStatus.Ok : CheckStatus.Failed, skillsDirectory));
         foreach (var problem in host.Problems)

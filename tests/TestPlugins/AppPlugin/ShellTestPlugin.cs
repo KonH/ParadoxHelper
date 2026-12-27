@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Media;
 using ParadoxHelper.Core;
 using ParadoxHelper.Core.Agents;
 using ParadoxHelper.Core.Diagnostics;
@@ -23,7 +24,11 @@ public sealed class ShellTestUi : IGameUi
         Content = "Send game prompt",
         Command = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(() => context.SendToAgentAsync("Game prompt"))
     };
-    public Control? CreateOverlayView(IGamePlugin game, IGameUiContext context) => null;
+    public Control? CreateOverlayView(IGamePlugin game, IGameUiContext context) => new Border
+    {
+        Background = new SolidColorBrush(Color.FromArgb(200, 30, 60, 90)),
+        Child = new TextBlock { Text = "Shell test overlay", Foreground = Brushes.White }
+    };
 }
 
 public sealed class ShellTestAgent : IAgentPlugin

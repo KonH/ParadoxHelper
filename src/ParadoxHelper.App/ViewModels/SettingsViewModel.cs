@@ -14,6 +14,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string hotkeysJson = "";
     [ObservableProperty] private string pluginSettingsJson = "";
     [ObservableProperty] private string status = "";
+    [ObservableProperty] private bool overlayEnabled;
+    [ObservableProperty] private string? overlayError;
     public event Action? Saved;
 
     public SettingsViewModel(SettingsStore store)
@@ -28,6 +30,7 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             Current = store.Load();
+            OverlayEnabled = Current.OverlayEnabled;
             HotkeysJson = JsonSerializer.Serialize(Current.OverlayHotkeys, new JsonSerializerOptions { WriteIndented = true });
             PluginSettingsJson = JsonSerializer.Serialize(Current.PluginSettings, new JsonSerializerOptions { WriteIndented = true });
             Error = null;
@@ -63,7 +66,7 @@ public partial class SettingsViewModel : ObservableObject
                 ?? throw new InvalidDataException("Plugin settings must be a JSON object.");
             if (plugins.Any(pair => pair.Value is null) || hotkeys.Any(pair => string.IsNullOrWhiteSpace(pair.Value)))
                 throw new InvalidDataException("Settings bags and hotkeys must not be null or empty.");
-            Persist(Current with { OverlayHotkeys = hotkeys, PluginSettings = plugins });
+            Persist(Current with { OverlayEnabled = OverlayEnabled, OverlayHotkeys = hotkeys, PluginSettings = plugins });
         }
         catch (Exception exception) { Error = exception.Message; }
     }

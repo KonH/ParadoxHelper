@@ -6,6 +6,7 @@ namespace ParadoxHelper.App.Settings;
 public sealed record AppSettings
 {
     public string? SelectedAgentPluginId { get; init; }
+    public bool OverlayEnabled { get; init; }
     public Dictionary<string, string> OverlayHotkeys { get; init; } = new()
     {
         ["ToggleVisibility"] = "Ctrl+Shift+Space",
