@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ParadoxHelper.Mcp.Tests/ParadoxHelper.Mcp.Tests.csproj" />
+    <Project Path="tests/ParadoxHelper.Agents.Claude.Tests/ParadoxHelper.Agents.Claude.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.App.Tests/ParadoxHelper.App.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Core.Tests/ParadoxHelper.Core.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Eu5.Tests/ParadoxHelper.Eu5.Tests.csproj" />
@@ -24,3 +25,4 @@
     <Project Path="tests/TestPlugins/UiPlugin/UiPlugin.csproj" />
   </Folder>
 </Solution>
+

@@ -1,3 +1,4 @@
+using System.Text;
 using ParadoxHelper.Eu5.Clausewitz;
 
 namespace ParadoxHelper.Eu5.Tests.Clausewitz;
@@ -126,6 +127,35 @@ public sealed class ClausewitzReaderTests
     }
 
     [Fact]
+    public void Reads_block_used_as_key()
+    {
+        var node = ReadValue("{ { a=1 }={ 1 2 } { b=2 }=yes }");
+        Assert.Equal(ClausewitzNodeKind.Object, node.Kind);
+        Assert.Equal(2, node.Pairs.Count);
+
+        Assert.Null(node.Pairs[0].Key);
+        Assert.Equal("1", node.Pairs[0].KeyNode!.Get("a").Scalar);
+        Assert.Equal(["1", "2"], node.Pairs[0].Value.Items.Select(i => i.Scalar));
+
+        Assert.Null(node.Pairs[1].Key);
+        Assert.Equal("2", node.Pairs[1].KeyNode!.Get("b").Scalar);
+        Assert.Equal("yes", node.Pairs[1].Value.Scalar);
+    }
+
+    [Fact]
+    public void Reads_block_key_mixed_with_scalar_keys()
+    {
+        var node = ReadValue("{ foo=1 { a=1 }={ 1 2 } bar=2 }");
+        Assert.Equal(ClausewitzNodeKind.Object, node.Kind);
+        Assert.Equal(3, node.Pairs.Count);
+        Assert.Equal("1", node.Get("foo").Scalar);
+        Assert.Null(node.Pairs[1].Key);
+        Assert.Equal("1", node.Pairs[1].KeyNode!.Get("a").Scalar);
+        Assert.Equal(["1", "2"], node.Pairs[1].Value.Items.Select(i => i.Scalar));
+        Assert.Equal("2", node.Get("bar").Scalar);
+    }
+
+    [Fact]
     public void SkipValue_skips_nested_block_without_building_nodes()
     {
         using var reader = FromString("a={ nested={ 1 2 { 3 } } } b=ok");
@@ -152,9 +182,18 @@ public sealed class ClausewitzReaderTests
     {
         var ex = Assert.Throws<ClausewitzParseException>(() => ReadValue("{\n\ta=1"));
         Assert.Equal(2, ex.Line);
-        Assert.True(ex.Column >= 1);
+        Assert.Equal(5, ex.Column);
         Assert.Contains("line 2", ex.Message);
-        Assert.Contains("column", ex.Message);
+        Assert.Contains("column 5", ex.Message);
+    }
+
+    [Fact]
+    public void Missing_value_after_equals_reports_close_brace()
+    {
+        var ex = Assert.Throws<ClausewitzParseException>(() => ReadValue("{ a = }"));
+        Assert.Equal(1, ex.Line);
+        Assert.Equal(7, ex.Column);
+        Assert.Contains("CloseBrace", ex.Message);
     }
 
     [Fact]
@@ -194,6 +233,60 @@ public sealed class ClausewitzReaderTests
         Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
         reader.SkipValue();
         Assert.Equal("b", reader.ReadToken().Text);
+    }
+
+    [Fact]
+    public void SkipValue_ignores_comment_containing_brace()
+    {
+        using var reader = FromString("a={ x=1 # }\n y=2 } b=ok");
+        Assert.Equal("a", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("ok", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void SkipValue_skips_quoted_string_with_escaped_quote()
+    {
+        using var reader = FromString("flag=\"a\\\"}\" next=1");
+        Assert.Equal("flag", reader.ReadToken().Text);
+        reader.ReadToken();
+        reader.SkipValue();
+        Assert.Equal("next", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("1", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void Invalid_utf8_throws()
+    {
+        using var stream = new MemoryStream([0x61, 0x3D, 0xFF, 0xFE]);
+        using var reader = new ClausewitzReader(stream);
+        Assert.Throws<DecoderFallbackException>(() =>
+        {
+            while (reader.ReadToken().Kind != ClausewitzTokenKind.End)
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public void Non_equals_operator_inside_block_throws()
+    {
+        var ex = Assert.Throws<ClausewitzParseException>(() => ReadValue("{ a < 5 }"));
+        Assert.Equal(1, ex.Line);
+        Assert.Equal(5, ex.Column);
+        Assert.Contains("Less", ex.Message);
+    }
+
+    [Fact]
+    public void Scalar_throws_on_non_scalar_node()
+    {
+        var node = ReadValue("{ a=1 }");
+        var ex = Assert.Throws<InvalidOperationException>(() => _ = node.Scalar);
+        Assert.Contains("Object", ex.Message);
     }
 
     private static List<ClausewitzToken> ReadAll(string source)

@@ -90,11 +90,41 @@ public sealed class IncrementalLogTailerTests : IDisposable
     [Fact]
     public void Resets_offset_when_file_is_missing_then_recreated()
     {
+        File.WriteAllText(_path, "old session\n");
         var tailer = new IncrementalLogTailer(_path);
-        Assert.Empty(tailer.ReadNewLines().Lines);
+        Assert.Equal(["old session"], tailer.ReadNewLines().Lines);
+
+        File.Delete(_path);
+        var missing = tailer.ReadNewLines();
+        Assert.True(missing.Restarted);
+        Assert.Empty(missing.Lines);
+        Assert.Equal(0, tailer.Offset);
+        Assert.False(tailer.ReadNewLines().Restarted);
 
         File.WriteAllText(_path, "fresh\n");
         Assert.Equal(["fresh"], tailer.ReadNewLines().Lines);
+    }
+
+    [Fact]
+    public void Restarts_when_first_line_is_overwritten_in_place_past_old_offset()
+    {
+        File.WriteAllText(_path, "old\nunfinished");
+        var tailer = new IncrementalLogTailer(_path);
+        Assert.Equal(["old"], tailer.ReadNewLines().Lines);
+        var oldOffset = tailer.Offset;
+
+        using var writer = new FileStream(_path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        var identity = LogFileIdentity.FromPath(_path, writer);
+        const string firstLine = "new session with a first line longer than the old offset";
+        Assert.True(Encoding.UTF8.GetByteCount(firstLine) > oldOffset);
+        writer.Write(Encoding.UTF8.GetBytes(firstLine + "\nsecond line\n"));
+        writer.SetLength(writer.Position);
+        writer.Flush();
+        Assert.Equal(identity, LogFileIdentity.FromPath(_path, writer));
+
+        var read = tailer.ReadNewLines();
+        Assert.True(read.Restarted);
+        Assert.Equal([firstLine, "second line"], read.Lines);
     }
 
     [Fact]

@@ -1,11 +1,16 @@
 using System.Diagnostics;
 using ParadoxHelper.Eu5.Clausewitz;
+using Xunit.Abstractions;
 
 namespace ParadoxHelper.Eu5.Tests.Clausewitz;
 
 public sealed class ClausewitzSampleReaderTests
 {
     private const string MeltedSamplePath = @"C:\Users\KonH\Git\ParadoxHelper\.tmp\sample_melted.eu5";
+
+    private readonly ITestOutputHelper _output;
+
+    public ClausewitzSampleReaderTests(ITestOutputHelper output) => _output = output;
 
     [Fact]
     [Trait("Category", "Integration")]
@@ -26,9 +31,7 @@ public sealed class ClausewitzSampleReaderTests
         using (var stream = File.OpenRead(MeltedSamplePath))
         using (var reader = new ClausewitzReader(stream))
         {
-            var header = reader.ReadToken();
-            Assert.Equal(ClausewitzTokenKind.Unquoted, header.Kind);
-            Assert.StartsWith("SAV", header.Text, StringComparison.Ordinal);
+            ReadHeader(reader);
 
             while (true)
             {
@@ -38,18 +41,7 @@ public sealed class ClausewitzSampleReaderTests
                     break;
                 }
 
-                var key = reader.ReadToken();
-                if (!key.IsScalar)
-                {
-                    throw new ClausewitzParseException($"Expected top-level key, got {key.Kind}", key.Line, key.Column);
-                }
-
-                var op = reader.ReadToken();
-                if (!op.IsOperator)
-                {
-                    throw new ClausewitzParseException($"Expected operator after '{key.Text}', got {op.Kind}", op.Line, op.Column);
-                }
-
+                var key = ReadTopLevelKey(reader);
                 if (key.Text == "metadata")
                 {
                     metadata = reader.ReadValue();
@@ -64,8 +56,8 @@ public sealed class ClausewitzSampleReaderTests
         }
 
         stopwatch.Stop();
-        Console.WriteLine(
-            $"Full-file pass elapsed={stopwatch.Elapsed.TotalSeconds:F2}s peak_working_set_bytes={process.PeakWorkingSet64}");
+        _output.WriteLine(
+            $"SkipValue pass elapsed={stopwatch.Elapsed.TotalSeconds:F2}s testhost_peak_working_set_bytes={process.PeakWorkingSet64} (Debug testhost)");
 
         Assert.NotNull(metadata);
         foreach (var required in new[]
@@ -79,5 +71,54 @@ public sealed class ClausewitzSampleReaderTests
 
         Assert.Equal("1.4.7", metadata.Get("version").Scalar);
         Assert.Equal("Velikiy Novgorod", metadata.Get("player_country_name").Scalar);
+
+        stopwatch.Restart();
+        var readSections = 0;
+        using (var stream = File.OpenRead(MeltedSamplePath))
+        using (var reader = new ClausewitzReader(stream))
+        {
+            ReadHeader(reader);
+            while (true)
+            {
+                var peek = reader.PeekToken();
+                if (peek.Kind == ClausewitzTokenKind.End)
+                {
+                    break;
+                }
+
+                ReadTopLevelKey(reader);
+                _ = reader.ReadValue();
+                readSections++;
+            }
+        }
+
+        stopwatch.Stop();
+        _output.WriteLine(
+            $"ReadValue pass sections={readSections} elapsed={stopwatch.Elapsed.TotalSeconds:F2}s testhost_peak_working_set_bytes={process.PeakWorkingSet64} (Debug testhost)");
+        Assert.Equal(keys.Count, readSections);
+    }
+
+    private static void ReadHeader(ClausewitzReader reader)
+    {
+        var header = reader.ReadToken();
+        Assert.Equal(ClausewitzTokenKind.Unquoted, header.Kind);
+        Assert.StartsWith("SAV", header.Text, StringComparison.Ordinal);
+    }
+
+    private static ClausewitzToken ReadTopLevelKey(ClausewitzReader reader)
+    {
+        var key = reader.ReadToken();
+        if (!key.IsScalar)
+        {
+            throw new ClausewitzParseException($"Expected top-level key, got {key.Kind}", key.Line, key.Column);
+        }
+
+        var op = reader.ReadToken();
+        if (!op.IsOperator)
+        {
+            throw new ClausewitzParseException($"Expected operator after '{key.Text}', got {op.Kind}", op.Line, op.Column);
+        }
+
+        return key;
     }
 }

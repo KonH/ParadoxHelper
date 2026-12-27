@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace ParadoxHelper.Eu5.Clausewitz;
@@ -5,6 +6,7 @@ namespace ParadoxHelper.Eu5.Clausewitz;
 public sealed class ClausewitzReader : IDisposable
 {
     private const int BufferSize = 64 * 1024;
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly TextReader _reader;
     private readonly bool _ownsReader;
@@ -22,7 +24,7 @@ public sealed class ClausewitzReader : IDisposable
     public ClausewitzReader(Stream stream, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        _reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, BufferSize, leaveOpen);
+        _reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: true, BufferSize, leaveOpen);
         _ownsReader = true;
     }
 
@@ -49,6 +51,9 @@ public sealed class ClausewitzReader : IDisposable
         return _lookahead;
     }
 
+    /// <summary>
+    /// Skips the next value. Nested blocks are skipped by brace and quote balance only; inner tokens are not validated.
+    /// </summary>
     public void SkipValue()
     {
         if (_hasLookahead)
@@ -155,8 +160,20 @@ public sealed class ClausewitzReader : IDisposable
 
             if (token.Kind == ClausewitzTokenKind.OpenBrace)
             {
-                members.Add(new ClausewitzPair(null, ReadBlockContents()));
-                unkeyed = true;
+                var nested = ReadBlockContents();
+                var after = PeekToken();
+                if (after.IsOperator)
+                {
+                    ConsumeEquals(after);
+                    members.Add(new ClausewitzPair(nested, ReadValue()));
+                    keyed = true;
+                }
+                else
+                {
+                    members.Add(new ClausewitzPair(key: null, nested));
+                    unkeyed = true;
+                }
+
                 continue;
             }
 
@@ -168,13 +185,13 @@ public sealed class ClausewitzReader : IDisposable
             var next = PeekToken();
             if (next.IsOperator)
             {
-                ReadToken();
+                ConsumeEquals(next);
                 members.Add(new ClausewitzPair(token.Text, ReadValue()));
                 keyed = true;
             }
             else
             {
-                members.Add(new ClausewitzPair(null, ClausewitzNode.CreateScalar(token.Text)));
+                members.Add(new ClausewitzPair(key: null, ClausewitzNode.CreateScalar(token.Text)));
                 unkeyed = true;
             }
         }
@@ -335,12 +352,18 @@ public sealed class ClausewitzReader : IDisposable
             _text.Append((char)ReadChar());
         }
 
-        if (_text.Length == 0)
+        Debug.Assert(_text.Length > 0);
+        return _text.ToString();
+    }
+
+    private void ConsumeEquals(ClausewitzToken op)
+    {
+        if (op.Kind != ClausewitzTokenKind.Equals)
         {
-            throw Error($"Unexpected '{(char)PeekChar()}'");
+            throw new ClausewitzParseException($"Unexpected {op.Kind} inside block", op.Line, op.Column);
         }
 
-        return _text.ToString();
+        ReadToken();
     }
 
     private void SkipRestOfBlock()
