@@ -22,7 +22,6 @@ public sealed class RakalyRunner
         var startInfo = new ProcessStartInfo
         {
             FileName = _rakalyPath,
-            Arguments = $"melt --to-stdout \"{savePath}\"",
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -30,6 +29,9 @@ public sealed class RakalyRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        startInfo.ArgumentList.Add("melt");
+        startInfo.ArgumentList.Add("--to-stdout");
+        startInfo.ArgumentList.Add(savePath);
 
         var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start rakaly at '{_rakalyPath}'.");
@@ -44,7 +46,6 @@ public sealed class RakalyRunner
         var startInfo = new ProcessStartInfo
         {
             FileName = _rakalyPath,
-            Arguments = "--version",
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -52,6 +53,7 @@ public sealed class RakalyRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        startInfo.ArgumentList.Add("--version");
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Failed to start rakaly at '{_rakalyPath}'.");
@@ -86,8 +88,18 @@ public sealed class RakalyRunner
 
     public static string ResolveDefaultRakalyPath()
     {
-        var assemblyDir = Path.GetDirectoryName(typeof(RakalyRunner).Assembly.Location)
-            ?? AppContext.BaseDirectory;
+        var location = typeof(RakalyRunner).Assembly.Location;
+        if (string.IsNullOrEmpty(location))
+        {
+            throw new InvalidOperationException("Cannot resolve rakaly path: EU5 assembly location is unavailable.");
+        }
+
+        var assemblyDir = Path.GetDirectoryName(location);
+        if (string.IsNullOrEmpty(assemblyDir))
+        {
+            throw new InvalidOperationException("Cannot resolve rakaly path: EU5 assembly directory is unavailable.");
+        }
+
         return Path.Combine(assemblyDir, "rakaly", "rakaly.exe");
     }
 }

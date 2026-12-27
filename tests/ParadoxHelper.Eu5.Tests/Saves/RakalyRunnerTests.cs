@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using ParadoxHelper.Eu5.Saves;
 
 namespace ParadoxHelper.Eu5.Tests.Saves;
@@ -39,5 +41,44 @@ public sealed class RakalyRunnerTests
         });
 
         Assert.False(string.IsNullOrWhiteSpace(ex.Stderr));
+    }
+
+    [Fact]
+    public void Throws_at_eof_when_process_emits_stdout_then_fails()
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "test-processes", "StdoutThenFail.exe");
+        if (!File.Exists(exe))
+        {
+            throw new FileNotFoundException(
+                $"Test helper executable was not copied to output. Rebuild ParadoxHelper.Eu5.Tests: {exe}",
+                exe);
+        }
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = exe,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start test process '{exe}'.");
+        using var reader = new RakalyMeltTextReader(process);
+
+        var collected = new StringBuilder();
+        var ex = Assert.Throws<RakalyMeltException>(() =>
+        {
+            var buffer = new char[256];
+            int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                collected.Append(buffer, 0, read);
+            }
+        });
+
+        Assert.Contains("partial-melt-output", collected.ToString(), StringComparison.Ordinal);
+        Assert.Contains("melt-failed-stderr", ex.Stderr, StringComparison.Ordinal);
     }
 }

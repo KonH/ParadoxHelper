@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ParadoxHelper.Eu5.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
   </ItemGroup>
 

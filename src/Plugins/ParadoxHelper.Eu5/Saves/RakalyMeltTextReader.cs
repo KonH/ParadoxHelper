@@ -4,10 +4,14 @@ namespace ParadoxHelper.Eu5.Saves;
 
 internal sealed class RakalyMeltTextReader : TextReader
 {
+    private const int ExitWaitMs = 60_000;
+
     private readonly Process _process;
     private readonly StreamReader _stdout;
     private readonly Task<string> _stderrTask;
     private bool _disposed;
+    private bool _completionChecked;
+    private RakalyMeltException? _failure;
 
     public RakalyMeltTextReader(Process process)
     {
@@ -15,6 +19,8 @@ internal sealed class RakalyMeltTextReader : TextReader
         _stdout = process.StandardOutput;
         _stderrTask = process.StandardError.ReadToEndAsync();
     }
+
+    public string ProcessStderr { get; private set; } = string.Empty;
 
     public override int Read(char[] buffer, int index, int count)
     {
@@ -69,9 +75,9 @@ internal sealed class RakalyMeltTextReader : TextReader
                     _process.Kill(entireProcessTree: true);
                 }
             }
-            catch
+            catch (InvalidOperationException)
             {
-                // Best effort when the reader is abandoned mid-stream.
+                // Process already exited before Kill.
             }
 
             _stdout.Dispose();
@@ -83,18 +89,35 @@ internal sealed class RakalyMeltTextReader : TextReader
 
     private void EnsureSucceeded()
     {
-        if (!_process.HasExited)
+        if (_failure is not null)
+        {
+            throw _failure;
+        }
+
+        if (_completionChecked)
         {
             return;
         }
 
-        var stderr = _stderrTask.IsCompleted ? _stderrTask.Result : string.Empty;
-        if (_process.ExitCode != 0 || stderr.Contains("error", StringComparison.OrdinalIgnoreCase))
+        if (!_process.HasExited && !_process.WaitForExit(ExitWaitMs))
+        {
+            _failure = new RakalyMeltException(
+                "rakaly melt timed out waiting for process exit.",
+                string.Empty);
+            throw _failure;
+        }
+
+        var stderr = _stderrTask.GetAwaiter().GetResult();
+        ProcessStderr = stderr;
+        _completionChecked = true;
+
+        if (_process.ExitCode != 0)
         {
             var message = string.IsNullOrWhiteSpace(stderr)
                 ? $"rakaly melt failed with exit code {_process.ExitCode}."
                 : stderr.Trim();
-            throw new RakalyMeltException(message, stderr);
+            _failure = new RakalyMeltException(message, stderr);
+            throw _failure;
         }
     }
 }
