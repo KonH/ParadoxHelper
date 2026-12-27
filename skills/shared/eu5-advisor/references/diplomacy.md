@@ -4,7 +4,7 @@ Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy), [Subjects](https://eu
 
 ## Check
 
-`eu5_get_status` then `eu5_get_diplomacy`. Quote **`dataAge`**. `eu5_find_country` (`query`): exact tag, or substring of the **player** name only.
+`eu5_get_status` then `eu5_get_diplomacy`. If **`snapshotError`**, report it and stop. Else quote **`dataAge`**. `eu5_find_country` (`query`): exact tag, or substring of the **player** name only. On the player row `rival` is omitted; `atWar` is real.
 
 | JSON | Notes |
 |---|---|

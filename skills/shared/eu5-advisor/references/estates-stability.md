@@ -4,7 +4,7 @@ Wiki: [Estate](https://eu5.paradoxwikis.com/Estate), [Government](https://eu5.pa
 
 ## Check
 
-`eu5_get_status`, `eu5_get_estates`, `eu5_get_country_overview`. Quote **`dataAge`**.
+`eu5_get_status`, `eu5_get_estates`, `eu5_get_country_overview`. If **`snapshotError`**, report it and stop. Else quote **`dataAge`**.
 
 | JSON | Notes |
 |---|---|
