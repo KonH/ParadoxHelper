@@ -1,31 +1,32 @@
 # Economy and debt
 
-Wiki: [Economy](https://eu5.paradoxwikis.com/Economy) (1.4 loans/bankruptcy); [Patch 1.4](https://eu5.paradoxwikis.com/Patch_1.4) (Default on Creditor).
+Wiki: [Economy](https://eu5.paradoxwikis.com/Economy); [Patch 1.4](https://eu5.paradoxwikis.com/Patch_1.4) (Default on Creditor).
 
 ## Check
 
-`eu5_get_status` then `eu5_get_finances`. Add `eu5_get_estates` when tax vs unrest is the question; `eu5_get_market` when food or the capital market price is the question.
+`eu5_get_status` then `eu5_get_finances`. Always read **`dataAge`** (`saveName`, `inGameDate`, `ageSeconds`) and tell the player. Add `eu5_get_estates` for tax vs satisfaction; `eu5_get_market` for food and goods.
 
-| Field | Source |
+| JSON | Tool |
 |---|---|
-| Treasury | `Treasury` (gold) |
-| Last-month flow | `Income`, `Expenses`, `ExpenseBreakdown` (Court, Army, …) |
-| Debt | `Debt` sum, `LoanCount` |
-| Inflation | `Inflation` |
-| Food/market | `Price`, `Population`, `ProducedGoods` (not a per-good price table) |
+| `treasury`, `income`, `expenses` | `eu5_get_finances` (`data` = `Player.Finances`) |
+| `incomeBreakdown[]` (`name`, `amount`) | last-month tax/tariff/trade keys; **non-exhaustive** |
+| `maintenanceBreakdown[]` | partial vs `expenses` |
+| `debt`, `loanCount`, `inflation` | |
+| `foodPrice`, `goods[]` (`name`,`price`,`supply`,`demand`), `producedGoods[]` | `eu5_get_market`; `data` omitted if no capital market |
+
+If a key is omitted, say **missing**, not 0. `loanCount` is not on compare-saves.
 
 ## Warnings
 
-- **Expenses ≥ income** with a shrinking or small treasury: month-end negative gold auto-takes a loan; if nobody will lend, **bankruptcy**.
-- **Debt** large vs monthly income: loans repay over **60 months** at **10%** base interest (1–25%). Snapshot has no interest rate — do not invent one.
-- **Inflation** clearly above ~0: wiki decay is **−0.1%/month**; minting above the threshold (default **5%** of tax base, not in snapshot) adds inflation. No wiki “panic” cutoff — compare to 0 and to the other save if comparing.
-- Market `Price` is a **single** food/market figure, not goods prices.
+- **`expenses` ≥ `income`** with small `treasury`: month-end negative gold auto-loans; no lender → bankruptcy.
+- **`debt` vs `income`:** loans repay over **60 months**, **10%** base interest (1–25%). Interest rate is **not** in the tool.
+- **`inflation`:** wiki **−0.1%/month** decay; minting % is **not** in the save.
+- `foodPrice` is food, not a generic market average. Use `goods` for per-good prices.
 
 ## Actions
 
-- Cut **army/navy/fort maintenance** (floor **50%**; army/navy morale falls with the cut; forts lose defense/garrison).
-- Cut optional sliders: Court, **Stability investment**, Diplomatic spending (each up to **10%** of tax base when fully paid) — you lose their bonuses.
-- Borrow: left-click loan = **estates** (finite); right-click = **banking countries**. 1.4: **Default on Creditor** repudiates one lender (CB + memory; milder than full bankruptcy).
-- Avoid **bankruptcy** unless survival: clears loans, inflation down, treasury **1**, **−50** stability, **10%** buildings downgraded, **60 months** of −90% morale/construction/research and other penalties.
+- Cut army/navy/fort maintenance (wiki floor **50%**; morale/defense tradeoff). `maintenanceBreakdown` names (e.g. `ArmyMaintenance`) show last-month paid amounts, not slider %.
+- Optional sliders (court, stability investment, diplomatic spending) are **not** in finances — only totals/breakdowns.
+- Borrow: estates vs banking countries; 1.4 **Default on Creditor**. Bankruptcy: wiki **−50** stability, **10%** buildings, **60 months** of heavy penalties.
 
-**Not in data:** tax rates, minting %, control, tax base, interest, which creditor. Estate **power** is not in the save.
+**Not in tools:** tax rates, minting %, control, tax base, interest, creditor, estate power.

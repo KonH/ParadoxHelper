@@ -4,29 +4,29 @@ Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy), [Subjects](https://eu
 
 ## Check
 
-`eu5_get_status` then `eu5_get_diplomacy`. `eu5_find_country` to resolve a tag the player named.
+`eu5_get_status` then `eu5_get_diplomacy`. Quote **`dataAge`**. `eu5_find_country` (`query`): exact tag, or substring of the **player** name only.
 
-| Field | Notes |
+| JSON | Notes |
 |---|---|
-| Allies | Mutual alliance treaties |
-| Rivals | Player’s rival list (rivalry is **not** automatically mutual) |
-| Subjects / overlord | Dependency type (`vassal`, `dominion`, `fiefdom`, …); `first` = overlord |
-| Relations | Only vs rivals, allies, subjects, overlord: `disposition` + opinion from timed biases |
+| `allies[]` | `tag`, `countryId` |
+| `rivals[]` | Player list; not automatically mutual |
+| `subjects[]` | `tag`, `countryId`, `subjectType` (`vassal`, …) |
+| `overlord` | Omitted if independent |
+| `relations[]` | Partners only: `disposition`, `timedOpinion` (timed Opinion biases; omitted if none) |
 
-Guarantees and other one-way treaties are **not** in the snapshot.
+One-way treaties (`scripted_oneway`) are **not** in the tool.
 
 ## Warnings
 
-- **Opinion** range **−200…+200**. Declaring a rival: **−100** opinion (**−200** if they see you as threatening). Shared rival: **+50** opinion (does not stack).
-- **Empty rival slots:** each missing rival **+10%** antagonism received, **−10%** counterespionage and spy construction. Slot count depends on rank (not in snapshot) — if the rival list looks short, tell the player to check the diplomacy UI.
-- **Subjects:** wiki loyalty **0–100**; below **50** they skip your wars and **cannot be annexed**. Liberty desire subtracts from loyalty **1:1**. **Neither is in the snapshot** — do not invent loyalty.
-- You are a **subject** if `Overlord` is set: limited diplomacy.
+- Wiki opinion **−200…+200**. `timedOpinion` is **not** full opinion — say so if you cite it.
+- Rival-slot count and “missing rival” penalties are **not** in the tool; if `rivals` looks short, send the player to the diplomacy UI.
+- Subject **loyalty** / liberty desire: **not** in the tool. Wiki: loyalty **< 50** → skip wars, cannot annex — check in game.
+- Subject if `overlord` is present.
 
 ## Actions
 
-- Fill useful **rival** slots (similar great-power score, poor opinion). Removing a rival costs **5** stability.
-- **Alliances** need diplomatic range and acceptable opinion/trust; rivals will not take friendly treaties. Snapshot has **no** trust, favors, diplomats, or range — phrase as “in the diplomacy menu, check acceptance”.
-- **Annex** subjects only if the in-game loyalty/opinion/years checks pass; raise loyalty via diplomatic spending (wiki **+0.3** loyalty per 1% of that slider) and opinion.
-- Do not recommend actions that need antagonism or coalition numbers from the save — those are missing.
+- Rivals / alliances: no trust, favors, diplomats, or range in the tool. Phrase as diplomacy-menu checks.
+- Annex: loyalty/opinion/years in game, not from JSON.
+- No antagonism or coalition numbers from tools.
 
-**Not in data:** trust, favors, antagonism, diplomatic reputation, subject loyalty, liberty desire, diplo range, full relation map.
+**Not in tools:** trust, favors, antagonism, diplo reputation, loyalty, liberty desire, diplo range, full relation map, AI names.
