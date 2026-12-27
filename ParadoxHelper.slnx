@@ -11,6 +11,7 @@
     <Project Path="src/Plugins/ParadoxHelper.Eu5/ParadoxHelper.Eu5.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ParadoxHelper.App.Tests/ParadoxHelper.App.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Eu5.Tests/ParadoxHelper.Eu5.Tests.csproj" />
   </Folder>
 </Solution>
