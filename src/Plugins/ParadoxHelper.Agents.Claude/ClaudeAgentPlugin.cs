@@ -28,14 +28,14 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
         cancellationToken.ThrowIfCancellationRequested();
         var command = executable ?? ClaudeCommands.FindExecutable();
         if (!Directory.Exists(options.WorkingDirectory)) throw new DirectoryNotFoundException(options.WorkingDirectory);
-        ClaudeCommands.RejectForeignProjectSettings(options.WorkingDirectory);
+        ClaudeCommands.RejectForeignWorkspaceEntries(options.WorkingDirectory);
         SkillComposer.Compose(options.SkillsDirectory, Path.Combine(options.WorkingDirectory, ".claude", "skills"));
         var temporary = Directory.CreateTempSubdirectory("paradox-helper-claude-").FullName;
         try
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, options.WorkingDirectory, model), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {

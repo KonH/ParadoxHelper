@@ -49,6 +49,9 @@ public sealed class PluginTests : IDisposable
         Skills();
         SkillComposer.Compose(Source, Destination);
         Write("agents/claude/advisor/GUIDE.md", "conflict");
+        var before = File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md"));
+        Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, Destination)).Message);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md")));
         Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, Destination)).Message);
         Assert.Equal("guide", File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md")));
     }
@@ -68,6 +71,7 @@ public sealed class PluginTests : IDisposable
         Directory.CreateDirectory(foreign);
         File.WriteAllText(Path.Combine(foreign, "personal.md"), "keep me");
         var manifest = File.ReadAllText(Path.Combine(Destination, ".paradox-helper-skills.json"));
+        Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, Destination));
         var error = Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, Destination));
         Assert.Contains(foreign, error.Message);
         Assert.Equal("keep me", File.ReadAllText(Path.Combine(foreign, "personal.md")));
@@ -107,13 +111,21 @@ public sealed class PluginTests : IDisposable
         var executable = @"C:\Program Files\ParadoxHelper\Mcp.exe";
         Assert.Equal(["mcp", "add", "--scope", "user", "paradox-helper", "--", executable], ClaudeCommands.InstallArguments(executable));
         Assert.Equal(["mcp", "remove", "--scope", "user", "paradox-helper"], ClaudeCommands.UninstallArguments);
-        var args = ClaudeCommands.SessionArguments("config path.json", "haiku");
+        Assert.Equal(["mcp", "get", "paradox-helper"], ClaudeCommands.GetArguments);
+        var args = ClaudeCommands.SessionArguments("config path.json", root, "haiku");
         var info = ClaudeCommands.Create("claude.exe", args, root);
         Assert.Equal(root, info.WorkingDirectory);
         Assert.Equal(args, info.ArgumentList);
         Assert.Contains("--strict-mcp-config", args);
         Assert.Contains("mcp__paradox-helper", args);
         Assert.Contains("Read,Glob,Grep,Skill", args);
+        Assert.Equal(ClaudeCommands.FileToolAllowRule("Read", root), args[args.ToList().IndexOf("--allowedTools") + 2]);
+        Assert.Equal(ClaudeCommands.FileToolAllowRule("Glob", root), args[args.ToList().IndexOf("--allowedTools") + 3]);
+        Assert.Equal(ClaudeCommands.FileToolAllowRule("Grep", root), args[args.ToList().IndexOf("--allowedTools") + 4]);
+        Assert.Equal("Skill", args[args.ToList().IndexOf("--allowedTools") + 5]);
+        Assert.DoesNotContain(args, a => a is "Read" or "Glob" or "Grep");
+        Assert.StartsWith("Read(//", ClaudeCommands.FileToolAllowRule("Read", root));
+        Assert.Contains(Path.GetFullPath(root).Replace('\\', '/'), ClaudeCommands.FileToolAllowRule("Read", root));
         Assert.DoesNotContain("Bash", args);
         Assert.DoesNotContain("--restricted", args);
         var sourcesIndex = args.ToList().IndexOf("--setting-sources");
@@ -124,18 +136,25 @@ public sealed class PluginTests : IDisposable
     }
 
     [Theory]
-    [InlineData("settings.json")]
-    [InlineData("settings.local.json")]
-    public async Task SessionStartFailsWhenWorkspaceHasForeignSettings(string file)
+    [InlineData("CLAUDE.md", false)]
+    [InlineData(".claude/CLAUDE.md", false)]
+    [InlineData(".claude/settings.json", false)]
+    [InlineData(".claude/settings.local.json", false)]
+    [InlineData(".claude/rules", true)]
+    [InlineData(".claude/agents", true)]
+    [InlineData(".claude/commands", true)]
+    public async Task SessionStartFailsWhenWorkspaceHasForeignEntries(string relative, bool directory)
     {
         Skills();
         var workspace = Path.Combine(root, "workspace");
-        Directory.CreateDirectory(Path.Combine(workspace, ".claude"));
-        File.WriteAllText(Path.Combine(workspace, ".claude", file), "{}");
+        var path = Path.GetFullPath(Path.Combine(workspace, relative.Replace('/', Path.DirectorySeparatorChar)));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (directory) Directory.CreateDirectory(path);
+        else File.WriteAllText(path, "{}");
         var plugin = new ClaudeAgentPlugin(Path.Combine(root, "missing.exe"), null);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             plugin.StartSessionAsync(new AgentSessionOptions(workspace, [], Source), CancellationToken.None));
-        Assert.Contains(file, exception.Message);
+        Assert.Contains(path, exception.Message);
         Assert.Contains("composed skills", exception.Message);
     }
 
