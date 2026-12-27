@@ -1,0 +1,84 @@
+using ParadoxHelper.Eu5.Runtime;
+using ParadoxHelper.Eu5.Saves;
+
+namespace ParadoxHelper.Eu5.Tests.Runtime;
+
+public sealed class Eu5SnapshotServiceTests
+{
+    [Fact]
+    public void CacheMissExtractsAndDiskHitNeverMelts()
+    {
+        using var fixture = new RuntimeFixture();
+        var path = fixture.Save();
+        var first = fixture.Service.LoadLatest();
+        Assert.Equal("NOV", first.Snapshot.Player.Tag);
+        Assert.Equal("latest.eu5", first.Save.FileName);
+        Assert.Equal(File.GetLastWriteTimeUtc(path), first.Save.LastWriteTimeUtc.UtcDateTime);
+        Assert.Equal("1530.4.1", first.Snapshot.Metadata.Date);
+        var secondService = new Eu5SnapshotService(new Eu5SaveLocator(fixture.Root), fixture.Cache,
+            _ => throw new InvalidOperationException("Cache hit must not melt"));
+        Assert.Equal(first.Snapshot.Player.Tag, secondService.LoadLatest().Snapshot.Player.Tag);
+        Assert.Equal(1, fixture.Melts);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        fixture.Service.LoadLatest();
+        Assert.Equal(2, fixture.Melts);
+    }
+
+    [Fact]
+    public void NoSavesAndMissingNameFailClearly()
+    {
+        using var fixture = new RuntimeFixture();
+        Assert.Contains("No EU5 saves", Assert.Throws<InvalidOperationException>(() => fixture.Service.LoadLatest()).Message);
+        Assert.Contains("save folder", Assert.Throws<FileNotFoundException>(() => fixture.Service.LoadSave("missing.eu5")).Message);
+    }
+
+    [Theory]
+    [InlineData("../outside.eu5")]
+    [InlineData("..\\outside.eu5")]
+    [InlineData("C:\\outside.eu5")]
+    [InlineData("/outside.eu5")]
+    [InlineData("latest.eu5:stream")]
+    [InlineData("")]
+    public void RejectsPaths(string name)
+    {
+        using var fixture = new RuntimeFixture();
+        Assert.Throws<ArgumentException>(() => fixture.Service.LoadSave(name));
+        Assert.Equal(0, fixture.Melts);
+    }
+
+    [Fact]
+    public void MeltAndExtractionFailuresDoNotPopulateCache()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        fixture.MeltOverride = _ => throw new IOException("test melt failure");
+        Assert.Contains("Could not melt", Assert.Throws<IOException>(() => fixture.Service.LoadLatest()).Message);
+        fixture.MeltOverride = _ => new StringReader("metadata={");
+        Assert.Contains("Could not extract", Assert.Throws<InvalidDataException>(() => fixture.Service.LoadLatest()).Message);
+        Assert.False(Directory.Exists(fixture.Cache.CacheDirectory));
+    }
+
+    [Fact]
+    public void RejectsSaveChangedDuringMelt()
+    {
+        using var fixture = new RuntimeFixture();
+        var path = fixture.Save();
+        fixture.MeltOverride = _ =>
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(1));
+            return new StringReader(fixture.Text);
+        };
+        Assert.Contains("changed while", Assert.Throws<IOException>(() => fixture.Service.LoadLatest()).Message);
+        Assert.False(Directory.Exists(fixture.Cache.CacheDirectory));
+    }
+
+    [Fact]
+    public void ListsAndLoadsNamedSave()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save("previous.eu5", 1);
+        fixture.Save();
+        Assert.Equal(new[] { "latest.eu5", "previous.eu5" }, fixture.Service.ListRecentSaves().Select(save => save.FileName));
+        Assert.Equal("previous.eu5", fixture.Service.LoadSave("previous.eu5").Save.FileName);
+    }
+}

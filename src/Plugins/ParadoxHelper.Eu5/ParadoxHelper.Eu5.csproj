@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
     <ProjectReference Include="..\..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
   </ItemGroup>
 
