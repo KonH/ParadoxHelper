@@ -67,6 +67,38 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task DisposeKillsGrandchildStartedLikeAnMcpServer()
+    {
+        var (session, pidFile, lockFile) = StartWithLockedGrandchild();
+        using var parent = Process.GetProcessById(session.ProcessId);
+        try
+        {
+            await Collect(session, "hello");
+            using var grandchild = Process.GetProcessById(int.Parse(File.ReadAllText(pidFile).Trim()));
+            await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(parent.HasExited);
+            Assert.True(grandchild.HasExited);
+            File.Delete(lockFile);
+        }
+        finally { if (!parent.HasExited) await session.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task CancelKillsGrandchildStartedLikeAnMcpServer()
+    {
+        var (session, pidFile, lockFile) = StartWithLockedGrandchild(hangAfterStart: true);
+        using var grandchild = Process.GetProcessById(int.Parse(File.ReadAllText(pidFile).Trim()));
+        await using var _ = session;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var unused in session.SendAsync("hello", timeout.Token)) { }
+        });
+        Assert.True(grandchild.HasExited);
+        File.Delete(lockFile);
+    }
+
+    [Fact]
     public async Task CancellationStopsUnresponsiveProcess()
     {
         await using var session = Start("[Console]::In.ReadLine() | Out-Null\nStart-Sleep -Seconds 120");
@@ -177,6 +209,55 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(0, child.ExitCode);
         Assert.Equal(text, (await stdout).Trim());
         Assert.Equal(text, (await stderr).Trim());
+    }
+
+    private (ClaudeSession Session, string PidFile, string LockFile) StartWithLockedGrandchild(bool hangAfterStart = false)
+    {
+        var lockFile = Path.Combine(root, Guid.NewGuid() + ".lock");
+        var pidFile = Path.Combine(root, Guid.NewGuid() + ".pid");
+        var childScript = Path.Combine(root, Guid.NewGuid() + "-mcp-child.ps1");
+        File.WriteAllText(childScript, $"""
+            $fs = [System.IO.File]::Open('{lockFile.Replace("'", "''")}', 'OpenOrCreate', 'ReadWrite', 'None')
+            [System.IO.File]::WriteAllText('{pidFile.Replace("'", "''")}', "$PID")
+            Start-Sleep -Seconds 120
+            $fs.Dispose()
+            """, new UTF8Encoding(true));
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var launch = Path.Combine(root, Guid.NewGuid() + "-launch.cmd");
+        File.WriteAllText(launch, $"""
+            @echo off
+            "{powershell}" -NoProfile -NonInteractive -File "{childScript}"
+            """);
+        var cmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        var rest = hangAfterStart
+            ? "Start-Sleep -Seconds 120"
+            : """
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}'
+            '{"type":"result","subtype":"success","is_error":false}'
+            [Console]::In.ReadLine() | Out-Null
+            """;
+        var session = Start($"""
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = '{cmd.Replace("'", "''")}'
+            $psi.Arguments = '/c "{launch.Replace("'", "''")}"'
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            [void][System.Diagnostics.Process]::Start($psi)
+            [Console]::In.ReadLine() | Out-Null
+            {rest}
+            """);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (true)
+        {
+            try
+            {
+                if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out _))
+                    return (session, pidFile, lockFile);
+            }
+            catch (IOException) { }
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("MCP child pid file was not created.");
+            Thread.Sleep(50);
+        }
     }
 
     private static async Task<List<AgentEvent>> Collect(IAgentSession session, string message)
