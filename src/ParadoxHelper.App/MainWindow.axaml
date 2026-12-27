@@ -1,9 +1,15 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ParadoxHelper.App.ViewModels"
+        xmlns:views="using:ParadoxHelper.App.Views"
         x:Class="ParadoxHelper.App.MainWindow" x:DataType="vm:ShellViewModel"
         Title="ParadoxHelper"
         Width="1100" Height="720">
+  <Window.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:ChatViewModel}"><views:ChatView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}"><views:DiagnosticsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><views:SettingsView /></DataTemplate>
+  </Window.DataTemplates>
   <Grid ColumnDefinitions="210,*">
     <Border Background="{DynamicResource SystemControlBackgroundChromeLowBrush}" Padding="16,24">
       <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
@@ -18,7 +24,7 @@
     <Grid Grid.Column="1" Margin="28,24" RowDefinitions="Auto,Auto,*" RowSpacing="16">
       <TextBlock Text="{Binding SelectedPage.Title}" FontSize="26" FontWeight="SemiBold" />
       <TextBlock Grid.Row="1" Text="{Binding Settings.Error}" Foreground="Crimson" TextWrapping="Wrap" />
-      <ContentControl Grid.Row="2" Content="{Binding SelectedPage.View}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <ContentControl Grid.Row="2" Content="{Binding SelectedPage.Content}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </Grid>
   </Grid>
 </Window>

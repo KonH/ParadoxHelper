@@ -17,6 +17,142 @@ public sealed class ShellTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.App.Tests", Guid.NewGuid().ToString("N"));
     private SettingsStore Store => new(root);
 
+    [AvaloniaFact]
+    public async Task BackgroundPromptsAreSerializedOnUiThreadAndPreserveDraft()
+    {
+        await using var shell = CreateShell();
+        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        shell.Chat.Input = "Unsent draft";
+        var changes = new List<bool>();
+        shell.PropertyChanged += (_, _) => changes.Add(Avalonia.Threading.Dispatcher.UIThread.CheckAccess());
+        shell.Chat.PropertyChanged += (_, _) => changes.Add(Avalonia.Threading.Dispatcher.UIThread.CheckAccess());
+        shell.Chat.Lines.CollectionChanged += (_, _) => changes.Add(Avalonia.Threading.Dispatcher.UIThread.CheckAccess());
+        await Task.Run(() => shell.SendToAgentAsync("hello"));
+        Assert.Equal("Agent chat", shell.SelectedPage!.Title);
+        Assert.Equal("Unsent draft", shell.Chat.Input);
+        var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        shell.Chat.PropertyChanged += (_, _) => { if (shell.Chat.IsBusy) busy.TrySetResult(); };
+        var turn = Task.Run(() => shell.SendToAgentAsync("wait"));
+        await busy.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.Run(() => shell.SendToAgentAsync("overlap")));
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("already answering"));
+        Assert.Equal("Unsent draft", shell.Chat.Input);
+        Assert.True(shell.Chat.StopCommand.CanExecute(null));
+        await shell.Chat.StopCommand.ExecuteAsync(null);
+        await turn;
+        Assert.False(shell.Chat.IsBusy);
+        Assert.Contains(shell.Chat.Lines, line => line.Text == "Turn stopped.");
+        Assert.NotEmpty(changes);
+        Assert.All(changes, Assert.True);
+        await shell.Chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal("", shell.Chat.Input);
+    }
+
+    [AvaloniaFact]
+    public async Task UncooperativeTurnCannotPreventWindowClosing()
+    {
+        var shell = CreateShell();
+        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        var turn = shell.Chat.PostAsync("hang");
+        await Task.Yield();
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.False(window.IsVisible);
+            Assert.InRange(elapsed.Elapsed.TotalSeconds, 4, 8);
+            Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("did not stop within 5 seconds"));
+            Assert.Single(File.ReadAllLines(Path.Combine(root, "agents", "shell-agent", "workspace", "disposed.txt")));
+        }
+        finally
+        {
+            shell.Chat.SelectedAgent!.GetType().GetMethod("ReleaseHungTurns")!.Invoke(null, null);
+            await turn;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SynchronousDiagnosticsRunOffUiThreadAndTimeout()
+    {
+        var fixtures = InstallHeadlessVariant("slow-checks");
+        var host = new PluginHost([Path.Combine(fixtures, "plugins")]);
+        var model = new DiagnosticsViewModel(host, "missing.exe", "missing-skills");
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var refresh = model.RefreshCommand.ExecuteAsync(null);
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Assert.False(refresh.IsCompleted));
+        await refresh.WaitAsync(TimeSpan.FromSeconds(13));
+        Assert.InRange(elapsed.Elapsed.TotalSeconds, 9, 13);
+        var result = Assert.Single(model.Checks, row => row.Name == "Slow synchronous check");
+        Assert.Equal(CheckStatus.Failed, result.Status);
+        Assert.Contains("timed out after 10 seconds", result.Message);
+        Assert.DoesNotContain(model.Checks, row => row.Message.Contains("Late result"));
+    }
+
+    [AvaloniaFact]
+    public async Task PairingAndViewFailuresBecomeVisibleDiagnostics()
+    {
+        var fixtures = InstallHeadlessVariant("throw-view");
+        InstallPlugin("plugins", "missing-ui", "Existing", ["GamePlugin.dll"], [], fixtures);
+        InstallPlugin("plugins", "orphan-ui", "Existing", ["UiPlugin.dll"], [], fixtures);
+        // The orphan UI's test-game id would pair with missing-ui; use separate hosts for each failure.
+        var missingRoot = Path.Combine(fixtures, "missing-root");
+        Directory.CreateDirectory(missingRoot);
+        Directory.Move(Path.Combine(fixtures, "plugins", "missing-ui"), Path.Combine(missingRoot, "game"));
+        var missing = new PluginHost([missingRoot]);
+        var missingDiagnostics = new DiagnosticsViewModel(missing, "missing.exe", "missing-skills");
+        await missingDiagnostics.RefreshCommand.ExecuteAsync(null);
+        Assert.Contains(missingDiagnostics.Checks, row => row.Message == "Game UI is missing.");
+        var host = new PluginHost([Path.Combine(fixtures, "plugins")]);
+        await using var shell = new ShellViewModel(host, Store, root, "missing.exe", "missing-skills");
+        await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
+        Assert.Contains(shell.Diagnostics.Checks, row => row.Message == "Game UI has no matching game plugin.");
+        Assert.Contains(shell.Diagnostics.Checks, row => row.Message == "View failure evidence");
+        InstallPlugin("plugins", "duplicate", "Shell", ["AppPlugin.dll"], [], fixtures);
+        var duplicates = new PluginHost([Path.Combine(fixtures, "plugins")]);
+        var duplicateDiagnostics = new DiagnosticsViewModel(duplicates, "missing.exe", "missing-skills");
+        await duplicateDiagnostics.RefreshCommand.ExecuteAsync(null);
+        Assert.Contains(duplicateDiagnostics.Checks, row => row.Message == "Duplicate plugin instance id.");
+        Assert.Empty(duplicates.Games);
+        Assert.Empty(duplicates.Agents);
+    }
+
+    [AvaloniaFact]
+    public async Task TranscriptFollowsNewLinesAndStreamingText()
+    {
+        await using var shell = CreateShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Chat);
+        window.UpdateLayout();
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBox>(), box => box.PlaceholderText == "Ask about your game...");
+        for (var index = 0; index < 40; index++) shell.Chat.Lines.Add(new(ChatRole.User, "Line " + index));
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        window.UpdateLayout();
+        var transcript = window.GetVisualDescendants().OfType<ScrollViewer>().Single(view => view.Name == "Transcript");
+        Assert.True(transcript.Offset.Y > 0);
+        var before = transcript.Offset.Y;
+        shell.Chat.Lines[^1].Text += string.Concat(Enumerable.Repeat("\nMore streamed text", 20));
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        window.UpdateLayout();
+        Assert.True(transcript.Offset.Y > before);
+        window.Close();
+    }
+
+    private string InstallHeadlessVariant(string marker)
+    {
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "HeadlessVariants", Guid.NewGuid().ToString("N"));
+        InstallPlugin("plugins", "shell", "Shell", ["AppPlugin.dll"], [], fixtures);
+        File.WriteAllText(Path.Combine(fixtures, "plugins", "shell", marker), "");
+        return fixtures;
+    }
+
     [Fact]
     public void SettingsRoundTripPreservesPluginBagsAndHotkeys()
     {
@@ -39,6 +175,9 @@ public sealed class ShellTests : IDisposable
     [InlineData("null")]
     [InlineData("{\"overlayHotkeys\":null}")]
     [InlineData("{\"pluginSettings\":{\"eu5\":null}}")]
+    [InlineData("{\"unknownSetting\":true}")]
+    [InlineData("{\"SelectedAgentPluginId\":\"shell-agent\"}")]
+    [InlineData("{\"overlayHotkeys\":{\"ToggleVisibility\":null}}")]
     public void BrokenSettingsStayVisibleAndAreNeverOverwritten(string content)
     {
         Directory.CreateDirectory(root);
@@ -96,8 +235,10 @@ public sealed class ShellTests : IDisposable
         await using var cleanup = shell;
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
         await shell.Chat.PostAsync("hello");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == "Assistant" && line.Text == "Hello world");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == "Tool" && line.Text.Contains("read_save") && !line.Text.Contains('\n'));
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Assistant && line.Text == "Hello world");
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Tool && line.Text.Contains("read_save") && !line.Text.Contains('\n'));
+        Assert.Equal([ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant], shell.Chat.Lines.Select(line => line.Role));
+        Assert.Equal("Done", shell.Chat.Lines[3].Text);
         var workspace = Path.Combine(root, "agents", "shell-agent", "workspace");
         var options = JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(Path.Combine(workspace, "options.json")))!;
         Assert.Equal(workspace, options.WorkingDirectory);
@@ -106,12 +247,12 @@ public sealed class ShellTests : IDisposable
         Assert.Equal(Path.Combine(root, "skills"), options.SkillsDirectory);
         Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
         await shell.Chat.PostAsync("fail");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == "Error" && line.Text == "Model failure evidence");
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text == "Model failure evidence");
         Assert.False(shell.Chat.IsBusy);
         await shell.Chat.NewSessionCommand.ExecuteAsync(null);
         Assert.Empty(shell.Chat.Lines);
         Assert.Single(File.ReadAllLines(Path.Combine(workspace, "disposed.txt")));
-        await ((IAsyncRelayCommand)Assert.IsType<Button>(shell.Pages[0].View).Command!).ExecuteAsync(null);
+        await ((IAsyncRelayCommand)Assert.IsType<Button>(shell.Pages[0].Content).Command!).ExecuteAsync(null);
         Assert.Equal("Agent chat", shell.SelectedPage!.Title);
         Assert.Equal(2, File.ReadAllLines(Path.Combine(workspace, "starts.txt")).Length);
     }
@@ -124,8 +265,8 @@ public sealed class ShellTests : IDisposable
         var turn = shell.Chat.PostAsync("wait");
         Assert.True(shell.Chat.IsBusy);
         Assert.False(shell.Chat.NewSessionCommand.CanExecute(null));
-        await shell.Chat.PostAsync("overlap");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == "Error" && line.Text.Contains("already answering"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => shell.Chat.PostAsync("overlap"));
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("already answering"));
         await Task.Yield();
         Assert.False(turn.IsCompleted);
         await shell.DisposeAsync();
@@ -140,19 +281,21 @@ public sealed class ShellTests : IDisposable
         var shell = CreateShell();
         var window = new MainWindow(shell);
         window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
         Assert.True(window.IsVisible);
         Assert.Equal(4, shell.Pages.Count);
         foreach (var page in shell.Pages)
         {
             shell.SelectedPage = page;
             window.UpdateLayout();
-            Assert.Same(page.View, window.GetVisualDescendants().OfType<ContentControl>().Single(control => ReferenceEquals(control.Content, page.View)).Content);
+            Assert.Same(page.Content, window.GetVisualDescendants().OfType<ContentControl>().Single(control => ReferenceEquals(control.Content, page.Content)).Content);
         }
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
-        var expectedChecks = OperatingSystem.IsWindows() ? 6 : 5;
+        var expectedChecks = OperatingSystem.IsWindows() ? 7 : 6;
         Assert.Equal(expectedChecks, shell.Diagnostics.Checks.Count);
         Assert.Contains(shell.Diagnostics.Checks, check => check.Status == CheckStatus.Failed && check.Message == "Check failure evidence");
         Assert.Equal(2, shell.Diagnostics.Checks.Count(check => check.Name == "Temporary directory" && check.Status == CheckStatus.Ok));
+        Assert.Contains(shell.Diagnostics.Checks, check => check.Name == "Background thread" && check.Status == CheckStatus.Ok);
         window.Close();
         Assert.False(window.IsVisible);
     }
@@ -165,7 +308,7 @@ public sealed class ShellTests : IDisposable
         await using var shell = new ShellViewModel(new PluginHost([]), Store, root, "missing.exe", "missing-skills");
         Assert.NotNull(shell.Settings.Error);
         await shell.Chat.PostAsync("hello");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == "Error" && line.Text.Contains("Choose an agent"));
+        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("Choose an agent"));
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
         Assert.All(
             shell.Diagnostics.Checks.Where(row => row.Name != "In-game overlay"),

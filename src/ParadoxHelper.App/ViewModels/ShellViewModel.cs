@@ -1,15 +1,15 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ParadoxHelper.App.Hosting;
 using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.Settings;
-using ParadoxHelper.App.Views;
 using ParadoxHelper.Core;
 using ParadoxHelper.Ui;
 
 namespace ParadoxHelper.App.ViewModels;
 
-public sealed record NavigationPage(string Title, Control View);
+public sealed record NavigationPage(string Title, object Content);
 
 public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDisposable
 {
@@ -45,10 +45,10 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
             }
             pages.Add(new(game.Plugin.DisplayName, view));
         }
-        chatPage = new("Agent chat", new ChatView { DataContext = Chat });
+        chatPage = new("Agent chat", Chat);
         pages.Add(chatPage);
-        pages.Add(new("Diagnostics", new DiagnosticsView { DataContext = Diagnostics }));
-        pages.Add(new("Settings", new SettingsView { DataContext = Settings }));
+        pages.Add(new("Diagnostics", Diagnostics));
+        pages.Add(new("Settings", Settings));
         Pages = pages;
         SelectedPage = pages[0];
         ApplyOverlayFromSettings();
@@ -59,11 +59,11 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         SettingsStore.Default(), AppPaths.DataDirectory,
         Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory);
 
-    public async Task SendToAgentAsync(string prompt)
+    public Task SendToAgentAsync(string prompt) => Dispatcher.UIThread.InvokeAsync(async () =>
     {
         SelectedPage = chatPage;
         await Chat.PostAsync(prompt);
-    }
+    });
 
     public string? OverlayError => overlay.LastError;
 

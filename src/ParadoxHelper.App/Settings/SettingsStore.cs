@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App.Settings;
@@ -17,7 +18,12 @@ public sealed record AppSettings
 
 public sealed class SettingsStore(string dataDirectory)
 {
-    private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
     public string FilePath { get; } = Path.Combine(dataDirectory, "settings.json");
 
     public AppSettings Load()
@@ -30,6 +36,8 @@ public sealed class SettingsStore(string dataDirectory)
             ?? throw new InvalidDataException("Settings must be a JSON object.");
         if (settings.OverlayHotkeys is null || settings.PluginSettings is null || settings.PluginSettings.Any(pair => pair.Value is null))
             throw new InvalidDataException("Settings bags must be JSON objects.");
+        if (settings.OverlayHotkeys.Any(pair => string.IsNullOrWhiteSpace(pair.Value)))
+            throw new InvalidDataException("Hotkey values must not be null or empty.");
         return settings;
     }
 

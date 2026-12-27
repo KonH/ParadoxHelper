@@ -13,5 +13,7 @@ public interface IGameUi
 
 public interface IGameUiContext
 {
+    /// <summary>May be called from any thread. Marshals to the UI thread, opens chat and starts a turn without changing the user's draft.</summary>
+    /// <exception cref="InvalidOperationException">A turn is already running; an error line is also added to chat.</exception>
     Task SendToAgentAsync(string prompt);
 }
