@@ -1,0 +1,180 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParadoxHelper.Eu5.Ui"
+             xmlns:analysis="using:ParadoxHelper.Eu5.Analysis"
+             x:Class="ParadoxHelper.Eu5.Ui.Eu5MainView"
+             x:DataType="vm:Eu5Session">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="GameStatusText" Text="{Binding GameStatus}" FontWeight="SemiBold" />
+        <TextBlock x:Name="DataAgeText" Text="{Binding DataAge}" Opacity="0.75" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding IronmanText}" Opacity="0.75" IsVisible="{Binding HasIronmanText}" />
+      </StackPanel>
+      <Button x:Name="RefreshButton" Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}" VerticalAlignment="Top" />
+    </Grid>
+    <TextBlock x:Name="LoadingText" Grid.Row="1" Text="Loading save…" IsVisible="{Binding IsLoading}" FontWeight="SemiBold" />
+    <StackPanel Grid.Row="2" Spacing="4">
+      <TextBlock x:Name="ErrorText" Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="Crimson" TextWrapping="Wrap" />
+      <TextBlock x:Name="StateErrorText" Text="{Binding StateError}" IsVisible="{Binding HasStateError}" Foreground="Crimson" TextWrapping="Wrap" />
+      <TextBlock x:Name="AgentErrorText" Text="{Binding AgentError}" IsVisible="{Binding HasAgentError}" Foreground="Crimson" TextWrapping="Wrap" />
+    </StackPanel>
+    <TabControl x:Name="Sections" Grid.Row="3">
+      <TabItem Header="Dashboard">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="12" Margin="0,8">
+            <TextBlock Text="Key metrics" FontWeight="SemiBold" />
+            <ItemsControl x:Name="KeyMetricsList" ItemsSource="{Binding KeyMetrics}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MetricRow">
+                  <Grid ColumnDefinitions="220,*" Margin="0,2">
+                    <TextBlock Text="{Binding Title}" Opacity="0.75" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Active wars" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding Wars}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WarRow"><TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Diplomacy" FontWeight="SemiBold" />
+            <ItemsControl ItemsSource="{Binding Diplomacy}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MetricRow">
+                  <Grid ColumnDefinitions="220,*" Margin="0,2">
+                    <TextBlock Text="{Binding Title}" Opacity="0.75" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Goals">
+        <DockPanel Margin="0,8">
+          <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <ComboBox x:Name="GoalPicker" MinHeight="32" ItemsSource="{Binding Goals}" SelectedItem="{Binding SelectedGoal}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="analysis:Eu5Goal"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button x:Name="AskAdvisorButton" Grid.Column="1" Content="Ask the advisor" Command="{Binding AskAdvisorCommand}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="{Binding GoalDescription}" TextWrapping="Wrap" Opacity="0.75" />
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="GoalChecksList" ItemsSource="{Binding GoalChecks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RuleRow">
+                  <Border Padding="10" Margin="0,0,0,8" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="6">
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Outcome}" FontWeight="Bold" />
+                      </Grid>
+                      <TextBlock Text="{Binding Tip}" TextWrapping="Wrap" Opacity="0.8" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Health">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,8">
+          <ItemsControl x:Name="HealthList" ItemsSource="{Binding HealthAlerts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RuleRow">
+                <Border Padding="10" Margin="0,0,0,8" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="6">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{Binding Severity}" Opacity="0.7" />
+                      <TextBlock Grid.Column="2" Text="{Binding Outcome}" FontWeight="Bold" />
+                    </Grid>
+                    <TextBlock Text="{Binding Tip}" TextWrapping="Wrap" Opacity="0.8" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Save diff">
+        <DockPanel Margin="0,8">
+          <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <ComboBox x:Name="OlderSavePicker" MinHeight="32" ItemsSource="{Binding RecentSaves}" SelectedItem="{Binding OlderSave}" />
+              <ComboBox x:Name="NewerSavePicker" Grid.Column="1" MinHeight="32" ItemsSource="{Binding RecentSaves}" SelectedItem="{Binding NewerSave}" />
+            </Grid>
+            <TextBlock Text="{Binding ComparisonError}" IsVisible="{Binding HasComparisonError}" Foreground="Crimson" TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+              <ItemsControl ItemsSource="{Binding ComparisonMetrics}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MetricRow">
+                    <Grid ColumnDefinitions="180,*" Margin="0,2">
+                      <TextBlock Text="{Binding Title}" Opacity="0.75" />
+                      <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding ComparisonLists}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ListChangeRow">
+                    <StackPanel Margin="0,6">
+                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Added, StringFormat='Added: {0}'}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Removed, StringFormat='Removed: {0}'}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Events">
+        <DockPanel Margin="0,8">
+          <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+            <ComboBox x:Name="EventCategoryPicker" MinHeight="32" HorizontalAlignment="Left" MinWidth="200"
+                      ItemsSource="{Binding EventCategories}" SelectedItem="{Binding SelectedEventCategory}" />
+            <TextBlock Text="{Binding EventsError}" IsVisible="{Binding HasEventsError}" Foreground="Crimson" TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="EventsList" ItemsSource="{Binding Events}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EventRow">
+                  <Border Padding="8" Margin="0,0,0,6" Background="{DynamicResource SystemControlBackgroundChromeLowBrush}" CornerRadius="4">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Category}" FontSize="12" Opacity="0.7" />
+                      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Quick prompts">
+        <StackPanel x:Name="PromptsList" Spacing="8" Margin="0,8">
+          <Button Content="Review my economy" Command="{Binding SendQuickPromptCommand}" CommandParameter="economy-debt" HorizontalAlignment="Left" />
+          <Button Content="Am I ready for war?" Command="{Binding SendQuickPromptCommand}" CommandParameter="war-readiness" HorizontalAlignment="Left" />
+          <Button Content="Stabilize estates" Command="{Binding SendQuickPromptCommand}" CommandParameter="estates-stability" HorizontalAlignment="Left" />
+          <Button Content="Expansion advice" Command="{Binding SendQuickPromptCommand}" CommandParameter="expansion" HorizontalAlignment="Left" />
+          <Button Content="Check diplomacy" Command="{Binding SendQuickPromptCommand}" CommandParameter="diplomacy" HorizontalAlignment="Left" />
+          <Button Content="Compare recent saves" Command="{Binding SendQuickPromptCommand}" CommandParameter="compare-saves" HorizontalAlignment="Left" />
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

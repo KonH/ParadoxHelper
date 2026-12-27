@@ -16,6 +16,7 @@
     <Project Path="tests/ParadoxHelper.App.Tests/ParadoxHelper.App.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Core.Tests/ParadoxHelper.Core.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Eu5.Tests/ParadoxHelper.Eu5.Tests.csproj" />
+    <Project Path="tests/ParadoxHelper.Eu5.Ui.Tests/ParadoxHelper.Eu5.Ui.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Mcp.Tests/ParadoxHelper.Mcp.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/TestPlugins/">

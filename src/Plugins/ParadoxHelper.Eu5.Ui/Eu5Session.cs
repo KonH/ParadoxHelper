@@ -1,0 +1,489 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ParadoxHelper.Eu5.Analysis;
+using ParadoxHelper.Eu5.Logs;
+using ParadoxHelper.Eu5.Runtime;
+using ParadoxHelper.Eu5.Saves;
+using ParadoxHelper.Eu5.Snapshot;
+using ParadoxHelper.Ui;
+
+namespace ParadoxHelper.Eu5.Ui;
+
+public sealed partial class Eu5Session : ObservableObject, IDisposable
+{
+    public const int EventLimit = 50;
+
+    public static IReadOnlyList<PromptItem> PromptCatalog { get; } =
+    [
+        new("Review my economy", "economy-debt"),
+        new("Am I ready for war?", "war-readiness"),
+        new("Stabilize estates", "estates-stability"),
+        new("Expansion advice", "expansion"),
+        new("Check diplomacy", "diplomacy"),
+        new("Compare recent saves", "compare-saves"),
+    ];
+
+    private static readonly string[] DashboardMetrics =
+        ["treasury", "balance", "debt", "loanCount", "stability", "manpowerRatio", "warExhaustion", "locationCount", "lowestEstateSatisfaction"];
+
+    private readonly Eu5Plugin plugin;
+    private readonly IGameUiContext context;
+    private readonly Eu5UiStateStore store;
+    private readonly string saveGamesDirectory;
+    private readonly DispatcherTimer ageTimer;
+    private Eu5SaveWatcher? watcher;
+    private Task refreshTask = Task.CompletedTask;
+    private bool started, disposed, suppressGoalSave, suppressSavePick, refreshQueued;
+    private DateTimeOffset? saveWriteTimeUtc;
+    private string? saveName, inGameDate;
+    private IReadOnlyDictionary<string, double?>? metrics;
+    private IReadOnlyList<GameLogEvent> allEvents = [];
+
+    public Eu5Session(Eu5Plugin plugin, IGameUiContext context, Eu5SessionOptions? options = null)
+    {
+        this.plugin = plugin;
+        this.context = context;
+        store = options?.Store ?? new Eu5UiStateStore();
+        saveGamesDirectory = options?.SaveGamesDirectory ?? Eu5Paths.SaveGamesDirectory;
+        Goals = Eu5Rules.Goals;
+        EventCategories = ["All", ..Enum.GetNames<GameLogEventCategory>()];
+        selectedEventCategory = "All";
+        ageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        ageTimer.Tick += (_, _) => RefreshAgeText();
+        LoadGoalSelection();
+    }
+
+    public IReadOnlyList<Eu5Goal> Goals { get; }
+    public IReadOnlyList<string> EventCategories { get; }
+    public IReadOnlyList<PromptItem> Prompts => PromptCatalog;
+    public ObservableCollection<MetricRow> KeyMetrics { get; } = [];
+    public ObservableCollection<WarRow> Wars { get; } = [];
+    public ObservableCollection<MetricRow> Diplomacy { get; } = [];
+    public ObservableCollection<RuleRow> GoalChecks { get; } = [];
+    public ObservableCollection<RuleRow> HealthAlerts { get; } = [];
+    public ObservableCollection<RuleRow> OverlayAlerts { get; } = [];
+    public ObservableCollection<MetricRow> ComparisonMetrics { get; } = [];
+    public ObservableCollection<ListChangeRow> ComparisonLists { get; } = [];
+    public ObservableCollection<EventRow> Events { get; } = [];
+    public ObservableCollection<string> RecentSaves { get; } = [];
+
+    [ObservableProperty] private bool isLoading;
+    [ObservableProperty] private bool hasData;
+    [ObservableProperty] private string? error;
+    [ObservableProperty] private string? stateError;
+    [ObservableProperty] private string? agentError;
+    [ObservableProperty] private string? comparisonError;
+    [ObservableProperty] private string? eventsError;
+    [ObservableProperty] private string gameStatus = "Game status unknown";
+    [ObservableProperty] private string dataAge = "No save loaded";
+    [ObservableProperty] private string? ironmanText;
+    [ObservableProperty] private Eu5Goal? selectedGoal;
+    [ObservableProperty] private string? olderSave;
+    [ObservableProperty] private string? newerSave;
+    [ObservableProperty] private string selectedEventCategory;
+    [ObservableProperty] private int watcherStarts;
+    public Eu5UiStateStore Store => store;
+    public bool HasError => Error is not null;
+    public bool HasStateError => StateError is not null;
+    public bool HasAgentError => AgentError is not null;
+    public bool HasComparisonError => ComparisonError is not null;
+    public bool HasEventsError => EventsError is not null;
+    public bool HasIronmanText => !string.IsNullOrEmpty(IronmanText);
+    public string? GoalTitle => SelectedGoal?.Title;
+    public string? GoalDescription => SelectedGoal?.Description;
+    public Task RefreshTask => refreshTask;
+
+    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+    partial void OnStateErrorChanged(string? value) => OnPropertyChanged(nameof(HasStateError));
+    partial void OnAgentErrorChanged(string? value) => OnPropertyChanged(nameof(HasAgentError));
+    partial void OnComparisonErrorChanged(string? value) => OnPropertyChanged(nameof(HasComparisonError));
+    partial void OnEventsErrorChanged(string? value) => OnPropertyChanged(nameof(HasEventsError));
+    partial void OnIronmanTextChanged(string? value) => OnPropertyChanged(nameof(HasIronmanText));
+
+    public void EnsureStarted()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (started) return;
+        started = true;
+        StartWatcher();
+        ageTimer.Start();
+        refreshTask = RefreshCoreAsync();
+    }
+
+    [RelayCommand]
+    private Task RefreshAsync()
+    {
+        if (IsLoading)
+        {
+            refreshQueued = true;
+            return refreshTask;
+        }
+        return refreshTask = RefreshCoreAsync();
+    }
+
+    [RelayCommand]
+    private Task AskAdvisorAsync() => SendPromptAsync(SelectedGoal?.Playbook, SelectedGoal);
+
+    [RelayCommand]
+    private Task SendQuickPromptAsync(string? playbook)
+    {
+        var goal = playbook is null ? null : Goals.FirstOrDefault(item => item.Playbook == playbook);
+        return SendPromptAsync(playbook, goal);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        ageTimer.Stop();
+        if (watcher is not null)
+        {
+            watcher.SaveReady -= OnSaveReady;
+            watcher.Dispose();
+        }
+    }
+
+    partial void OnSelectedGoalChanged(Eu5Goal? value)
+    {
+        OnPropertyChanged(nameof(GoalTitle));
+        OnPropertyChanged(nameof(GoalDescription));
+        BindGoal();
+        if (suppressGoalSave || value is null) return;
+        store.SaveSelectedGoalId(value.Id);
+        StateError = null;
+    }
+
+    partial void OnOlderSaveChanged(string? value)
+    {
+        if (!suppressSavePick) _ = CompareSelectedAsync();
+    }
+
+    partial void OnNewerSaveChanged(string? value)
+    {
+        if (!suppressSavePick) _ = CompareSelectedAsync();
+    }
+
+    partial void OnSelectedEventCategoryChanged(string value) => BindEvents();
+
+    private void LoadGoalSelection()
+    {
+        suppressGoalSave = true;
+        try
+        {
+            var id = store.LoadSelectedGoalId();
+            if (id is null)
+            {
+                SelectedGoal = Goals[0];
+                return;
+            }
+            var match = Goals.FirstOrDefault(goal => goal.Id == id);
+            if (match is null)
+            {
+                StateError = $"Saved goal '{id}' is not in the EU5 goal list. Pick a goal; the file is not rewritten until you do.";
+                SelectedGoal = Goals[0];
+                return;
+            }
+            SelectedGoal = match;
+        }
+        catch (Exception exception)
+        {
+            StateError = exception.Message;
+            SelectedGoal = Goals[0];
+        }
+        finally
+        {
+            suppressGoalSave = false;
+        }
+    }
+
+    private void StartWatcher()
+    {
+        try
+        {
+            if (!Directory.Exists(saveGamesDirectory)) return;
+            watcher = new Eu5SaveWatcher(saveGamesDirectory);
+            watcher.SaveReady += OnSaveReady;
+            WatcherStarts++;
+        }
+        catch (Exception exception)
+        {
+            StateError = string.IsNullOrEmpty(StateError) ? exception.Message : StateError;
+        }
+    }
+
+    private void OnSaveReady(object? sender, Eu5SaveInfo save) =>
+        Dispatcher.UIThread.Post(() => _ = RefreshAsync());
+
+    private async Task RefreshCoreAsync()
+    {
+        IsLoading = true;
+        try
+        {
+            var loaded = await Task.Run(LoadAll);
+            await Dispatcher.UIThread.InvokeAsync(() => Apply(loaded));
+        }
+        catch (Exception exception)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                ClearData();
+                Error = exception.Message;
+            });
+        }
+        finally
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => IsLoading = false);
+            if (refreshQueued)
+            {
+                refreshQueued = false;
+                refreshTask = RefreshCoreAsync();
+            }
+        }
+    }
+
+    private Loaded LoadAll()
+    {
+        var save = plugin.Snapshots.LoadLatest();
+        var computed = Eu5Metrics.Compute(save.Snapshot);
+        string status;
+        try
+        {
+            var state = plugin.GetGameState();
+            status = $"{(state.Running ? "Running" : "Not running")} · {state.Phase}";
+        }
+        catch (Exception exception)
+        {
+            status = exception.Message;
+        }
+
+        IReadOnlyList<GameLogEvent> events = [];
+        string? logError = null;
+        try { events = plugin.GetRecentEvents(null, EventLimit); }
+        catch (Exception exception) { logError = exception.Message; }
+
+        var recent = plugin.Snapshots.ListRecentSaves();
+        Eu5SaveComparisonResult? comparison = null;
+        string? compareError = null;
+        try
+        {
+            comparison = OlderSave is null || NewerSave is null
+                ? Eu5SaveComparison.Compare(plugin.Snapshots, null, null)
+                : Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave);
+        }
+        catch (Exception exception)
+        {
+            compareError = exception.Message;
+        }
+
+        return new Loaded(save, computed, status, events, logError, recent, comparison, compareError);
+    }
+
+    private void Apply(Loaded loaded)
+    {
+        Error = null;
+        HasData = true;
+        metrics = loaded.Metrics;
+        saveWriteTimeUtc = loaded.Save.Save.LastWriteTimeUtc;
+        saveName = loaded.Save.Save.FileName;
+        inGameDate = loaded.Save.Snapshot.Metadata.Date;
+        GameStatus = loaded.GameStatus;
+        IronmanText = loaded.Save.Snapshot.Metadata.Ironman switch
+        {
+            true => "Ironman",
+            false => "Not ironman",
+            null => "Ironman unknown"
+        };
+        RefreshAgeText();
+        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics[id])));
+        var wars = loaded.Save.Snapshot.Wars.Select(war =>
+            new WarRow($"{war.Name} · {war.OriginalAttackerTag} vs {war.OriginalDefenderTag}")).ToArray();
+        Replace(Wars, wars.Length == 0 ? [new WarRow("None")] : wars);
+        var diplomacy = loaded.Save.Snapshot.Diplomacy;
+        Replace(Diplomacy,
+        [
+            new MetricRow("Allies", Join(diplomacy.Allies.Select(row => row.Tag))),
+            new MetricRow("Subjects", Join(diplomacy.Subjects.Select(row => $"{row.Tag}:{row.SubjectType}"))),
+            new MetricRow("Rivals", Join(diplomacy.Rivals.Select(row => row.Tag))),
+            new MetricRow("Overlord", diplomacy.Overlord?.Tag ?? "—"),
+        ]);
+        BindGoal();
+        BindHealth(loaded.Metrics);
+        allEvents = loaded.Events;
+        EventsError = loaded.EventsError;
+        BindEvents();
+        suppressSavePick = true;
+        Replace(RecentSaves, loaded.Recent.Select(save => save.FileName));
+        OlderSave = loaded.Comparison?.Older.Save.FileName ?? loaded.Recent.ElementAtOrDefault(1)?.FileName;
+        NewerSave = loaded.Comparison?.Newer.Save.FileName ?? loaded.Recent.ElementAtOrDefault(0)?.FileName;
+        suppressSavePick = false;
+        BindComparison(loaded.Comparison, loaded.ComparisonError);
+    }
+
+    private void ClearData()
+    {
+        HasData = false;
+        metrics = null;
+        saveWriteTimeUtc = null;
+        saveName = null;
+        inGameDate = null;
+        DataAge = "No save loaded";
+        IronmanText = null;
+        KeyMetrics.Clear();
+        Wars.Clear();
+        Diplomacy.Clear();
+        GoalChecks.Clear();
+        HealthAlerts.Clear();
+        OverlayAlerts.Clear();
+        ComparisonMetrics.Clear();
+        ComparisonLists.Clear();
+        Events.Clear();
+        RecentSaves.Clear();
+        allEvents = [];
+        ComparisonError = null;
+        EventsError = null;
+    }
+
+    private void BindGoal()
+    {
+        GoalChecks.Clear();
+        if (SelectedGoal is null || metrics is null) return;
+        foreach (var check in SelectedGoal.Checks)
+        {
+            var result = check.Evaluate(metrics);
+            GoalChecks.Add(new(check.Id, check.Title, result.Outcome.ToString(), check.Tip, null));
+        }
+    }
+
+    private void BindHealth(IReadOnlyDictionary<string, double?> values)
+    {
+        var rows = Eu5Rules.Health.Select(rule =>
+        {
+            var result = rule.Evaluate(values);
+            return new RuleRow(rule.Id, rule.Title, result.Outcome.ToString(), rule.Tip, rule.Severity?.ToString());
+        }).OrderBy(row => row.Outcome == nameof(Eu5RuleOutcome.Failed) ? 0 : 1)
+            .ThenBy(row => row.Severity switch { "Critical" => 0, "Warning" => 1, "Info" => 2, _ => 3 }).ToArray();
+        Replace(HealthAlerts, rows);
+        Replace(OverlayAlerts, rows.Where(row => row.Outcome == nameof(Eu5RuleOutcome.Failed)).Take(5));
+    }
+
+    private void BindEvents()
+    {
+        Events.Clear();
+        IEnumerable<GameLogEvent> rows = allEvents;
+        if (SelectedEventCategory is not "All"
+            && Enum.TryParse<GameLogEventCategory>(SelectedEventCategory, out var category))
+            rows = rows.Where(item => item.Category == category);
+        foreach (var item in rows)
+            Events.Add(new(item.Category.ToString(), item.RawText));
+    }
+
+    private void BindComparison(Eu5SaveComparisonResult? comparison, string? error)
+    {
+        ComparisonError = error;
+        ComparisonMetrics.Clear();
+        ComparisonLists.Clear();
+        if (comparison is null) return;
+        foreach (var row in comparison.Metrics)
+            ComparisonMetrics.Add(new MetricRow(row.Metric, $"{Format(row.Before)} → {Format(row.After)} ({Signed(row.Change)})"));
+        ComparisonLists.Add(new("Wars", Join(comparison.Wars.Added), Join(comparison.Wars.Removed)));
+        ComparisonLists.Add(new("Allies", Join(comparison.Allies.Added), Join(comparison.Allies.Removed)));
+        ComparisonLists.Add(new("Subjects", Join(comparison.Subjects.Added), Join(comparison.Subjects.Removed)));
+        ComparisonLists.Add(new("Rivals", Join(comparison.Rivals.Added), Join(comparison.Rivals.Removed)));
+    }
+
+    private async Task CompareSelectedAsync()
+    {
+        if (OlderSave is null || NewerSave is null || !HasData) return;
+        try
+        {
+            var comparison = await Task.Run(() => Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave));
+            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(comparison, null));
+        }
+        catch (Exception exception)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(null, exception.Message));
+        }
+    }
+
+    private async Task SendPromptAsync(string? playbook, Eu5Goal? goal)
+    {
+        if (playbook is null)
+        {
+            AgentError = "No playbook is selected.";
+            return;
+        }
+        try
+        {
+            await context.SendToAgentAsync(BuildPrompt(playbook, goal));
+            AgentError = null;
+        }
+        catch (Exception exception)
+        {
+            AgentError = exception.Message;
+        }
+    }
+
+    internal string BuildPrompt(string playbook, Eu5Goal? goal)
+    {
+        var lines = new List<string>
+        {
+            "Advise from the EU5 advisor skill.",
+            $"Use playbook: {playbook}.",
+            $"Data age: {DataAge}."
+        };
+        if (goal is not null)
+        {
+            lines.Add($"Selected goal: {goal.Title} ({goal.Id}).");
+            foreach (var row in GoalChecks.Where(item => item.Outcome != nameof(Eu5RuleOutcome.Passed)))
+                lines.Add($"{row.Outcome}: {row.Title}. {row.Tip}");
+        }
+        return string.Join('\n', lines);
+    }
+
+    private void RefreshAgeText()
+    {
+        if (saveName is null || saveWriteTimeUtc is null || inGameDate is null)
+        {
+            DataAge = "No save loaded";
+            return;
+        }
+        var age = DateTimeOffset.UtcNow - saveWriteTimeUtc.Value;
+        var ago = age.TotalMinutes < 2 ? $"{Math.Max(0, (int)age.TotalSeconds)}s ago"
+            : age.TotalHours < 2 ? $"{(int)age.TotalMinutes} min ago"
+            : $"{(int)age.TotalHours} h ago";
+        DataAge = $"{saveName} · {inGameDate} · written {ago}";
+    }
+
+    private static MetricRow Row(Eu5MetricDefinition metric, double? value) => new(metric.Title, Format(value));
+
+    private static string Format(double? value) =>
+        value is { } number ? number.ToString("0.##", CultureInfo.InvariantCulture) : "—";
+
+    private static string Signed(double value) =>
+        (value >= 0 ? "+" : "") + value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Join(IEnumerable<string> values)
+    {
+        var list = values.ToArray();
+        return list.Length == 0 ? "—" : string.Join(", ", list);
+    }
+
+    private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
+    {
+        target.Clear();
+        foreach (var item in items) target.Add(item);
+    }
+
+    private sealed record Loaded(
+        Eu5SaveSnapshot Save,
+        IReadOnlyDictionary<string, double?> Metrics,
+        string GameStatus,
+        IReadOnlyList<GameLogEvent> Events,
+        string? EventsError,
+        IReadOnlyList<Eu5SaveInfo> Recent,
+        Eu5SaveComparisonResult? Comparison,
+        string? ComparisonError);
+}

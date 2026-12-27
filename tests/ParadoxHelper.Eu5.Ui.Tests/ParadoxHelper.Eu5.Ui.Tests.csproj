@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5.Ui\ParadoxHelper.Eu5.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\ParadoxHelper.Eu5.Tests\Snapshot\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Snapshot\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\ParadoxHelper.Eu5.Tests\Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Logs\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\..\tools\rakaly\rakaly.exe" CopyToOutputDirectory="PreserveNewest" Link="rakaly\rakaly.exe" Condition="Exists('..\..\tools\rakaly\rakaly.exe')" />
+  </ItemGroup>
+</Project>

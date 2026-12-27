@@ -1,0 +1,59 @@
+using ParadoxHelper.Eu5.Snapshot;
+
+namespace ParadoxHelper.Eu5.Analysis;
+
+/// <summary>Named metric read from a snapshot. <see cref="Read"/> returns null when the snapshot lacks the data.</summary>
+public sealed record Eu5MetricDefinition(string Id, string Title, Func<Eu5Snapshot, double?> Read);
+
+/// <summary>Fixed metric set used by goals, health rules, the dashboard and save comparison. Documented in docs/eu5-goals.md.</summary>
+public static class Eu5Metrics
+{
+    public static IReadOnlyList<Eu5MetricDefinition> All { get; } =
+    [
+        new("treasury", "Treasury", s => s.Player.Finances.Treasury),
+        new("income", "Monthly income", s => s.Player.Finances.Income),
+        new("expenses", "Monthly expenses", s => s.Player.Finances.Expenses),
+        new("balance", "Monthly balance", s => s.Player.Finances.Income - s.Player.Finances.Expenses),
+        new("debt", "Debt", s => s.Player.Finances.Debt),
+        new("loanCount", "Loans", s => s.Player.Finances.LoanCount),
+        new("inflation", "Inflation", s => s.Player.Finances.Inflation),
+        new("stability", "Stability", s => s.Player.Stability),
+        new("prestige", "Prestige", s => s.Player.Prestige),
+        new("governmentPower", "Government power", s => s.Player.Government.GovernmentPower),
+        new("manpower", "Manpower", s => s.Player.Military.Manpower),
+        new("maxManpower", "Max manpower", s => s.Player.Military.MaxManpower),
+        new("manpowerRatio", "Manpower ratio", s => Ratio(s.Player.Military.Manpower, s.Player.Military.MaxManpower)),
+        new("sailors", "Sailors", s => s.Player.Military.Sailors),
+        new("maxSailors", "Max sailors", s => s.Player.Military.MaxSailors),
+        new("expectedArmySize", "Expected army size", s => s.Player.Military.ExpectedArmySize),
+        new("expectedNavySize", "Expected navy size", s => s.Player.Military.ExpectedNavySize),
+        new("warExhaustion", "War exhaustion", s => s.Player.Military.WarExhaustion),
+        new("activeWars", "Active wars", s => s.Wars.Count),
+        new("allies", "Allies", s => s.Diplomacy.Allies.Count),
+        new("subjects", "Subjects", s => s.Diplomacy.Subjects.Count),
+        new("rivals", "Rivals", s => s.Diplomacy.Rivals.Count),
+        new("population", "Population", s => s.Player.Population),
+        new("locationCount", "Locations", s => s.Player.LocationCount),
+        new("lowestEstateSatisfaction", "Lowest estate satisfaction", LowestEstate),
+    ];
+
+    private static readonly Dictionary<string, Eu5MetricDefinition> ById = All.ToDictionary(m => m.Id, StringComparer.Ordinal);
+
+    public static bool IsKnown(string id) => ById.ContainsKey(id);
+
+    public static Eu5MetricDefinition Get(string id) => ById.TryGetValue(id, out var metric)
+        ? metric : throw new ArgumentException($"Unknown EU5 metric '{id}'.", nameof(id));
+
+    public static IReadOnlyDictionary<string, double?> Compute(Eu5Snapshot snapshot) =>
+        All.ToDictionary(m => m.Id, m => m.Read(snapshot), StringComparer.Ordinal);
+
+    private static double? Ratio(double? value, double? max) => value is null || max is null or <= 0 ? null : value / max;
+
+    private static double? LowestEstate(Eu5Snapshot snapshot)
+    {
+        double? min = null;
+        foreach (var estate in snapshot.Estates)
+            if (estate.Satisfaction is { } value && (min is null || value < min)) min = value;
+        return min;
+    }
+}
