@@ -4,7 +4,7 @@ Wiki: [Economy](https://eu5.paradoxwikis.com/Economy); [Patch 1.4](https://eu5.p
 
 ## Check
 
-`eu5_get_status` then `eu5_get_finances`. Always read **`dataAge`** (`saveName`, `inGameDate`, `ageSeconds`) and tell the player. Add `eu5_get_estates` for tax vs satisfaction; `eu5_get_market` for food and goods.
+`eu5_get_status` then `eu5_get_finances`. If status has **`snapshotError`**, report that text and stop. Else quote **`dataAge`**. Add `eu5_get_estates` for tax vs satisfaction; `eu5_get_market` for food and goods.
 
 | JSON | Tool |
 |---|---|
@@ -12,7 +12,7 @@ Wiki: [Economy](https://eu5.paradoxwikis.com/Economy); [Patch 1.4](https://eu5.p
 | `incomeBreakdown[]` (`name`, `amount`) | last-month tax/tariff/trade keys; **non-exhaustive** |
 | `maintenanceBreakdown[]` | partial vs `expenses` |
 | `debt`, `loanCount`, `inflation` | |
-| `foodPrice`, `goods[]` (`name`,`price`,`supply`,`demand`), `producedGoods[]` | `eu5_get_market`; `data` omitted if no capital market |
+| `foodPrice`, `goods[]` (`name`,`price`,`supply`,`demand`), `producedGoods[]` | `eu5_get_market`; `data` always present, market fields omitted if no capital join |
 
 If a key is omitted, say **missing**, not 0. `loanCount` is not on compare-saves.
 

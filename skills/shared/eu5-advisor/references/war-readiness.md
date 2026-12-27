@@ -4,7 +4,7 @@ Wiki: [Warfare](https://eu5.paradoxwikis.com/Warfare), [Military](https://eu5.pa
 
 ## Check
 
-`eu5_get_status`, `eu5_get_military`, `eu5_get_wars`. Quote **`dataAge`**. Add `eu5_get_diplomacy`; `eu5_find_country` with `query` (tag, or player name only); `eu5_get_estates` before levies.
+`eu5_get_status`, then `eu5_get_military`. If **`snapshotError`**, report it and stop. Else quote **`dataAge`**. `eu5_find_country` (`query`) for a tag or the player name. Call `eu5_get_wars` when you need scores, sides, or participants — not because `atWar` is untrustworthy. Add `eu5_get_diplomacy`; `eu5_get_estates` before levies.
 
 | JSON | Notes |
 |---|---|
@@ -13,7 +13,7 @@ Wiki: [Warfare](https://eu5.paradoxwikis.com/Warfare), [Military](https://eu5.pa
 | `unitCount` | Land **and** navy stacks mixed |
 | `subunitCount`, `warExhaustion` | |
 | Wars | Active player wars only: `name`, `originalAttackerTag`, `originalDefenderTag`, `attackerScore`, `defenderScore`, participants `tag`/`side`/`status`/`score[]`/`participation` |
-| `eu5_find_country` | `tag`, `treasury`, `population`, expected sizes, `locationCount`, `rival`, `atWar`. `name` **only** for the player row |
+| `eu5_find_country` | `tag`, expected sizes, `locationCount`, `atWar`. Player: real `atWar`, **`rival` omitted**, `name` only. Others: `rival`; `atWar` = active war **with the player** |
 
 Scores omitted when the save has none. `participation` is the sum of named `score` amounts (not `JoiningWar` alone).
 

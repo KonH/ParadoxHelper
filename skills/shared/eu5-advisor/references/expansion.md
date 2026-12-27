@@ -4,7 +4,7 @@ Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy) (antagonism), [Warfare
 
 ## Check
 
-`eu5_get_status`, `eu5_get_country_overview`, `eu5_get_diplomacy`, `eu5_get_wars`. Quote **`dataAge`**. `eu5_get_recent_events` (`category` e.g. `WarDeclared`/`Colonisation`, `limit`) is **log**, not a save — **no `dataAge`**; say that. `eu5_find_country` (`query`) for a target **tag**.
+`eu5_get_status`, `eu5_get_country_overview`, `eu5_get_diplomacy`, `eu5_get_wars`. If **`snapshotError`**, report it and stop. Else quote **`dataAge`**. `eu5_get_recent_events`: `category` **name** only (e.g. `WarDeclared`), `limit` 1–500; world log, **no `dataAge`**. `eu5_find_country` (`query`) for a target **tag** (`atWar` = war with the player; player `rival` omitted).
 
 | JSON | Notes |
 |---|---|
