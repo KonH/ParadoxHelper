@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using ParadoxHelper.Core.Agents;
 
@@ -11,7 +12,9 @@ public static class ClaudeCommands
         var name = OperatingSystem.IsWindows() ? "claude.exe" : "claude";
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
-            var path = Path.Combine(directory.Trim('"'), name);
+            var candidate = directory.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(candidate) || !Path.IsPathFullyQualified(candidate)) continue;
+            var path = Path.Combine(candidate, name);
             if (File.Exists(path)) return path;
         }
         var native = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", name);
@@ -23,7 +26,9 @@ public static class ClaudeCommands
         var info = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
-            RedirectStandardError = true, CreateNoWindow = true
+            RedirectStandardError = true, CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false)
         };
         if (workingDirectory is not null) info.WorkingDirectory = workingDirectory;
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
@@ -39,7 +44,7 @@ public static class ClaudeCommands
         try { await process.WaitForExitAsync(cancellationToken); }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         var stderr = await error;
-        if (process.ExitCode != 0) throw new InvalidOperationException($"Claude exited with code {process.ExitCode}: {await output}\nStderr: {stderr}");
+        if (process.ExitCode != 0) throw new ClaudeCommandException(process.ExitCode, await output, stderr);
         return await output;
     }
 

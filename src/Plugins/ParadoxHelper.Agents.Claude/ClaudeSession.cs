@@ -12,18 +12,27 @@ public sealed class ClaudeSession : IAgentSession
     private readonly string temporaryDirectory;
     private readonly StringBuilder stderr = new();
     private readonly Task drainError;
+    private readonly Task processExit;
     private readonly SemaphoreSlim turn = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
-    private bool disposed;
+    private readonly object processGate = new();
     private readonly Action<string>? observeLine;
+    private Exception? failure;
+    private volatile bool disposed;
+    private bool processDisposed;
+    private int? exitCode;
+    private Task? disposeTask;
 
     internal ClaudeSession(ProcessStartInfo startInfo, string temporaryDirectory, Action<string>? observeLine = null)
     {
         this.temporaryDirectory = temporaryDirectory;
         this.observeLine = observeLine;
         process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Claude Code.");
+        processExit = process.WaitForExitAsync();
         drainError = DrainErrorAsync();
     }
+
+    internal int ProcessId => process.Id;
 
     private async Task DrainErrorAsync()
     {
@@ -31,12 +40,30 @@ public sealed class ClaudeSession : IAgentSession
             lock (stderr) stderr.AppendLine(line);
     }
 
+    private void RememberFailure(Exception cause) => Interlocked.CompareExchange(ref failure, cause, null);
+
+    private async Task StopAsync()
+    {
+        lock (processGate)
+        {
+            if (!processDisposed && !process.HasExited)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+            }
+        }
+        await processExit;
+        lock (processGate) { if (!processDisposed) exitCode = process.ExitCode; }
+        await drainError;
+    }
+
     private async Task<InvalidOperationException> FailureAsync(string message, Exception? cause = null)
     {
-        if (!process.HasExited) process.Kill(entireProcessTree: true);
-        await process.WaitForExitAsync();
-        await drainError;
-        lock (stderr) return new InvalidOperationException($"{message}\nExit code: {process.ExitCode}\nStderr: {stderr}", cause);
+        await StopAsync();
+        InvalidOperationException exception;
+        lock (stderr) exception = new InvalidOperationException($"{message}\nExit code: {exitCode}\nStderr: {stderr}", cause);
+        RememberFailure(exception);
+        return exception;
     }
 
     private async Task WriteAsync(string message, CancellationToken cancellationToken)
@@ -50,15 +77,20 @@ public sealed class ClaudeSession : IAgentSession
             await process.StandardInput.FlushAsync(cancellationToken);
         }
         catch (IOException ex) { throw await FailureAsync("Could not send message to Claude.", ex); }
+        catch (OperationCanceledException ex) { RememberFailure(ex); throw; }
     }
 
     private async Task<IReadOnlyList<AgentEvent>> ReadAsync(ClaudeStreamParser parser, CancellationToken cancellationToken)
     {
-        var line = await process.StandardOutput.ReadLineAsync(cancellationToken);
-        if (line is null) throw await FailureAsync("Claude exited unexpectedly.");
-        observeLine?.Invoke(line);
-        try { return parser.Parse(line); }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException)
+        try
+        {
+            var line = await process.StandardOutput.ReadLineAsync(cancellationToken);
+            if (line is null) throw new EndOfStreamException("Claude exited unexpectedly.");
+            observeLine?.Invoke(line);
+            return parser.Parse(line);
+        }
+        catch (OperationCanceledException ex) { RememberFailure(ex); throw; }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException or IOException)
         {
             throw await FailureAsync($"Invalid Claude stream: {ex.Message}", ex);
         }
@@ -67,14 +99,17 @@ public sealed class ClaudeSession : IAgentSession
     public async IAsyncEnumerable<AgentEvent> SendAsync(string message, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        if (failure is { } previous) throw new InvalidOperationException($"Claude session ended: {previous.Message}", previous);
         if (!await turn.WaitAsync(0, cancellationToken)) throw new InvalidOperationException("A Claude turn is already in progress.");
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+        CancellationTokenSource? linked = null;
         var completed = false;
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
             await WriteAsync(message, linked.Token);
             var parser = new ClaudeStreamParser();
-            while (!completed)
+            while (!completed && !disposed)
             {
                 foreach (var evt in await ReadAsync(parser, linked.Token))
                 {
@@ -85,27 +120,38 @@ public sealed class ClaudeSession : IAgentSession
         }
         finally
         {
-            // An interrupted turn cannot safely share its unread output with a later turn.
-            if (!completed && !process.HasExited) process.Kill(entireProcessTree: true);
+            // Unread turn output cannot safely be shared with another turn.
+            if (!completed)
+            {
+                if (!disposed) RememberFailure(new InvalidOperationException(linked?.IsCancellationRequested == true
+                    ? "Claude turn was canceled." : "Claude turn ended before completion."));
+                await StopAsync();
+            }
+            linked?.Dispose();
             turn.Release();
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (disposed) return;
-        disposed = true;
-        await lifetime.CancelAsync();
-        await turn.WaitAsync();
-        try
+        lock (processGate)
         {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-            await drainError;
-            process.Dispose();
-            Directory.Delete(temporaryDirectory, recursive: true);
+            disposed = true;
+            disposeTask ??= DisposeCoreAsync();
+            return new ValueTask(disposeTask);
         }
-        finally { turn.Release(); }
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await lifetime.CancelAsync();
+        await StopAsync();
+        lock (processGate)
+        {
+            process.Dispose();
+            processDisposed = true;
+        }
+        Directory.Delete(temporaryDirectory, recursive: true);
+        lifetime.Dispose();
     }
 }
-

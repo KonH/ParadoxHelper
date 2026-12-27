@@ -45,7 +45,8 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
     }
 }
 
-internal sealed class ClaudeConnectionCheck(string name, bool authentication, string? executable) : IConnectionCheck
+internal sealed class ClaudeConnectionCheck(string name, bool authentication, string? executable,
+    Func<IReadOnlyList<string>, System.Diagnostics.ProcessStartInfo>? command = null) : IConnectionCheck
 {
     public string Name => name;
 
@@ -53,11 +54,14 @@ internal sealed class ClaudeConnectionCheck(string name, bool authentication, st
     {
         try
         {
-            var output = await ClaudeCommands.RunAsync(ClaudeCommands.Create(executable ?? ClaudeCommands.FindExecutable(),
-                authentication ? ["auth", "status"] : ["--version"]), cancellationToken);
+            IReadOnlyList<string> arguments = authentication ? ["auth", "status"] : ["--version"];
+            var info = command is null ? ClaudeCommands.Create(executable ?? ClaudeCommands.FindExecutable(), arguments) : command(arguments);
+            var output = await ClaudeCommands.RunAsync(info, cancellationToken);
             if (!authentication) return new(CheckStatus.Ok, output.Trim());
             using var document = JsonDocument.Parse(output);
-            return document.RootElement.GetProperty("loggedIn").GetBoolean()
+            if (!document.RootElement.TryGetProperty("loggedIn", out var loggedIn) || loggedIn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return new(CheckStatus.Failed, "Claude auth status did not return a boolean loggedIn field.");
+            return loggedIn.GetBoolean()
                 ? new(CheckStatus.Ok, "Claude Code is authenticated.")
                 : new(CheckStatus.Failed, "Claude Code is not authenticated. Run claude auth login.");
         }

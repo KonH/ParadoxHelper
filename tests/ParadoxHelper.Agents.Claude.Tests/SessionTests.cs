@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using ParadoxHelper.Core.Agents;
 
 namespace ParadoxHelper.Agents.Claude.Tests;
@@ -10,7 +11,7 @@ public sealed class SessionTests : IDisposable
     private ClaudeSession Start(string script)
     {
         var scriptPath = Path.Combine(root, Guid.NewGuid() + ".ps1");
-        File.WriteAllText(scriptPath, script);
+        File.WriteAllText(scriptPath, "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n" + script, new UTF8Encoding(true));
         var temporary = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString())).FullName;
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
         return new ClaudeSession(ClaudeCommands.Create(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath], root), temporary);
@@ -30,6 +31,11 @@ public sealed class SessionTests : IDisposable
         });
         Assert.Contains(expected, exception.Message);
         Assert.Contains("diagnostic evidence", exception.Message);
+        if (output == "exit 17") Assert.Contains("Exit code: 17", exception.Message);
+        var next = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Collect(session, "next"));
+        Assert.Contains("Claude session ended", next.Message);
+        Assert.Contains(expected, next.Message);
+        Assert.Same(exception, next.InnerException);
     }
 
     [Fact]
@@ -44,6 +50,7 @@ public sealed class SessionTests : IDisposable
             '{"type":"result","subtype":"success","is_error":false}'
             [Console]::In.ReadLine() | Out-Null
             """);
+        using var child = Process.GetProcessById(session.ProcessId);
         try
         {
             var first = await Collect(session, "one");
@@ -54,6 +61,7 @@ public sealed class SessionTests : IDisposable
             Assert.IsType<AgentTurnCompletedEvent>(second[^1]);
         }
         finally { await session.DisposeAsync(); }
+        Assert.True(child.HasExited);
         Assert.Empty(Directory.GetDirectories(root));
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await Collect(session, "third"));
     }
@@ -67,6 +75,93 @@ public sealed class SessionTests : IDisposable
         {
             await foreach (var _ in session.SendAsync("hello", timeout.Token)) { }
         });
+        var next = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Collect(session, "next"));
+        Assert.IsAssignableFrom<OperationCanceledException>(next.InnerException);
+    }
+
+    [Fact]
+    public async Task DisposeFromLoopBodyDoesNotWaitForEnumerator()
+    {
+        await using var session = Start("""
+            [Console]::In.ReadLine() | Out-Null
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}'
+            Start-Sleep -Seconds 120
+            """);
+        using var child = Process.GetProcessById(session.ProcessId);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await foreach (var _ in session.SendAsync("hello", timeout.Token))
+        {
+            await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+            break;
+        }
+        Assert.True(child.HasExited);
+        Assert.Empty(Directory.GetDirectories(root));
+    }
+
+    [Fact]
+    public async Task EarlyBreakStopsProcessAndRetainsCause()
+    {
+        await using var session = Start("""
+            [Console]::In.ReadLine() | Out-Null
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}'
+            Start-Sleep -Seconds 120
+            """);
+        using var child = Process.GetProcessById(session.ProcessId);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await foreach (var _ in session.SendAsync("hello", timeout.Token)) break;
+        Assert.True(child.HasExited);
+        var next = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Collect(session, "next"));
+        Assert.Contains("ended before completion", next.Message);
+    }
+
+    [Fact]
+    public async Task ConcurrentSendIsRejectedWithoutFaultingCurrentTurn()
+    {
+        await using var session = Start("""
+            [Console]::In.ReadLine() | Out-Null
+            '{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}'
+            '{"type":"result","subtype":"success","is_error":false}'
+            [Console]::In.ReadLine() | Out-Null
+            """);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var first = session.SendAsync("first", timeout.Token).GetAsyncEnumerator();
+        Assert.True(await first.MoveNextAsync());
+        var second = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Collect(session, "second"));
+        Assert.Contains("already in progress", second.Message);
+        Assert.True(await first.MoveNextAsync());
+        Assert.IsType<AgentTurnCompletedEvent>(first.Current);
+        Assert.False(await first.MoveNextAsync());
+    }
+
+    [Fact]
+    public async Task PipesRoundTripNonAsciiWithExplicitUtf8()
+    {
+        var script = Path.Combine(root, "unicode.ps1");
+        File.WriteAllText(script, """
+            [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+            [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            $value = [Console]::In.ReadLine()
+            [Console]::Out.WriteLine($value)
+            [Console]::Error.WriteLine($value)
+            """);
+        var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var info = ClaudeCommands.Create(executable, ["-NoProfile", "-NonInteractive", "-File", script]);
+        foreach (var encoding in new[] { info.StandardInputEncoding, info.StandardOutputEncoding, info.StandardErrorEncoding })
+        {
+            Assert.Equal(Encoding.UTF8.CodePage, encoding!.CodePage);
+            Assert.Empty(encoding.GetPreamble());
+        }
+        using var child = Process.Start(info)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        const string text = "Živela Srbija — 日本語 — Привет";
+        await child.StandardInput.WriteLineAsync(text);
+        child.StandardInput.Close();
+        var stdout = child.StandardOutput.ReadToEndAsync(timeout.Token);
+        var stderr = child.StandardError.ReadToEndAsync(timeout.Token);
+        await child.WaitForExitAsync(timeout.Token);
+        Assert.Equal(0, child.ExitCode);
+        Assert.Equal(text, (await stdout).Trim());
+        Assert.Equal(text, (await stderr).Trim());
     }
 
     private static async Task<List<AgentEvent>> Collect(IAgentSession session, string message)

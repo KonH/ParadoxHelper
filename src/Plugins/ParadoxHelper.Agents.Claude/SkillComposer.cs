@@ -39,8 +39,15 @@ public static class SkillComposer
             }
         }
         var previous = OwnedSkills(destination);
+        foreach (var skill in skills)
+        {
+            var target = Path.Combine(destination, skill);
+            if ((Directory.Exists(target) || File.Exists(target)) && !previous.Contains(skill, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Skill destination is not owned by ParadoxHelper: {target}");
+        }
         Directory.CreateDirectory(destination);
-        foreach (var skill in previous.Concat(skills).Distinct(StringComparer.OrdinalIgnoreCase))
+        WriteManifest(destination, previous.Concat(skills).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        foreach (var skill in previous)
         {
             var target = Path.Combine(destination, skill);
             if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
@@ -51,7 +58,18 @@ public static class SkillComposer
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
         }
-        File.WriteAllText(Path.Combine(destination, Manifest), JsonSerializer.Serialize(skills));
+        WriteManifest(destination, skills);
+    }
+
+    private static void WriteManifest(string destination, string[] skills)
+    {
+        var staging = Path.Combine(destination, $"{Manifest}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(staging, JsonSerializer.Serialize(skills));
+            File.Move(staging, Path.Combine(destination, Manifest), overwrite: true);
+        }
+        finally { if (File.Exists(staging)) File.Delete(staging); }
     }
 
     public static void Remove(string destination)
