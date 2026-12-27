@@ -41,17 +41,26 @@ public sealed class Eu5AdvisorLiveTests(ITestOutputHelper output)
             {
                 var names = SkillNames(init.RootElement);
                 output.WriteLine($"init skills: {string.Join(", ", names)}");
-                output.WriteLine($"composed SKILL.md: {composed}");
-                var evidence =
-                    "eu5-advisor missing from init skills under current isolation flags. " +
-                    "ClaudeAgentPlugin composes into {workingDirectory}/.claude/skills. " +
-                    "ClaudeCommands.SessionArguments passes --setting-sources \"\" which excludes project settings; " +
-                    "project skills in .claude/skills are not in the init list. " +
-                    $"init skills=[{string.Join(", ", names)}]";
-                Assert.True(names.Contains("eu5-advisor", StringComparer.OrdinalIgnoreCase), evidence);
+                Assert.Contains("eu5-advisor", names);
+                var bundled = BundledFixtureSkills();
+                Assert.Equal(bundled.Order(StringComparer.Ordinal), names.Where(n => n != "eu5-advisor").Order(StringComparer.Ordinal));
+                if (init.RootElement.TryGetProperty("plugins", out var plugins) && plugins.ValueKind == JsonValueKind.Array)
+                    foreach (var pluginEntry in plugins.EnumerateArray())
+                    {
+                        var path = pluginEntry.TryGetProperty("path", out var p) ? p.GetString() : null;
+                        var source = pluginEntry.TryGetProperty("source", out var s) ? s.GetString() : null;
+                        Assert.True(path == "builtin" || source?.Contains("@builtin", StringComparison.Ordinal) == true, source);
+                    }
             }
         }
         finally { System.IO.Directory.Delete(root, true); }
+    }
+
+    private static string[] BundledFixtureSkills()
+    {
+        var line = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "haiku-two-turns.jsonl")).First();
+        using var document = JsonDocument.Parse(line);
+        return [.. SkillNames(document.RootElement)];
     }
 
     private static List<string> SkillNames(JsonElement root)

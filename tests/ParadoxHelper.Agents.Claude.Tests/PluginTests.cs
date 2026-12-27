@@ -94,12 +94,28 @@ public sealed class PluginTests : IDisposable
         Assert.Contains("mcp__paradox-helper", args);
         Assert.Contains("Read,Glob,Grep,Skill", args);
         Assert.DoesNotContain("Bash", args);
-        Assert.Contains("--restricted", args);
+        Assert.DoesNotContain("--restricted", args);
         var sourcesIndex = args.ToList().IndexOf("--setting-sources");
         Assert.True(sourcesIndex >= 0);
-        Assert.Equal("", args[sourcesIndex + 1]);
+        Assert.Equal("project", args[sourcesIndex + 1]);
         Assert.Contains("--no-session-persistence", args);
         Assert.Contains("haiku", args);
+    }
+
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("settings.local.json")]
+    public async Task SessionStartFailsWhenWorkspaceHasForeignSettings(string file)
+    {
+        Skills();
+        var workspace = Path.Combine(root, "workspace");
+        Directory.CreateDirectory(Path.Combine(workspace, ".claude"));
+        File.WriteAllText(Path.Combine(workspace, ".claude", file), "{}");
+        var plugin = new ClaudeAgentPlugin(Path.Combine(root, "missing.exe"), null);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            plugin.StartSessionAsync(new AgentSessionOptions(workspace, [], Source), CancellationToken.None));
+        Assert.Contains(file, exception.Message);
+        Assert.Contains("composed skills", exception.Message);
     }
 
     [Fact]
