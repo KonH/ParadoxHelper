@@ -1,7 +1,9 @@
 namespace ParadoxHelper.Eu5.Logs;
 
-public readonly record struct GameDate(int Year, int Month = 1, int Day = 1)
+public readonly record struct GameDate(int Year, int? Month, int? Day)
 {
+    public static GameDate FromYear(int year) => new(year, null, null);
+
     public static bool TryParseFromNewYear(string message, out GameDate date)
     {
         date = default;
@@ -12,7 +14,7 @@ public readonly record struct GameDate(int Year, int Month = 1, int Day = 1)
         if (!int.TryParse(message[prefix.Length..].Trim(), out var year))
             return false;
 
-        date = new GameDate(year);
+        date = FromYear(year);
         return true;
     }
 
