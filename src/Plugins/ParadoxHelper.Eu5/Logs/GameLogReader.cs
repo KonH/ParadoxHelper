@@ -3,19 +3,20 @@ namespace ParadoxHelper.Eu5.Logs;
 public sealed class GameLogReader
 {
     private readonly IncrementalLogTailer _tailer;
-    private readonly GameLogLineParser _parser;
+    private GameLogLineParser _parser = new();
 
-    public GameLogReader(IncrementalLogTailer? tailer = null, GameLogLineParser? parser = null)
-    {
-        _tailer = tailer ?? new IncrementalLogTailer();
-        _parser = parser ?? new GameLogLineParser();
-    }
-
-    public GameLogLineParser Parser => _parser;
-
-    public IReadOnlyList<GameLogEvent> ReadNewEvents(string? gameLogPath = null)
+    public GameLogReader(string? gameLogPath = null, IncrementalLogTailer? tailer = null)
     {
         var path = gameLogPath ?? Eu5LogsPaths.GameLogPath;
-        return _parser.ParseLines(_tailer.ReadNewLines(path));
+        _tailer = tailer ?? new IncrementalLogTailer(path);
+    }
+
+    public IReadOnlyList<GameLogEvent> ReadNewEvents()
+    {
+        var read = _tailer.ReadNewLines();
+        if (read.Restarted)
+            _parser = new GameLogLineParser();
+
+        return _parser.ParsePhysicalLines(read.Lines);
     }
 }

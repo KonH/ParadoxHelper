@@ -27,22 +27,22 @@ public sealed class DebugLogStateParserTests
     }
 
     [Fact]
-    public void Detects_loading_when_entering_game_from_main_menu()
+    public void Ignores_callback_and_started_lines_without_changing_phase_from_commit()
     {
         var parser = new DebugLogStateParser();
         var lines = File.ReadAllLines(FixturePath);
 
-        parser.ApplyLines(lines.Take(5));
+        parser.ApplyLines(lines.Take(7));
         Assert.Equal(Eu5GamePhase.Loading, parser.Phase);
     }
 
     [Fact]
-    public void Detects_in_game_after_main_menu_to_game_commit()
+    public void Detects_in_game_after_commit_to_game()
     {
         var parser = new DebugLogStateParser();
         var lines = File.ReadAllLines(FixturePath);
 
-        parser.ApplyLines(lines.Take(6));
+        parser.ApplyLines(lines.Take(8));
         Assert.Equal(Eu5GamePhase.InGame, parser.Phase);
     }
 
@@ -50,7 +50,17 @@ public sealed class DebugLogStateParserTests
     public void Returns_to_main_menu_after_exiting_game()
     {
         var parser = new DebugLogStateParser();
-        parser.ApplyLines(File.ReadAllLines(FixturePath));
+        var lines = File.ReadAllLines(FixturePath);
+
+        parser.ApplyLines(lines.Take(10));
         Assert.Equal(Eu5GamePhase.MainMenu, parser.Phase);
+    }
+
+    [Fact]
+    public void Ends_in_loading_during_shutdown_sequence()
+    {
+        var parser = new DebugLogStateParser();
+        parser.ApplyLines(File.ReadAllLines(FixturePath));
+        Assert.Equal(Eu5GamePhase.Loading, parser.Phase);
     }
 }
