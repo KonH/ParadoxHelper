@@ -6,7 +6,7 @@ One long-lived process received these two user messages:
 1. Remember codeword PINE. Reply only PINE.
 2. What codeword did I give you? Reply only that word.
 
-Both responses were PINE; each ended with a successful result. Protocol objects retain their original structure, including partial events, assistant snapshots and repeated initialization events. User paths, identifiers and credential expiry are placeholders. No credential contents are recorded.
+Both responses were PINE; each ended with a successful result. Protocol objects retain their original structure, including partial events, assistant snapshots and repeated initialization events. User paths, identifiers and credential expiry are placeholders. Account rate-limit fields and costs use neutral values of the same JSON types. No credential contents are recorded.
 
 The live test uses production session arguments and the existing default Claude Code login. It never calls auth, install or configuration commands. User/project/local settings are excluded; initialization lists only built-in plugins. Administrator-managed policy and built-in customizations remain controlled by Claude Code.
 

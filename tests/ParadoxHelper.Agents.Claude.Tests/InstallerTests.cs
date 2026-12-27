@@ -1,0 +1,129 @@
+namespace ParadoxHelper.Agents.Claude.Tests;
+
+public sealed class InstallerTests : IDisposable
+{
+    private readonly ScriptCli cli = new("""
+        $state = Join-Path $PSScriptRoot 'registered'
+        $skills = Join-Path $PSScriptRoot 'destination/advisor/SKILL.md'
+        Add-Content -Path (Join-Path $PSScriptRoot 'commands.log') -Value (($args -join '|') + ';skills=' + (Test-Path $skills))
+        switch ($args[1]) {
+            'remove' {
+                $failure = Join-Path $PSScriptRoot 'fail-remove'
+                if (Test-Path $failure) {
+                    [Console]::Error.WriteLine((Get-Content $failure -Raw))
+                    exit 1
+                }
+                if (!(Test-Path $state)) {
+                    [Console]::Error.WriteLine('No user-scoped MCP server found with name: paradox-helper')
+                    exit 1
+                }
+                Remove-Item -LiteralPath $state
+            }
+            'add' {
+                if ((Test-Path (Join-Path $PSScriptRoot 'fail-add')) -or (Test-Path $state)) {
+                    [Console]::Error.WriteLine('Registration failed')
+                    exit 2
+                }
+                Set-Content -Path $state -Value 'registered'
+            }
+            default { throw 'Unexpected command' }
+        }
+        """);
+
+    private string Source => Path.Combine(cli.Root, "source");
+    private string Destination => Path.Combine(cli.Root, "destination");
+    private string Mcp => Path.Combine(cli.Root, "mcp.exe");
+    private string Skill => Path.Combine(Destination, "advisor/SKILL.md");
+    private string[] Commands => File.ReadAllLines(Path.Combine(cli.Root, "commands.log"));
+    private ClaudeExternalInstaller Installer => new(cli.Command, Destination);
+
+    public InstallerTests()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "shared/advisor"));
+        Directory.CreateDirectory(Path.Combine(Source, "agents/claude/advisor"));
+        File.WriteAllText(Path.Combine(Source, "shared/advisor/GUIDE.md"), "guide");
+        File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "first");
+        File.WriteAllText(Mcp, "test executable placeholder");
+    }
+
+    [Fact]
+    public async Task ReinstallReplacesRegistrationBeforeComposingAndUninstallIsRepeatable()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "second");
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        Assert.Equal("second", File.ReadAllText(Skill));
+        Assert.Equal([
+            "mcp|remove|--scope|user|paradox-helper;skills=False",
+            $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=False",
+            "mcp|remove|--scope|user|paradox-helper;skills=True",
+            $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=True"
+        ], Commands);
+        await Installer.UninstallAsync(timeout.Token);
+        await Installer.UninstallAsync(timeout.Token);
+        Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
+        Assert.False(Directory.Exists(Path.Combine(Destination, "advisor")));
+        Assert.Equal("mcp|remove|--scope|user|paradox-helper;skills=True", Commands[4]);
+        Assert.Equal("mcp|remove|--scope|user|paradox-helper;skills=False", Commands[5]);
+    }
+
+    [Fact]
+    public async Task FailedAddLeavesSkillsUntouchedAndRetryCompletes()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        var failure = Path.Combine(cli.Root, "fail-add");
+        File.WriteAllText(failure, "fail once");
+        File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "updated");
+        await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
+        Assert.Equal("first", File.ReadAllText(Skill));
+        Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
+        File.Delete(failure);
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        Assert.Equal("updated", File.ReadAllText(Skill));
+        Assert.Equal(6, Commands.Length);
+    }
+
+    [Theory]
+    [InlineData("Access denied")]
+    [InlineData("No MCP server found with name: somebody-else")]
+    public async Task UninstallDoesNotSwallowUnrelatedFailures(string error)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        File.WriteAllText(Path.Combine(cli.Root, "fail-remove"), error);
+        var exception = await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.UninstallAsync(timeout.Token));
+        Assert.Contains(error, exception.Message);
+        Assert.Equal("first", File.ReadAllText(Skill));
+        Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+    }
+
+    [Fact]
+    public async Task UninstallCanResumeAfterRegistrationRemovedButSkillCleanupFailed()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        using (File.Open(Path.Combine(Destination, ".paradox-helper-skills.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await Assert.ThrowsAsync<IOException>(() => Installer.UninstallAsync(timeout.Token));
+        Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
+        Assert.True(File.Exists(Skill));
+        await Installer.UninstallAsync(timeout.Token);
+        Assert.False(File.Exists(Skill));
+        Assert.Equal(4, Commands.Length);
+    }
+
+    [Fact]
+    public async Task InstallCanResumeAfterRegistrationSucceededButSkillCopyFailed()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using (File.Open(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await Assert.ThrowsAsync<IOException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
+        Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        Assert.Equal("first", File.ReadAllText(Skill));
+        Assert.Equal(4, Commands.Length);
+    }
+
+    public void Dispose() => cli.Dispose();
+}

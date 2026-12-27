@@ -58,6 +58,27 @@ public sealed class PluginTests : IDisposable
         Assert.Throws<DirectoryNotFoundException>(() => SkillComposer.Compose(Source, Destination));
 
     [Fact]
+    public void CompositionNeverReplacesForeignFolderEvenIfAnotherSkillIsOwned()
+    {
+        Write("shared/owned/GUIDE.md", "owned");
+        Directory.CreateDirectory(Path.Combine(Source, "agents/claude"));
+        SkillComposer.Compose(Source, Destination);
+        Skills();
+        var foreign = Path.Combine(Destination, "advisor");
+        Directory.CreateDirectory(foreign);
+        File.WriteAllText(Path.Combine(foreign, "personal.md"), "keep me");
+        var manifest = File.ReadAllText(Path.Combine(Destination, ".paradox-helper-skills.json"));
+        var error = Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, Destination));
+        Assert.Contains(foreign, error.Message);
+        Assert.Equal("keep me", File.ReadAllText(Path.Combine(foreign, "personal.md")));
+        Assert.Equal("owned", File.ReadAllText(Path.Combine(Destination, "owned/GUIDE.md")));
+        Assert.Equal(manifest, File.ReadAllText(Path.Combine(Destination, ".paradox-helper-skills.json")));
+        SkillComposer.Remove(Destination);
+        Assert.False(Directory.Exists(Path.Combine(Destination, "owned")));
+        Assert.Equal("keep me", File.ReadAllText(Path.Combine(foreign, "personal.md")));
+    }
+
+    [Fact]
     public void ManifestCannotEscapeDestination()
     {
         Directory.CreateDirectory(Destination);
@@ -163,6 +184,22 @@ public sealed class PluginTests : IDisposable
         Assert.Equal("system", document.RootElement.GetProperty("type").GetString());
         Assert.Equal(document.RootElement.GetProperty("api_message_id").GetString(),
             document.RootElement.GetProperty("begun_message_ids")[0].GetString());
+    }
+
+    [Fact]
+    public void FixtureSanitizerNeutralizesAccountUsageWithoutChangingJsonTypes()
+    {
+        const string line = """{"type":"rate_limit_event","rate_limit_info":{"utilization":0.34,"resetsAt":1798403400,"overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":true,"unifiedWindows":{"five_hour":{"utilization":0.09,"resetsAt":1798588800}}},"total_cost_usd":0.00190982,"modelUsage":{"haiku":{"costUSD":0.00190982,"costBasis":"list"}}}""";
+        using var sanitized = JsonDocument.Parse(Assert.Single(FixtureSanitizer.Sanitize([line], root)));
+        var rate = sanitized.RootElement.GetProperty("rate_limit_info");
+        Assert.Equal(0, rate.GetProperty("utilization").GetDouble());
+        Assert.Equal(0, rate.GetProperty("resetsAt").GetInt64());
+        Assert.Equal("<REDACTED>", rate.GetProperty("overageStatus").GetString());
+        Assert.Equal("<REDACTED>", rate.GetProperty("overageDisabledReason").GetString());
+        Assert.False(rate.GetProperty("isUsingOverage").GetBoolean());
+        Assert.Equal(0, rate.GetProperty("unifiedWindows").GetProperty("five_hour").GetProperty("utilization").GetDouble());
+        Assert.Equal(0, sanitized.RootElement.GetProperty("total_cost_usd").GetDouble());
+        Assert.Equal(0, sanitized.RootElement.GetProperty("modelUsage").GetProperty("haiku").GetProperty("costUSD").GetDouble());
     }
 
     public void Dispose() => Directory.Delete(root, true);

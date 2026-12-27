@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace ParadoxHelper.Agents.Claude.Tests;
@@ -15,13 +16,23 @@ internal static class FixtureSanitizer
             yield return root.ToJsonString();
         }
 
-        void SanitizeNode(JsonNode node)
+        void SanitizeNode(JsonNode node, bool accountUsage = false)
         {
             if (node is JsonObject obj)
             {
                 foreach (var property in obj.ToArray())
                 {
-                    if (property.Value is JsonValue value && value.TryGetValue<string>(out var text))
+                    if ((accountUsage || property.Key.Contains("cost", StringComparison.OrdinalIgnoreCase)) && property.Value is JsonValue usage)
+                    {
+                        obj[property.Key] = usage.GetValueKind() switch
+                        {
+                            JsonValueKind.Number => JsonValue.Create(0),
+                            JsonValueKind.String => JsonValue.Create("<REDACTED>"),
+                            JsonValueKind.True or JsonValueKind.False => JsonValue.Create(false),
+                            _ => property.Value.DeepClone()
+                        };
+                    }
+                    else if (property.Value is JsonValue value && value.TryGetValue<string>(out var text))
                     {
                         if (property.Key is "id" or "uuid" || property.Key.EndsWith("_id", StringComparison.Ordinal))
                         {
@@ -30,7 +41,7 @@ internal static class FixtureSanitizer
                         else if (property.Key == "credential_expires_at") obj[property.Key] = "<TIMESTAMP>";
                         else obj[property.Key] = SanitizeText(text);
                     }
-                    else if (property.Value is not null) SanitizeNode(property.Value);
+                    else if (property.Value is not null) SanitizeNode(property.Value, accountUsage || property.Key == "rate_limit_info");
                 }
             }
             else if (node is JsonArray array)
@@ -39,7 +50,7 @@ internal static class FixtureSanitizer
                 {
                     if (array[i] is JsonValue value && value.TryGetValue<string>(out var text))
                         array[i] = SanitizeText(text);
-                    else if (array[i] is { } child) SanitizeNode(child);
+                    else if (array[i] is { } child) SanitizeNode(child, accountUsage);
                 }
             }
         }
