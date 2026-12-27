@@ -96,38 +96,72 @@ internal static class ProcessTree
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(nint handle);
 
+    // ParentProcessId alone is not enough: Windows keeps a dead parent's PID, and PIDs are reused.
+    // A child is kept only when its start time is not earlier than its parent's; unread times are excluded.
+    internal static int[] SelfAndDescendants(
+        int rootPid,
+        IEnumerable<(int Pid, int ParentPid, DateTime? StartTime)> snapshot)
+    {
+        Dictionary<int, DateTime?> startTimes = [];
+        Dictionary<int, List<(int Pid, DateTime? StartTime)>> children = [];
+        foreach (var (pid, parentPid, startTime) in snapshot)
+        {
+            startTimes[pid] = startTime;
+            if (!children.TryGetValue(parentPid, out var list))
+                children[parentPid] = list = [];
+            list.Add((pid, startTime));
+        }
+
+        List<int> tree = [];
+        Queue<int> pending = new();
+        HashSet<int> seen = [];
+        pending.Enqueue(rootPid);
+        while (pending.Count > 0)
+        {
+            var current = pending.Dequeue();
+            if (!seen.Add(current)) continue;
+            tree.Add(current);
+            if (!children.TryGetValue(current, out var kids)) continue;
+            startTimes.TryGetValue(current, out var parentStart);
+            foreach (var (kid, kidStart) in kids)
+            {
+                if (kidStart is null || parentStart is null) continue;
+                if (kidStart.Value < parentStart.Value) continue;
+                pending.Enqueue(kid);
+            }
+        }
+        return [.. tree];
+    }
+
     private static int[] WindowsSelfAndDescendants(int pid)
     {
         var snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
         if (snapshot is 0 or -1)
             throw new InvalidOperationException($"Could not snapshot processes ({Marshal.GetLastPInvokeError()}).");
-        Dictionary<int, List<int>> children = [];
+        List<(int Pid, int ParentPid, DateTime? StartTime)> entries = [];
         try
         {
             var entry = new ProcessEntry32 { Size = Marshal.SizeOf<ProcessEntry32>() };
             if (!Process32First(snapshot, ref entry))
                 throw new InvalidOperationException($"Could not read process snapshot ({Marshal.GetLastPInvokeError()}).");
             do
-            {
-                if (!children.TryGetValue(entry.ParentProcessId, out var list))
-                    children[entry.ParentProcessId] = list = [];
-                list.Add(entry.ProcessId);
-            } while (Process32Next(snapshot, ref entry));
+                entries.Add((entry.ProcessId, entry.ParentProcessId, TryStartTime(entry.ProcessId)));
+            while (Process32Next(snapshot, ref entry));
         }
         finally { CloseHandle(snapshot); }
 
-        List<int> tree = [];
-        Queue<int> pending = new();
-        HashSet<int> seen = [];
-        pending.Enqueue(pid);
-        while (pending.Count > 0)
+        return SelfAndDescendants(pid, entries);
+    }
+
+    private static DateTime? TryStartTime(int pid)
+    {
+        try
         {
-            var current = pending.Dequeue();
-            if (!seen.Add(current)) continue;
-            tree.Add(current);
-            if (children.TryGetValue(current, out var kids))
-                foreach (var kid in kids) pending.Enqueue(kid);
+            using var process = Process.GetProcessById(pid);
+            return process.StartTime;
         }
-        return [.. tree];
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
+        catch (System.ComponentModel.Win32Exception) { return null; }
     }
 }
