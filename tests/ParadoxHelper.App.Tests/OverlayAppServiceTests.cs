@@ -20,7 +20,7 @@ public sealed class OverlayAppServiceTests
 
         InstallShellPlugin();
         var host = new PluginHost([Path.Combine(root, "plugins")]);
-        using var service = new OverlayAppService();
+        using var service = new OverlayAppService(new OverlayController(foregroundSource: new FakeForegroundWindowSource(new ForegroundInfo(IntPtr.Zero, "eu5")), registerHotkeys: false));
         service.Apply(host, new NullUiContext(), new AppSettings { OverlayEnabled = true });
         Assert.True(service.IsRunning);
         Assert.Null(service.LastError);

@@ -81,7 +81,7 @@ internal sealed class GlobalHotkeyHost : IDisposable
         }
         else
         {
-            Dispatcher.UIThread.Post(DisposeCore);
+            Dispatcher.UIThread.Invoke(DisposeCore);
         }
     }
 

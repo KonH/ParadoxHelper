@@ -7,8 +7,15 @@ namespace ParadoxHelper.App.Overlay;
 
 public sealed class OverlayAppService : IDisposable
 {
-    private readonly OverlayController _controller = new();
+    private readonly OverlayController _controller;
     private string? _lastApplyError;
+
+    public OverlayAppService()
+        : this(new OverlayController())
+    {
+    }
+
+    internal OverlayAppService(OverlayController controller) => _controller = controller;
 
     public string? LastError => _controller.Error ?? _lastApplyError;
 

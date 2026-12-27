@@ -32,10 +32,10 @@ public sealed class ForegroundMatcherTests
   }
 
   [Fact]
-  public void ShouldShowOverlay_when_overlay_reported_as_foreground_in_passive_mode()
+  public void ShouldShowOverlay_false_when_overlay_foreground_in_passive_mode()
   {
     var fg = new ForegroundInfo(OverlayHwnd, "ParadoxHelper");
-    Assert.True(ForegroundMatcher.ShouldShowOverlay(fg, "eu5", OverlayHwnd, interactiveMode: false));
+    Assert.False(ForegroundMatcher.ShouldShowOverlay(fg, "eu5", OverlayHwnd, interactiveMode: false));
   }
 
   [Fact]

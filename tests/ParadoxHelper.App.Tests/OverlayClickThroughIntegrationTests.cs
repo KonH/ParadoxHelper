@@ -10,6 +10,7 @@ using ParadoxHelper.App.Overlay.Win32;
 namespace ParadoxHelper.App.Tests;
 
 [Trait("Category", "Integration")]
+[Collection(nameof(AvaloniaIntegrationCollection))]
 public sealed class OverlayClickThroughIntegrationTests
 {
     private const int OpaquePanelColorRef = 0x00241814;
@@ -23,11 +24,12 @@ public sealed class OverlayClickThroughIntegrationTests
         }
 
         Exception? failure = null;
+        Process? helperProcess = null;
         var thread = new Thread(() =>
         {
             try
             {
-                RunOnSta();
+                RunOnSta(helper => helperProcess = helper);
             }
             catch (Exception exception)
             {
@@ -40,14 +42,45 @@ public sealed class OverlayClickThroughIntegrationTests
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(45)), "Integration test timed out.");
-        if (failure is not null)
+        var joined = thread.Join(TimeSpan.FromSeconds(45));
+        try
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+            Assert.True(joined, "Integration test timed out.");
+            if (failure is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+        finally
+        {
+            if (!joined)
+            {
+                KillHelperProcess(helperProcess);
+            }
         }
     }
 
-    private static void RunOnSta()
+    private static void KillHelperProcess(Process? helperProcess)
+    {
+        if (helperProcess is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!helperProcess.HasExited)
+            {
+                helperProcess.Kill(entireProcessTree: true);
+                helperProcess.WaitForExit(5000);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static void RunOnSta(Action<Process>? onHelperStarted = null)
     {
         var completion = new TaskCompletionSource();
 
@@ -60,7 +93,7 @@ public sealed class OverlayClickThroughIntegrationTests
                 {
                     try
                     {
-                        await ExecuteScenario();
+                        await ExecuteScenario(onHelperStarted);
                         completion.TrySetResult();
                     }
                     catch (Exception exception)
@@ -81,7 +114,7 @@ public sealed class OverlayClickThroughIntegrationTests
         completion.Task.GetAwaiter().GetResult();
     }
 
-    private static async Task ExecuteScenario()
+    private static async Task ExecuteScenario(Action<Process>? onHelperStarted = null)
     {
         using var background = Process.Start(new ProcessStartInfo(
             Path.Combine(AppContext.BaseDirectory, "Fixtures", "Overlay", "ParadoxHelper.Overlay.TestProcess.exe"))
@@ -91,6 +124,7 @@ public sealed class OverlayClickThroughIntegrationTests
             RedirectStandardOutput = true,
             CreateNoWindow = true
         }) ?? throw new InvalidOperationException("Cannot start cross-process background.");
+        onHelperStarted?.Invoke(background);
         try
         {
             var bgHwnd = new IntPtr(long.Parse(await background.StandardOutput.ReadLineAsync()

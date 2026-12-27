@@ -8,7 +8,9 @@ public static class ForegroundMatcher
         IntPtr overlayWindowHandle,
         bool interactiveMode)
     {
-        if (overlayWindowHandle != IntPtr.Zero && foreground.WindowHandle == overlayWindowHandle)
+        if (interactiveMode
+            && overlayWindowHandle != IntPtr.Zero
+            && foreground.WindowHandle == overlayWindowHandle)
         {
             return true;
         }
