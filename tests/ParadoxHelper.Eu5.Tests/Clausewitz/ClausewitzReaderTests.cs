@@ -174,6 +174,28 @@ public sealed class ClausewitzReaderTests
         Assert.Equal(2, ex.Column);
     }
 
+    [Fact]
+    public void SkipValue_skips_quoted_scalar_and_continues()
+    {
+        using var reader = FromString("dna=\"aaa\\\"bbb\" next=1");
+        Assert.Equal("dna", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("next", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        Assert.Equal("1", reader.ReadValue().Scalar);
+    }
+
+    [Fact]
+    public void SkipValue_skips_nested_block()
+    {
+        using var reader = FromString("a={ inner={ x=1 } y=\"z\" } b=2");
+        Assert.Equal("a", reader.ReadToken().Text);
+        Assert.Equal(ClausewitzTokenKind.Equals, reader.ReadToken().Kind);
+        reader.SkipValue();
+        Assert.Equal("b", reader.ReadToken().Text);
+    }
+
     private static List<ClausewitzToken> ReadAll(string source)
     {
         using var reader = FromString(source);
