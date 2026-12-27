@@ -25,31 +25,33 @@ Parameters: none. Diagnose missing game tools. Includes plugins that failed to l
 Parameters: none. Check process state, phase from `debug.log`, latest save freshness, ironman and bundled rakaly availability. Resolves the latest snapshot, potentially melting it; no saves or a failed melt is an error. A stopped game may still have a usable save. `rakalyPresent` checks the executable's existence, not its version. Unknown ironman state follows snapshot availability.
 
 ```json
-{"processRunning":true,"phase":"InGame","dataAge":{},"ironman":false,"rakalyPresent":true}
+{"processRunning":true,"phase":"InGame","dataAge":{},"rakalyPresent":true}
 ```
+
+`ironman` is omitted when the save does not confirm it (`null` / unknown).
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player identity; `data.player` contains all captured player metrics, government, ruler, religion and culture.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 2: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
-{"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerTag":"NOV","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"governmentType":"republic","treasury":197468.6,"stability":29}}}
+{"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}
 ```
 
 ## eu5_get_finances
 
-Parameters: none. Budget analysis: treasury, income, expenses, expense breakdown, debt, loan count and inflation. Income and expenses are last-month totals.
+Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month income/expenses, non-exhaustive `incomeBreakdown`, partial `maintenanceBreakdown`, debt, loan count and inflation.
 
 ```json
-{"dataAge":{},"data":{"treasury":197468.6,"income":383.7,"expenses":939.4,"expenseBreakdown":[{"name":"ArmyMaintenance","amount":100}],"debt":12.5,"loanCount":1,"inflation":0.1}}
+{"dataAge":{},"data":{"treasury":197468.6,"income":383.7,"expenses":939.4,"incomeBreakdown":[{"name":"last_months_tax_income","amount":98.6}],"maintenanceBreakdown":[{"name":"ArmyMaintenance","amount":75.2}],"debt":12.5,"loanCount":1,"inflation":0.001}}
 ```
 
 ## eu5_get_military
 
-Parameters: none. Military capacity: manpower/max, sailors/max, expected army/navy size, stack count, mixed land/sea subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories.
+Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories.
 
 ```json
-{"dataAge":{},"data":{"manpower":1.4,"maxManpower":20.4,"sailors":4,"maxSailors":8,"expectedArmySize":12.5,"expectedNavySize":3,"armyStackCount":2,"subunitCount":3,"warExhaustion":0}}
+{"dataAge":{},"data":{"manpower":1.4,"maxManpower":20.4,"sailors":2.9,"maxSailors":3.8,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09}}
 ```
 
 ## eu5_get_diplomacy
@@ -57,15 +59,15 @@ Parameters: none. Military capacity: manpower/max, sailors/max, expected army/na
 Parameters: none. Player allies, subjects (with type), overlord when present, rivals and selected relations. Relations cover the player's relevant diplomatic partners, not every country.
 
 ```json
-{"dataAge":{},"data":{"allies":[{"tag":"SWE","countryId":42}],"subjects":[{"tag":"PSK","countryId":43,"subjectType":"vassal"}],"rivals":[],"relations":[{"tag":"SWE","countryId":42,"disposition":"friendly","opinion":7}]}}
+{"dataAge":{},"data":{"allies":[{"tag":"SWE","countryId":3}],"subjects":[{"tag":"SWE","countryId":3,"subjectType":"vassal"}],"rivals":[{"tag":"SWE","countryId":3}],"relations":[{"tag":"SWE","countryId":3,"disposition":"friendly","timedOpinion":7}]}}
 ```
 
 ## eu5_get_wars
 
-Parameters: none. Active player wars with captured leaders and participants; names may be localization keys. Missing scores or participant details are omitted.
+Parameters: none. Active player wars only (`status=Active`). Leaders: `originalAttackerTag` and `originalDefenderTag`. War-level `attackerScore`/`defenderScore` when present. Each participant has named `score` amounts (`Combat`, `Siege`, `JoiningWar`, …) and `participation` as their sum. Names may be localization keys.
 
 ```json
-{"dataAge":{},"data":[{"name":"TEST_WAR","originalAttackerTag":"NOV","participants":[{"tag":"NOV","countryId":2020,"side":"Attacker","status":"Active","participation":1}]}]}
+{"dataAge":{},"data":[{"name":"NORMAL_WAR_NAME","originalAttackerTag":"NOV","originalDefenderTag":"SWE","attackerScore":11,"defenderScore":25,"participants":[{"tag":"NOV","countryId":2020,"side":"Attacker","status":"Active","score":[{"name":"Combat","amount":277.48},{"name":"Siege","amount":1.12},{"name":"JoiningWar","amount":1}],"participation":279.6}]}]}
 ```
 
 ## eu5_get_estates
@@ -78,10 +80,10 @@ Parameters: none. Estate satisfaction and captured wealth fields. Satisfaction i
 
 ## eu5_get_market
 
-Parameters: none. Capital market and country-level produced goods; serialize only the market fields captured by the snapshot. Absence of a field is not a zero price or production value.
+Parameters: none. Capital market `foodPrice`, per-good `goods` (`price`/`supply`/`demand`), and country `producedGoods`. `data` omits market id/prices when the capital has no market join; missing fields are not zeros.
 
 ```json
-{"dataAge":{},"data":{"marketId":7,"centerLocationId":100,"price":1.5,"population":20,"producedGoods":[{"name":"fur","amount":2}]}}
+{"dataAge":{},"data":{"marketId":3,"centerLocationId":5272,"foodPrice":0.01163,"population":10,"goods":[{"name":"clay","price":0.35348,"supply":12.5,"demand":11.2}],"producedGoods":[{"name":"fur","amount":505.5}]}}
 ```
 
 ## eu5_get_recent_events
@@ -98,7 +100,7 @@ Newest events first, filtered before limiting. Reads the current `game.log` on e
 
 Parameters: `olderSave` and `newerSave` (optional strings; supply both or neither). Defaults to the previous save versus latest, ordered by UTC write time with file name as tie-breaker. Explicit inputs are file names such as `autosave.eu5`, never paths. Only existing regular `.eu5` files in the save folder are accepted. At least two saves are required for default comparison. Different playthrough IDs or player tags are rejected.
 
-`older` is the older source's full age object; `dataAge` describes the newer source. `metrics` includes before, after and signed change where both values exist: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, location count, expected army/navy size, war exhaustion and inflation. Lists return `added`/`removed`: tags for allies/rivals, `tag:subjectType` for subjects, and `name:originalAttackerTag:sortedParticipantTags` for wars. War identity is limited to fields available in the snapshot; participant changes can appear as removal and addition.
+`older` is the older source's full age object; `dataAge` describes the newer source. `metrics` includes before, after and signed change where both values exist: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, location count, expected army/navy size, war exhaustion and inflation. Lists return `added`/`removed`: tags for allies/rivals, `tag:subjectType` for subjects, and `name:originalAttackerTag:originalDefenderTag:sortedParticipantTags` for wars. Participant changes can appear as removal and addition.
 
 ```json
 {"older":{"saveName":"previous.eu5","saveWriteTimeUtc":"2026-12-27T11:00:00+00:00","ageSeconds":3720,"inGameDate":"1530.3.1"},"dataAge":{},"metrics":{"treasury":{"before":100,"after":120,"change":20}},"wars":{"added":[],"removed":[]},"allies":{"added":["SWE"],"removed":[]},"subjects":{"added":["PSK:vassal"],"removed":[]},"rivals":{"added":[],"removed":["DAN"]}}
@@ -106,8 +108,8 @@ Parameters: `olderSave` and `newerSave` (optional strings; supply both or neithe
 
 ## eu5_find_country
 
-Parameters: `query` (required nonempty string). Match an exact tag or case-insensitive name substring. Searches the player and other captured countries. AI localized names may be absent; use tags. Empty results are valid; no saves is an error. Summary fields are tag, name when available, country ID, treasury, population, expected army/navy size and location count.
+Parameters: `query` (required nonempty string). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Dead tags (`owned_locations` empty) are omitted. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`.
 
 ```json
-{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":20,"expectedArmySize":12.5,"expectedNavySize":3,"locationCount":2}]}
+{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179.3,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"rival":false,"atWar":false}]}
 ```

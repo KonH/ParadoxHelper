@@ -12,11 +12,11 @@ public sealed class Eu5ToolsTests
     {
         { nameof(Eu5Tools.GetCountryOverview), "\"tag\":\"NOV\"" },
         { nameof(Eu5Tools.GetFinances), "\"treasury\":197468.6" },
-        { nameof(Eu5Tools.GetMilitary), "\"armyStackCount\":2" },
+        { nameof(Eu5Tools.GetMilitary), "\"unitCount\":2" },
         { nameof(Eu5Tools.GetDiplomacy), "\"allies\"" },
-        { nameof(Eu5Tools.GetWars), "TEST_WAR" },
+        { nameof(Eu5Tools.GetWars), "NORMAL_WAR_NAME" },
         { nameof(Eu5Tools.GetEstates), "nobles_estate" },
-        { nameof(Eu5Tools.GetMarket), "\"marketId\":7" },
+        { nameof(Eu5Tools.GetMarket), "\"marketId\":3" },
         { nameof(Eu5Tools.GetStatus), "\"processRunning\":false" }
     };
 
@@ -77,7 +77,7 @@ public sealed class Eu5ToolsTests
         using var fixture = new RuntimeFixture();
         var previous = fixture.Save("previous.eu5", 1);
         fixture.Save();
-        fixture.MeltOverride = _ => new StringReader(fixture.Text.Replace("197468.6", "197400.6").Replace("TEST_WAR", "OLD_WAR"));
+        fixture.MeltOverride = _ => new StringReader(fixture.Text.Replace("197468.6", "197400.6").Replace("NORMAL_WAR_NAME", "OLD_WAR"));
         var previousSnapshot = fixture.Service.LoadSave("previous.eu5").Snapshot;
         fixture.Cache.WriteAtomic(fixture.Cache.GetCacheFilePath(previous), previousSnapshot with
         {
@@ -89,7 +89,7 @@ public sealed class Eu5ToolsTests
         var root = doc.RootElement;
         Assert.Equal("previous.eu5", root.GetProperty("older").GetProperty("saveName").GetString());
         Assert.Equal(68, root.GetProperty("metrics").GetProperty("treasury").GetProperty("change").GetDouble(), 5);
-        Assert.Contains("TEST_WAR", root.GetProperty("wars").GetProperty("added")[0].GetString());
+        Assert.Contains("NORMAL_WAR_NAME", root.GetProperty("wars").GetProperty("added")[0].GetString());
         Assert.Contains("OLD_WAR", root.GetProperty("wars").GetProperty("removed")[0].GetString());
         foreach (var list in new[] { "allies", "subjects", "rivals" })
             Assert.Single(root.GetProperty(list).GetProperty("added").EnumerateArray());
