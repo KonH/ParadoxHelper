@@ -44,7 +44,11 @@ public sealed class Eu5SnapshotService
                 throw new IOException($"Save '{save.FileName}' is a link; use a regular file inside the save folder.");
             var cachePath = cache.GetCacheFilePath(save.FilePath);
             if (File.Exists(cachePath))
-                return new(save, cache.Read(cachePath));
+            {
+                var cached = cache.Read(cachePath);
+                EnsureUnchanged(save, cachePath);
+                return new(save, cached);
+            }
             Eu5Snapshot snapshot;
             try
             {
@@ -62,11 +66,16 @@ public sealed class Eu5SnapshotService
             {
                 throw new IOException($"Could not melt EU5 save '{save.FileName}'. Check bundled rakaly and game version: {exception.Message}", exception);
             }
-            var current = Eu5SaveLocator.ToSaveInfo(save.FilePath);
-            if (current.LastWriteTimeUtc != save.LastWriteTimeUtc || cache.GetCacheFilePath(save.FilePath) != cachePath)
-                throw new IOException($"Save '{save.FileName}' changed while being read. Retry after saving finishes.");
+            EnsureUnchanged(save, cachePath);
             cache.WriteAtomic(cachePath, snapshot);
             return new(save, snapshot);
         }
+    }
+
+    private void EnsureUnchanged(Eu5SaveInfo save, string cachePath)
+    {
+        var current = Eu5SaveLocator.ToSaveInfo(save.FilePath);
+        if (current.LastWriteTimeUtc != save.LastWriteTimeUtc || cache.GetCacheFilePath(save.FilePath) != cachePath)
+            throw new IOException($"Save '{save.FileName}' changed while being read. Retry after saving finishes.");
     }
 }
