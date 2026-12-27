@@ -21,6 +21,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
     public string Id => "claude";
     public string DisplayName => "Claude Code";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
+    internal Action<string>? ObserveLine { get; init; }
 
     public async Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {
@@ -33,7 +34,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary);
+            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {

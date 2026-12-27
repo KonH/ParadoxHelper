@@ -53,7 +53,7 @@ public static class ClaudeCommands
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
             "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Read", "Glob", "Grep", "Skill",
-            "--permission-mode", "dontAsk", "--restricted", "--no-session-persistence"];
+            "--permission-mode", "dontAsk", "--restricted", "--setting-sources", "", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
         return args;
     }

@@ -95,6 +95,10 @@ public sealed class PluginTests : IDisposable
         Assert.Contains("Read,Glob,Grep,Skill", args);
         Assert.DoesNotContain("Bash", args);
         Assert.Contains("--restricted", args);
+        var sourcesIndex = args.ToList().IndexOf("--setting-sources");
+        Assert.True(sourcesIndex >= 0);
+        Assert.Equal("", args[sourcesIndex + 1]);
+        Assert.Contains("--no-session-persistence", args);
         Assert.Contains("haiku", args);
     }
 
@@ -120,6 +124,46 @@ public sealed class PluginTests : IDisposable
     [Fact]
     public void ParserRejectsMalformedJson() =>
         Assert.ThrowsAny<JsonException>(() => new ClaudeStreamParser().Parse("{broken"));
+
+    [Fact]
+    public void RecordedHaikuExchangeMapsTwoTurnsWithoutDuplicateText()
+    {
+        var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "haiku-two-turns.jsonl"));
+        var parser = new ClaudeStreamParser();
+        var events = lines.SelectMany(parser.Parse).ToArray();
+        Assert.Equal<AgentEvent>([
+            new AgentMessageEvent("PINE"), new AgentTurnCompletedEvent(),
+            new AgentMessageEvent("PINE"), new AgentTurnCompletedEvent()
+        ], events);
+        var results = lines.Select(line => JsonDocument.Parse(line)).ToArray();
+        try
+        {
+            var turns = results.Where(d => d.RootElement.GetProperty("type").GetString() == "result").ToArray();
+            Assert.Equal(2, turns.Length);
+            Assert.Single(turns.Select(d => d.RootElement.GetProperty("session_id").GetString()).Distinct());
+            Assert.Equal(0, turns[0].RootElement.GetProperty("result_index").GetInt32());
+            Assert.Equal(1, turns[1].RootElement.GetProperty("result_index").GetInt32());
+        }
+        finally { foreach (var result in results) result.Dispose(); }
+    }
+
+    [Fact]
+    public void FixtureSanitizerPreservesShapeAndRemovesIdentifiers()
+    {
+        var sample = JsonSerializer.Serialize(new
+        {
+            type = "system", session_id = "private-session", cwd = root, email = "private@example.com",
+            api_message_id = "msg_private", begun_message_ids = new[] { "msg_private" },
+            account_id = "private-account", credential_expires_at = "private-expiry"
+        });
+        var sanitized = Assert.Single(FixtureSanitizer.Sanitize([sample], root));
+        Assert.DoesNotContain("private", sanitized);
+        Assert.DoesNotContain(root, sanitized);
+        using var document = JsonDocument.Parse(sanitized);
+        Assert.Equal("system", document.RootElement.GetProperty("type").GetString());
+        Assert.Equal(document.RootElement.GetProperty("api_message_id").GetString(),
+            document.RootElement.GetProperty("begun_message_ids")[0].GetString());
+    }
 
     public void Dispose() => Directory.Delete(root, true);
 }

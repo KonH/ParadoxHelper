@@ -15,10 +15,12 @@ public sealed class ClaudeSession : IAgentSession
     private readonly SemaphoreSlim turn = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private bool disposed;
+    private readonly Action<string>? observeLine;
 
-    internal ClaudeSession(ProcessStartInfo startInfo, string temporaryDirectory)
+    internal ClaudeSession(ProcessStartInfo startInfo, string temporaryDirectory, Action<string>? observeLine = null)
     {
         this.temporaryDirectory = temporaryDirectory;
+        this.observeLine = observeLine;
         process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Claude Code.");
         drainError = DrainErrorAsync();
     }
@@ -54,6 +56,7 @@ public sealed class ClaudeSession : IAgentSession
     {
         var line = await process.StandardOutput.ReadLineAsync(cancellationToken);
         if (line is null) throw await FailureAsync("Claude exited unexpectedly.");
+        observeLine?.Invoke(line);
         try { return parser.Parse(line); }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or KeyNotFoundException or InvalidOperationException)
         {
