@@ -125,6 +125,68 @@ public sealed class ClausewitzReader : IDisposable
         };
     }
 
+    public void ReadObject(Action<string> onMember, Action<string>? onUnkeyedScalar = null, Action? onUnkeyedObject = null)
+    {
+        ArgumentNullException.ThrowIfNull(onMember);
+        var open = ReadToken();
+        if (open.Kind != ClausewitzTokenKind.OpenBrace)
+        {
+            throw new ClausewitzParseException($"Expected '{{', got {open.Kind}", open.Line, open.Column);
+        }
+
+        while (true)
+        {
+            var token = PeekToken();
+            if (token.Kind == ClausewitzTokenKind.CloseBrace)
+            {
+                ReadToken();
+                return;
+            }
+
+            if (token.Kind == ClausewitzTokenKind.End)
+            {
+                throw new ClausewitzParseException("Unclosed '{'", token.Line, token.Column);
+            }
+
+            if (token.Kind == ClausewitzTokenKind.OpenBrace)
+            {
+                if (onUnkeyedObject is null)
+                {
+                    SkipValue();
+                    var after = PeekToken();
+                    if (after.IsOperator)
+                    {
+                        ConsumeEquals(after);
+                        SkipValue();
+                    }
+                }
+                else
+                {
+                    onUnkeyedObject();
+                }
+
+                continue;
+            }
+
+            if (!token.IsScalar)
+            {
+                throw new ClausewitzParseException($"Unexpected {token.Kind} inside object", token.Line, token.Column);
+            }
+
+            ReadToken();
+            var next = PeekToken();
+            if (next.IsOperator)
+            {
+                ConsumeEquals(next);
+                onMember(token.Text);
+            }
+            else
+            {
+                onUnkeyedScalar?.Invoke(token.Text);
+            }
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)

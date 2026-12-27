@@ -1,3 +1,4 @@
+using ParadoxHelper.Eu5.Clausewitz;
 using ParadoxHelper.Eu5.Saves;
 using ParadoxHelper.Eu5.Snapshot;
 
@@ -42,8 +43,6 @@ public sealed class Eu5SnapshotService
         {
             if ((File.GetAttributes(save.FilePath) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException($"Save '{save.FileName}' is a link; use a regular file inside the save folder.");
-            var cachePath = cache.GetCacheFilePath(save.FilePath);
-            var existed = File.Exists(cachePath);
             Eu5Snapshot snapshot;
             try
             {
@@ -59,28 +58,13 @@ public sealed class Eu5SnapshotService
                     }
                 });
             }
-            catch (Exception exception) when (exception is IOException or Eu5SnapshotCacheException)
-            {
-                throw;
-            }
-            catch (Exception exception) when (exception is not RakalyMeltException)
-            {
-                throw new InvalidDataException($"Could not extract EU5 save '{save.FileName}': {exception.Message}", exception);
-            }
-            catch (Exception exception)
+            catch (RakalyMeltException exception)
             {
                 throw MeltFailed(save, exception);
             }
-
-            try
+            catch (Exception exception) when (exception is ClausewitzParseException or InvalidDataException or FormatException)
             {
-                EnsureUnchanged(save, cachePath);
-            }
-            catch
-            {
-                if (!existed)
-                    DropFreshCache(cachePath);
-                throw;
+                throw new InvalidDataException($"Could not extract EU5 save '{save.FileName}': {exception.Message}", exception);
             }
 
             return new(save, snapshot);
@@ -89,19 +73,4 @@ public sealed class Eu5SnapshotService
 
     private static IOException MeltFailed(Eu5SaveInfo save, Exception exception) =>
         new($"Could not melt EU5 save '{save.FileName}'. Check bundled rakaly and game version: {exception.Message}", exception);
-
-    private void DropFreshCache(string cachePath)
-    {
-        if (File.Exists(cachePath))
-            File.Delete(cachePath);
-        if (Directory.Exists(cache.CacheDirectory) && Directory.GetFiles(cache.CacheDirectory).Length == 0)
-            Directory.Delete(cache.CacheDirectory);
-    }
-
-    private void EnsureUnchanged(Eu5SaveInfo save, string cachePath)
-    {
-        var current = Eu5SaveLocator.ToSaveInfo(save.FilePath);
-        if (current.LastWriteTimeUtc != save.LastWriteTimeUtc || cache.GetCacheFilePath(save.FilePath) != cachePath)
-            throw new IOException($"Save '{save.FileName}' changed while being read. Retry after saving finishes.");
-    }
 }

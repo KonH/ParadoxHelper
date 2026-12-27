@@ -7,8 +7,8 @@ public sealed record Eu5Snapshot(
     Eu5Diplomacy Diplomacy,
     IReadOnlyList<Eu5War> Wars,
     IReadOnlyList<Eu5Estate> Estates,
-    Eu5Market? Market = null,
-    IReadOnlyList<Eu5CountrySummary> OtherCountries = null!);
+    IReadOnlyList<Eu5CountrySummary> OtherCountries,
+    Eu5Market? Market = null);
 
 public sealed record Eu5SnapshotMetadata(
     string Date,
@@ -25,19 +25,19 @@ public sealed record Eu5PlayerCountry(
     Eu5Government Government,
     Eu5Finances Finances,
     Eu5Military Military,
+    int LocationCount,
+    bool GreatPower,
+    IReadOnlyList<Eu5NamedAmount> ProducedGoods,
     string? Religion = null,
     string? Culture = null,
-    int LocationCount = 0,
     double? Population = null,
     double? Stability = null,
     double? Prestige = null,
-    bool GreatPower = false,
-    int? GreatPowerRank = null,
-    IReadOnlyList<Eu5NamedAmount> ProducedGoods = null!);
+    int? GreatPowerRank = null);
 
 public sealed record Eu5Government(
+    IReadOnlyList<string> Reforms,
     string? Type = null,
-    IReadOnlyList<string> Reforms = null!,
     Eu5Ruler? Ruler = null,
     Eu5Ruler? Regent = null,
     double? GovernmentPower = null);
@@ -45,24 +45,24 @@ public sealed record Eu5Government(
 public sealed record Eu5Ruler(int CharacterId, string? FirstName = null, string? LastName = null);
 
 public sealed record Eu5Finances(
+    IReadOnlyList<Eu5NamedAmount> IncomeBreakdown,
+    IReadOnlyList<Eu5NamedAmount> MaintenanceBreakdown,
+    int LoanCount,
     double? Treasury = null,
     double? Income = null,
     double? Expenses = null,
-    IReadOnlyList<Eu5NamedAmount> IncomeBreakdown = null!,
-    IReadOnlyList<Eu5NamedAmount> MaintenanceBreakdown = null!,
     double? Debt = null,
-    int LoanCount = 0,
     double? Inflation = null);
 
 public sealed record Eu5Military(
+    int UnitCount,
+    int SubunitCount,
     double? Manpower = null,
     double? MaxManpower = null,
     double? Sailors = null,
     double? MaxSailors = null,
     double? ExpectedArmySize = null,
     double? ExpectedNavySize = null,
-    int UnitCount = 0,
-    int SubunitCount = 0,
     double? WarExhaustion = null);
 
 public sealed record Eu5NamedAmount(string Name, double Amount);
@@ -70,9 +70,9 @@ public sealed record Eu5NamedAmount(string Name, double Amount);
 public sealed record Eu5Diplomacy(
     IReadOnlyList<Eu5TaggedCountry> Allies,
     IReadOnlyList<Eu5Subject> Subjects,
-    Eu5TaggedCountry? Overlord = null,
-    IReadOnlyList<Eu5TaggedCountry> Rivals = null!,
-    IReadOnlyList<Eu5Relation> Relations = null!);
+    IReadOnlyList<Eu5TaggedCountry> Rivals,
+    IReadOnlyList<Eu5Relation> Relations,
+    Eu5TaggedCountry? Overlord = null);
 
 public sealed record Eu5Subject(string Tag, int CountryId, string SubjectType);
 
@@ -82,18 +82,18 @@ public sealed record Eu5Relation(string Tag, int CountryId, string? Disposition 
 
 public sealed record Eu5War(
     string Name,
+    IReadOnlyList<Eu5WarParticipant> Participants,
     string? OriginalAttackerTag = null,
     string? OriginalDefenderTag = null,
     double? AttackerScore = null,
-    double? DefenderScore = null,
-    IReadOnlyList<Eu5WarParticipant> Participants = null!);
+    double? DefenderScore = null);
 
 public sealed record Eu5WarParticipant(
     string Tag,
     int CountryId,
+    IReadOnlyList<Eu5NamedAmount> Score,
     string? Side = null,
     string? Status = null,
-    IReadOnlyList<Eu5NamedAmount> Score = null!,
     double? Participation = null);
 
 public sealed record Eu5Estate(
@@ -105,20 +105,20 @@ public sealed record Eu5Estate(
 
 public sealed record Eu5Market(
     int MarketId,
+    IReadOnlyList<Eu5GoodPrice> Goods,
     int? CenterLocationId = null,
     double? FoodPrice = null,
-    double? Population = null,
-    IReadOnlyList<Eu5GoodPrice> Goods = null!);
+    double? Population = null);
 
 public sealed record Eu5GoodPrice(string Name, double Price, double? Supply = null, double? Demand = null);
 
 public sealed record Eu5CountrySummary(
     string Tag,
     int CountryId,
+    int LocationCount,
+    bool Rival,
+    bool AtWar,
     double? Treasury = null,
     double? Population = null,
     double? ExpectedArmySize = null,
-    double? ExpectedNavySize = null,
-    int LocationCount = 0,
-    bool Rival = false,
-    bool AtWar = false);
+    double? ExpectedNavySize = null);

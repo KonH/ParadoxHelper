@@ -44,6 +44,21 @@ public sealed class Eu5SnapshotExtractorTests
     }
 
     [Fact]
+    public void Player_tag_comes_from_tags_not_original_tag()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=Britain flag="ENG={}" }
+            countries={ tags={ 289=GBR } database={ 289={ original_tag=ENG owned_locations={ 1 } } } }
+            played_country={ country=289 }
+            """;
+        using var reader = new StringReader(text);
+        var snapshot = new Eu5SnapshotExtractor().Extract(reader);
+        Assert.Equal("GBR", snapshot.Player.Tag);
+        Assert.Equal(289, snapshot.Player.CountryId);
+    }
+
+    [Fact]
     public void Diplomacy_wars_estates_and_market()
     {
         var snapshot = Extract("mini_save.eu5");
@@ -54,6 +69,7 @@ public sealed class Eu5SnapshotExtractorTests
         Assert.Equal(7, relation.TimedOpinion);
         Assert.Equal("friendly", relation.Disposition);
         Assert.True(snapshot.OtherCountries.Single(c => c.Tag == "SWE").AtWar);
+        Assert.False(snapshot.OtherCountries.Single(c => c.Tag == "GBR").AtWar);
 
         var war = Assert.Single(snapshot.Wars);
         Assert.Equal("NORMAL_WAR_NAME", war.Name);
@@ -92,17 +108,28 @@ public sealed class Eu5SnapshotExtractorTests
     }
 
     [Fact]
-    public void Flag_tag_mismatch_with_played_country_throws()
+    public void Coa_flag_that_matches_another_tag_still_reads_player_relations()
     {
         const string text = """
             SAV0300
-            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="SWE={}" }
-            countries={ tags={ 1=NOV 2=SWE } database={ 1={ owned_locations={ 1 } } 2={ owned_locations={ 2 } } } }
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=China flag="YUA={}" }
+            countries={ tags={ 1=CHI 2=YUA } database={ 1={ owned_locations={ 1 } } 2={ owned_locations={ 2 } } } }
+            diplomacy_manager={
+            	1={
+            		rivals_2={ list={ { country=2 } } }
+            		relations={ 2={ disposition=hostile timed_biases={ Opinion={ { value=4 } } } } }
+            	}
+            	2={ relations={ 1={ disposition=neutral } } }
+            }
             played_country={ country=1 }
             """;
         using var reader = new StringReader(text);
-        var ex = Assert.Throws<InvalidDataException>(() => new Eu5SnapshotExtractor().Extract(reader));
-        Assert.Contains("played_country", ex.Message);
+        var snapshot = new Eu5SnapshotExtractor().Extract(reader);
+        Assert.Equal("CHI", snapshot.Player.Tag);
+        var relation = Assert.Single(snapshot.Diplomacy.Relations);
+        Assert.Equal("YUA", relation.Tag);
+        Assert.Equal("hostile", relation.Disposition);
+        Assert.Equal(4, relation.TimedOpinion);
     }
 
     [Fact]
@@ -139,6 +166,52 @@ public sealed class Eu5SnapshotExtractorTests
         using var reader = new StringReader(text);
         var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
         Assert.Contains("ArmyMaintenance", ex.Message);
+    }
+
+    [Fact]
+    public void Enemies_list_without_war_is_not_at_war()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="NOV={}" }
+            countries={ tags={ 1=NOV 2=TUR } database={ 1={ owned_locations={ 1 } } 2={ owned_locations={ 2 } } } }
+            diplomacy_manager={ 1={ enemies={ 2 } } }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var snapshot = new Eu5SnapshotExtractor().Extract(reader);
+        Assert.Empty(snapshot.Wars);
+        Assert.False(Assert.Single(snapshot.OtherCountries).AtWar);
+    }
+
+    [Fact]
+    public void Missing_loan_borrower_throws()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="NOV={}" }
+            loan_manager={ database={ 1={ amount=1 } } }
+            countries={ tags={ 1=NOV } database={ 1={ owned_locations={ 1 } } } }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains("borrower", ex.Message);
+    }
+
+    [Fact]
+    public void Missing_war_participant_country_throws()
+    {
+        const string text = """
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="NOV={}" }
+            countries={ tags={ 1=NOV } database={ 1={ owned_locations={ 1 } } } }
+            war_manager={ database={ 1={ all={ { status=Active } } war_name={ name=X } } } }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains("country", ex.Message);
     }
 
     private static Eu5Snapshot Extract(string file)

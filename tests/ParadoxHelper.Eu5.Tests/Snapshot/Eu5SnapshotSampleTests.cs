@@ -19,7 +19,22 @@ public sealed class Eu5SnapshotSampleTests
                 MeltedSamplePath);
         }
 
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
         var process = Process.GetCurrentProcess();
+        long sampledPeak = 0;
+        using var sampler = new Timer(
+            _ =>
+            {
+                process.Refresh();
+                sampledPeak = Math.Max(sampledPeak, process.WorkingSet64);
+            },
+            null,
+            TimeSpan.Zero,
+            TimeSpan.FromMilliseconds(20));
+
         var stopwatch = Stopwatch.StartNew();
         Eu5Snapshot snapshot;
         using (var reader = File.OpenText(MeltedSamplePath))
@@ -28,13 +43,12 @@ public sealed class Eu5SnapshotSampleTests
         }
 
         stopwatch.Stop();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        sampler.Dispose();
         process.Refresh();
+        sampledPeak = Math.Max(sampledPeak, process.WorkingSet64);
         Console.WriteLine(
             $"EU5 snapshot extract elapsed={stopwatch.Elapsed.TotalSeconds:F2}s " +
-            $"working_set={process.WorkingSet64} peak_working_set={process.PeakWorkingSet64} " +
+            $"sampled_peak_working_set={sampledPeak} testhost_peak_working_set={process.PeakWorkingSet64} " +
             $"config={IfDebug("Debug", "Release")}");
 
         Assert.Equal("1530.4.1", snapshot.Metadata.Date);
@@ -47,13 +61,16 @@ public sealed class Eu5SnapshotSampleTests
         Assert.Equal(3, snapshot.Diplomacy.Allies.Count);
         Assert.Equal(2, snapshot.Diplomacy.Subjects.Count);
         Assert.Equal(3, snapshot.Diplomacy.Rivals.Count);
+        Assert.Contains(snapshot.Diplomacy.Relations, r => r.Tag == "SWE" && r.TimedOpinion is not null);
         Assert.NotNull(snapshot.Market);
         Assert.Equal(3, snapshot.Market.MarketId);
         Assert.NotEmpty(snapshot.OtherCountries);
         Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
+        Assert.Empty(snapshot.Wars);
+        Assert.All(snapshot.OtherCountries, c => Assert.False(c.AtWar));
         Assert.True(
-            process.WorkingSet64 < 1_500_000_000,
-            $"Working set {process.WorkingSet64} exceeds 1.5 GB (testhost peak {process.PeakWorkingSet64})");
+            sampledPeak < 1_500_000_000,
+            $"Sampled peak working set during extract {sampledPeak} exceeds 1.5 GB (testhost peak {process.PeakWorkingSet64})");
     }
 
     private static string IfDebug(string debug, string release)
