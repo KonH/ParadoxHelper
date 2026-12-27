@@ -33,6 +33,7 @@ public sealed class ClaudeSession : IAgentSession
     }
 
     internal int ProcessId => process.Id;
+    private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(10);
 
     private async Task DrainErrorAsync()
     {
@@ -44,15 +45,36 @@ public sealed class ClaudeSession : IAgentSession
 
     private async Task StopAsync()
     {
+        int[] tree = [];
         lock (processGate)
         {
-            if (!processDisposed && !process.HasExited)
+            if (!processDisposed)
             {
-                try { process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) when (process.HasExited) { }
+                try { tree = ProcessTree.SelfAndDescendants(process.Id); } // snapshot before kill; Windows reparents children after the parent exits
+                catch (InvalidOperationException) { tree = [process.Id]; }
+                foreach (var id in tree)
+                {
+                    try
+                    {
+                        using var descendant = Process.GetProcessById(id);
+                        if (!descendant.HasExited) descendant.Kill(entireProcessTree: true);
+                    }
+                    catch (ArgumentException) { }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
             }
         }
-        await processExit;
+        try
+        {
+            await processExit.WaitAsync(ExitTimeout);
+            if (tree.Length > 0) await ProcessTree.WaitForExitAsync(tree, ExitTimeout);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new TimeoutException(
+                $"Claude process tree did not exit within {ExitTimeout}: {ProcessTree.DescribeAlive(tree)}", ex);
+        }
         lock (processGate) { if (!processDisposed) exitCode = process.ExitCode; }
         await drainError;
     }

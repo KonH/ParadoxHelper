@@ -68,21 +68,17 @@ public sealed class Eu5McpLiveTests(ITestOutputHelper output)
                 string.Join("\n", protocol.Skip(beforeDenial).TakeLast(15)));
             output.WriteLine("outside Read denied");
         }
-        finally { await DeleteTree(root); }
-    }
-
-    private static async Task DeleteTree(string path)
-    {
-        for (var attempt = 0; ; attempt++)
+        finally
         {
             try
             {
-                if (Directory.Exists(path)) Directory.Delete(path, true);
-                return;
+                if (Directory.Exists(root)) Directory.Delete(root, true);
             }
-            catch (Exception ex) when (attempt < 8 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                await Task.Delay(250);
+                throw new InvalidOperationException(
+                    $"Temp layout still locked after session dispose: {root}. Still running: {ProcessTree.DescribeAliveUnder(root)}",
+                    ex);
             }
         }
     }
