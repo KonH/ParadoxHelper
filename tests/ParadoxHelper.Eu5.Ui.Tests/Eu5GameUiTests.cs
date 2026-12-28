@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParadoxHelper.Eu5.Analysis;
 using ParadoxHelper.Eu5.Ui;
@@ -140,5 +142,105 @@ public sealed class Eu5GameUiTests
         Assert.Equal(2, context.Prompts.Count);
         Assert.Contains("already running", session.AgentError);
         Assert.True(session.HasAgentError);
+    }
+
+    [AvaloniaFact]
+    public async Task DataAgeUsesCompactUnits()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("latest.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Assert.Contains("2 d ago", session.DataAge);
+        Assert.DoesNotContain(" h ago", session.DataAge);
+    }
+
+    [AvaloniaFact]
+    public async Task RunningGameRefreshesOncePerIntervalWithoutOverlap()
+    {
+        using var fixture = new UiFixture(gameRunning: true);
+        fixture.Save();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(50)));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        var starts = session.RefreshStarts;
+        await WaitUntil(() => session.RefreshStarts > starts, TimeSpan.FromSeconds(3));
+        Assert.True(session.HasData);
+        Assert.Null(session.Error);
+
+        var entered = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+            return new StringReader(fixture.Text);
+        };
+        var path = fixture.Save();
+        File.WriteAllText(path, "fixture save changed");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(2));
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet && session.IsLoading, TimeSpan.FromSeconds(3));
+        var loadingStarts = session.RefreshStarts;
+        await PumpFor(TimeSpan.FromMilliseconds(600));
+        Assert.Equal(loadingStarts, session.RefreshStarts);
+        release.Set();
+        await refresh;
+        await session.RefreshTask;
+        Assert.True(session.HasData);
+        Assert.Null(session.Error);
+    }
+
+    [AvaloniaFact]
+    public async Task StoppedGameDoesNotMinuteRefresh()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(50)));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        var starts = session.RefreshStarts;
+        await PumpFor(TimeSpan.FromMilliseconds(700));
+        Assert.Equal(starts, session.RefreshStarts);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.True(session.RefreshStarts > starts);
+    }
+
+    private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()
+    {
+        Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+        SaveGamesDirectory = fixture.Root,
+        DataRefreshInterval = refresh ?? TimeSpan.FromMinutes(1),
+        GameRunningPollInterval = poll ?? TimeSpan.FromSeconds(15)
+    };
+
+    private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(16);
+            if (condition()) return;
+            await Task.Delay(20);
+        }
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(condition());
+    }
+
+    private static async Task PumpFor(TimeSpan duration)
+    {
+        var deadline = DateTime.UtcNow + duration;
+        while (DateTime.UtcNow < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(16);
+            await Task.Delay(20);
+        }
+        Dispatcher.UIThread.RunJobs();
     }
 }

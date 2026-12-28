@@ -3,14 +3,47 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="12">
       <TextBlock Text="{Binding FilePath}" TextWrapping="Wrap" Opacity="0.65" />
-      <TextBlock Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" />
+      <TextBlock x:Name="SettingsErrorText" Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" />
       <TextBlock Text="Overlay" FontWeight="SemiBold" />
       <CheckBox Content="Enable in-game overlay" IsChecked="{Binding OverlayEnabled}" />
       <TextBlock Text="{Binding OverlayError}" Foreground="Crimson" TextWrapping="Wrap" />
-      <TextBlock Text="Overlay hotkeys (JSON)" FontWeight="SemiBold" />
-      <TextBox Text="{Binding HotkeysJson}" AcceptsReturn="True" MinHeight="110" FontFamily="Cascadia Mono,Consolas,monospace" />
-      <TextBlock Text="Per-plugin settings (JSON, keyed by plugin id)" FontWeight="SemiBold" />
-      <TextBox Text="{Binding PluginSettingsJson}" AcceptsReturn="True" MinHeight="160" FontFamily="Cascadia Mono,Consolas,monospace" />
+      <TextBlock Text="Overlay hotkeys" FontWeight="SemiBold" />
+      <TextBlock Text="Click a field and press the shortcut." Opacity="0.7" />
+      <ItemsControl x:Name="HotkeyList" ItemsSource="{Binding Hotkeys}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:HotkeySettingRow">
+            <StackPanel Spacing="4" Margin="0,0,0,8">
+              <TextBlock Text="{Binding Label}" />
+              <TextBox x:Name="HotkeyInput" Text="{Binding Combination}" IsReadOnly="True" PlaceholderText="Click and press a shortcut" />
+              <TextBlock Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="Plugin settings" FontWeight="SemiBold" />
+      <ItemsControl x:Name="PluginSettingsList" ItemsSource="{Binding PluginGroups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:PluginSettingsGroup">
+            <StackPanel Spacing="8" Margin="0,0,0,12">
+              <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+              <TextBlock Text="No plugin settings." Opacity="0.7" IsVisible="{Binding HasNoSettings}" />
+              <ItemsControl ItemsSource="{Binding Settings}" IsVisible="{Binding HasSettings}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PluginSettingRow">
+                    <StackPanel Spacing="4" Margin="0,0,0,8">
+                      <TextBlock Text="{Binding Key}" />
+                      <TextBox x:Name="PluginSettingInput" Text="{Binding TextValue}" IsVisible="{Binding IsText}" />
+                      <CheckBox Content="{Binding Key}" IsChecked="{Binding BoolValue}" IsVisible="{Binding IsBool}" />
+                      <TextBlock Text="{Binding TextValue}" Opacity="0.75" TextWrapping="Wrap" IsVisible="{Binding IsUnsupported}" />
+                      <TextBlock Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="Save" Command="{Binding SaveCommand}" /><Button Content="Reload" Command="{Binding ReloadCommand}" /></StackPanel>
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
     </StackPanel>

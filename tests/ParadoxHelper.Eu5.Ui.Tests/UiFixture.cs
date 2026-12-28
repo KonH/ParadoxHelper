@@ -14,20 +14,26 @@ public sealed class UiFixture : IDisposable
     public Eu5SnapshotCache Cache { get; }
     public Eu5SnapshotService Service { get; }
     public Eu5Plugin Plugin { get; }
+    public MutableProcess Process { get; }
     public Func<string, TextReader>? MeltOverride { get; set; }
 
-    public UiFixture()
+    public UiFixture(bool gameRunning = false)
     {
         Directory.CreateDirectory(Root);
         Cache = new Eu5SnapshotCache(Path.Combine(Root, "cache"));
         Service = new(new Eu5SaveLocator(Root), Cache, path =>
         {
+            MeltCount++;
             if (MeltOverride is not null) return MeltOverride(path);
             return new StringReader(Text);
         });
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
-        Plugin = new(Service, Root, new StoppedProcess());
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "debug_state_transitions.log"), Path.Combine(Root, "debug.log"));
+        Process = new MutableProcess { IsRunning = gameRunning };
+        Plugin = new(Service, Root, Process);
     }
+
+    public int MeltCount { get; private set; }
 
     public string Save(string name = "latest.eu5", int daysAgo = 0)
     {
@@ -42,7 +48,10 @@ public sealed class UiFixture : IDisposable
         if (Directory.Exists(Root)) Directory.Delete(Root, true);
     }
 
-    private sealed class StoppedProcess : IEu5ProcessDetector { public bool IsRunning => false; }
+    public sealed class MutableProcess : IEu5ProcessDetector
+    {
+        public bool IsRunning { get; set; }
+    }
 }
 
 public sealed class RecordingContext : IGameUiContext

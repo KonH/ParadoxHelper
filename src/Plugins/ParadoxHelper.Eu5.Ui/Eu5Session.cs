@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ParadoxHelper.Core;
 using ParadoxHelper.Eu5.Analysis;
 using ParadoxHelper.Eu5.Logs;
 using ParadoxHelper.Eu5.Runtime;
@@ -34,6 +35,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private readonly Eu5UiStateStore store;
     private readonly string saveGamesDirectory;
     private readonly DispatcherTimer ageTimer;
+    private readonly DispatcherTimer gameRunningTimer;
+    private readonly DispatcherTimer dataRefreshTimer;
     private Eu5SaveWatcher? watcher;
     private Task refreshTask = Task.CompletedTask;
     private bool started, disposed, suppressGoalSave, suppressSavePick, refreshQueued;
@@ -53,6 +56,10 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         selectedEventCategory = "All";
         ageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         ageTimer.Tick += (_, _) => RefreshAgeText();
+        gameRunningTimer = new DispatcherTimer { Interval = options?.GameRunningPollInterval ?? TimeSpan.FromSeconds(15) };
+        gameRunningTimer.Tick += (_, _) => UpdateDataRefreshTimer();
+        dataRefreshTimer = new DispatcherTimer { Interval = options?.DataRefreshInterval ?? TimeSpan.FromMinutes(1) };
+        dataRefreshTimer.Tick += (_, _) => OnDataRefreshTick();
         LoadGoalSelection();
     }
 
@@ -85,6 +92,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private string? newerSave;
     [ObservableProperty] private string selectedEventCategory;
     [ObservableProperty] private int watcherStarts;
+    [ObservableProperty] private int refreshStarts;
     public Eu5UiStateStore Store => store;
     public bool HasError => Error is not null;
     public bool HasStateError => StateError is not null;
@@ -110,6 +118,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         started = true;
         StartWatcher();
         ageTimer.Start();
+        gameRunningTimer.Start();
+        UpdateDataRefreshTimer();
         refreshTask = RefreshCoreAsync();
     }
 
@@ -139,6 +149,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         if (disposed) return;
         disposed = true;
         ageTimer.Stop();
+        gameRunningTimer.Stop();
+        dataRefreshTimer.Stop();
         if (watcher is not null)
         {
             watcher.SaveReady -= OnSaveReady;
@@ -220,6 +232,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private async Task RefreshCoreAsync()
     {
         IsLoading = true;
+        RefreshStarts++;
         try
         {
             var loaded = await Task.Run(LoadAll);
@@ -451,10 +464,28 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             return;
         }
         var age = DateTimeOffset.UtcNow - saveWriteTimeUtc.Value;
-        var ago = age.TotalMinutes < 2 ? $"{Math.Max(0, (int)age.TotalSeconds)}s ago"
-            : age.TotalHours < 2 ? $"{(int)age.TotalMinutes} min ago"
-            : $"{(int)age.TotalHours} h ago";
-        DataAge = $"{saveName} · {inGameDate} · written {ago}";
+        DataAge = $"{saveName} · {inGameDate} · written {SaveAgeFormatter.FormatAgo(age)}";
+    }
+
+    private void OnDataRefreshTick()
+    {
+        if (disposed || IsLoading) return;
+        _ = RefreshAsync();
+    }
+
+    private void UpdateDataRefreshTimer()
+    {
+        if (disposed) return;
+        bool running;
+        try { running = plugin.GetGameState().Running; }
+        catch (Exception exception)
+        {
+            dataRefreshTimer.Stop();
+            GameStatus = exception.Message;
+            return;
+        }
+        if (running) dataRefreshTimer.Start();
+        else dataRefreshTimer.Stop();
     }
 
     private static MetricRow Row(Eu5MetricDefinition metric, double? value) => new(metric.Title, Format(value));
