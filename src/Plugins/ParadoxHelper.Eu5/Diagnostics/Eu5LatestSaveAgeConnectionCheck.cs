@@ -1,3 +1,4 @@
+using ParadoxHelper.Core;
 using ParadoxHelper.Core.Diagnostics;
 using ParadoxHelper.Eu5.Saves;
 
@@ -29,15 +30,10 @@ public sealed class Eu5LatestSaveAgeConnectionCheck(Eu5SaveLocator? locator = nu
 
         var age = DateTimeOffset.UtcNow - latest.LastWriteTimeUtc;
         var label = latest.IsAutosave ? "autosave" : "manual save";
-        var message = $"Latest {label} '{latest.FileName}' is {FormatAge(age)} old ({latest.LastWriteTimeUtc:u}).";
+        var compact = SaveAgeFormatter.FormatCompact(age);
+        var ageText = compact == "just now" ? "just written" : $"{compact} old";
+        var message = $"Latest {label} '{latest.FileName}' is {ageText} ({latest.LastWriteTimeUtc:u}).";
         var status = age > TimeSpan.FromDays(7) ? CheckStatus.Warning : CheckStatus.Ok;
         return Task.FromResult(new CheckResult(status, message));
     }
-
-    private static string FormatAge(TimeSpan age) =>
-        age.TotalDays >= 1
-            ? $"{age.TotalDays:F1} days"
-            : age.TotalHours >= 1
-                ? $"{age.TotalHours:F1} hours"
-                : $"{age.TotalMinutes:F0} minutes";
 }

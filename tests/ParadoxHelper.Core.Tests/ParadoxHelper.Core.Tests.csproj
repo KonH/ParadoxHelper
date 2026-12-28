@@ -7,6 +7,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
+    <ProjectReference Include="../../src/ParadoxHelper.Core/ParadoxHelper.Core.csproj" />
     <ProjectReference Include="../../src/ParadoxHelper.Ui/ParadoxHelper.Ui.csproj" />
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />

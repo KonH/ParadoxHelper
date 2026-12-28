@@ -25,7 +25,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory)
     {
         Host = host;
-        Settings = new(settingsStore);
+        Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName))]);
         Settings.Saved += OnSettingsSaved;
         Chat = new(host.Agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);

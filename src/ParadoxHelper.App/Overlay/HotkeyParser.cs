@@ -50,6 +50,36 @@ public static class HotkeyParser
         return HotkeyParseResult.Ok(modifiers, virtualKey);
     }
 
+    public static string Format(uint modifiers, uint virtualKey)
+    {
+        var parts = new List<string>(5);
+        if ((modifiers & ModControl) != 0) parts.Add("Ctrl");
+        if ((modifiers & ModShift) != 0) parts.Add("Shift");
+        if ((modifiers & ModAlt) != 0) parts.Add("Alt");
+        if ((modifiers & ModWin) != 0) parts.Add("Win");
+        parts.Add(FormatKey(virtualKey));
+        return string.Join("+", parts);
+    }
+
+    public static string Normalize(string hotkey)
+    {
+        var parsed = TryParse(hotkey);
+        if (!parsed.Success)
+            throw new InvalidDataException(parsed.Error);
+        return Format(parsed.Modifiers, parsed.VirtualKey);
+    }
+
+    private static string FormatKey(uint virtualKey) => virtualKey switch
+    {
+        >= 0x70 and <= 0x7B => "F" + (virtualKey - 0x6F),
+        0x20 => "Space",
+        0x09 => "Tab",
+        0x1B => "Escape",
+        >= 'A' and <= 'Z' => ((char)virtualKey).ToString(),
+        >= '0' and <= '9' => ((char)virtualKey).ToString(),
+        _ => throw new InvalidDataException($"Unknown virtual key: {virtualKey}")
+    };
+
     private static bool TryParseModifier(string name, out uint modifier)
     {
         modifier = name.ToLowerInvariant() switch

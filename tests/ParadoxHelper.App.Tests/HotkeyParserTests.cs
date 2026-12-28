@@ -31,4 +31,17 @@ public sealed class HotkeyParserTests
         Assert.False(result.Success);
         Assert.NotNull(result.Error);
     }
+
+    [Theory]
+    [InlineData("Ctrl+Shift+O", "Ctrl+Shift+O")]
+    [InlineData("Shift+Ctrl+O", "Ctrl+Shift+O")]
+    [InlineData("Alt+Ctrl+F12", "Ctrl+Alt+F12")]
+    [InlineData("control+shift+i", "Ctrl+Shift+I")]
+    public void Format_and_normalize_round_trip(string text, string expected)
+    {
+        var parsed = HotkeyParser.TryParse(text);
+        Assert.True(parsed.Success);
+        Assert.Equal(expected, HotkeyParser.Format(parsed.Modifiers, parsed.VirtualKey));
+        Assert.Equal(expected, HotkeyParser.Normalize(text));
+    }
 }
