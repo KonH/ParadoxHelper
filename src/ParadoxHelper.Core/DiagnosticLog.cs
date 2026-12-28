@@ -1,0 +1,123 @@
+namespace ParadoxHelper.Core;
+
+public sealed class DiagnosticLog : IDisposable
+{
+    public const string CurrentFileName = "paradoxhelper.log";
+    public const string RotatedFilePrefix = "paradoxhelper-";
+    public const int RetentionCount = 10;
+
+    private static DiagnosticLog? current;
+    private readonly object gate = new();
+    private readonly StreamWriter writer;
+
+    private DiagnosticLog(string currentPath, StreamWriter writer)
+    {
+        CurrentPath = currentPath;
+        this.writer = writer;
+    }
+
+    public string CurrentPath { get; }
+
+    public static DiagnosticLog Current =>
+        current ?? throw new InvalidOperationException("Diagnostic log has not been started.");
+
+    public static DiagnosticLog Start(string? logsDirectory = null)
+    {
+        if (current is not null)
+            throw new InvalidOperationException("Diagnostic log is already started.");
+        current = Open(logsDirectory ?? AppPaths.LogsDirectory);
+        return current;
+    }
+
+    public static DiagnosticLog Open(string logsDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(logsDirectory) || !Path.IsPathFullyQualified(logsDirectory))
+            throw new InvalidOperationException($"Diagnostic logs directory must be an absolute path, got '{logsDirectory}'.");
+
+        try
+        {
+            Directory.CreateDirectory(logsDirectory);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException(
+                $"Could not create diagnostic logs folder '{logsDirectory}': {exception.Message}", exception);
+        }
+
+        var currentPath = Path.Combine(logsDirectory, CurrentFileName);
+        if (File.Exists(currentPath))
+            RotateCurrent(logsDirectory, currentPath);
+        ApplyRetention(logsDirectory);
+
+        StreamWriter writer;
+        try
+        {
+            var stream = new FileStream(currentPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite);
+            writer = new StreamWriter(stream) { AutoFlush = true };
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException(
+                $"Could not open diagnostic log '{currentPath}': {exception.Message}", exception);
+        }
+
+        return new DiagnosticLog(currentPath, writer);
+    }
+
+    public void Write(string message)
+    {
+        lock (gate)
+        {
+            writer.WriteLine($"{DateTime.UtcNow:O} {message}");
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            writer.Dispose();
+        }
+
+        if (ReferenceEquals(current, this))
+            current = null;
+    }
+
+    private static void RotateCurrent(string logsDirectory, string currentPath)
+    {
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff");
+        var rotatedPath = Path.Combine(logsDirectory, $"{RotatedFilePrefix}{stamp}.log");
+        for (var suffix = 1; File.Exists(rotatedPath); suffix++)
+            rotatedPath = Path.Combine(logsDirectory, $"{RotatedFilePrefix}{stamp}-{suffix}.log");
+
+        try
+        {
+            File.Move(currentPath, rotatedPath);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException(
+                $"Could not rotate diagnostic log '{currentPath}' to '{rotatedPath}': {exception.Message}", exception);
+        }
+    }
+
+    private static void ApplyRetention(string logsDirectory)
+    {
+        var rotated = Directory.GetFiles(logsDirectory, $"{RotatedFilePrefix}*.log")
+            .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase)
+            .Skip(RetentionCount)
+            .ToArray();
+        foreach (var path in rotated)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException(
+                    $"Could not delete expired diagnostic log '{path}': {exception.Message}", exception);
+            }
+        }
+    }
+}

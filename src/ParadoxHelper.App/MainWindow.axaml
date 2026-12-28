@@ -18,7 +18,10 @@
         <ListBox Grid.Row="2" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
           <ListBox.ItemTemplate><DataTemplate x:DataType="vm:NavigationPage"><TextBlock Text="{Binding Title}" Margin="4,8" /></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="3" Text="Read-only game access" FontSize="11" Opacity="0.5" />
+        <StackPanel Grid.Row="3" Spacing="4">
+          <TextBlock Text="{Binding VersionText}" FontSize="11" Opacity="0.7" />
+          <TextBlock Text="Read-only game access" FontSize="11" Opacity="0.5" />
+        </StackPanel>
       </Grid>
     </Border>
     <Grid Grid.Column="1" Margin="28,24" RowDefinitions="Auto,Auto,*" RowSpacing="16">

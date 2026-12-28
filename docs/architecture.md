@@ -35,7 +35,11 @@ App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `r
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
 
-`AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). The value must be an absolute path: a relative or blank value fails loudly, because the App and the MCP server start from different working directories and would otherwise use different data folders. This directory contains user plugins and `cache/eu5/`; it does not change game save or log locations.
+`AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). The value must be an absolute path: a relative or blank value fails loudly, because the App and the MCP server start from different working directories and would otherwise use different data folders. This directory contains user plugins, `cache/eu5/`, and ParadoxHelper diagnostic logs in `logs/`; it does not change game save or log locations.
+
+ParadoxHelper diagnostic logs are separate from EU5 `game.log` and `debug.log`. On each App start the client rotates `logs/paradoxhelper.log`: the previous current file is renamed to `logs/paradoxhelper-yyyyMMdd-HHmmssfff.log`, then a new current file is opened. Up to 10 rotated files are kept. If the logs folder cannot be created or the current file cannot be opened, startup fails. The Diagnostics page shows the project version from `<Version>` in `Directory.Build.props` and can open the diagnostic logs folder.
+
+The project version source is `<Version>` in `Directory.Build.props`. The Release GitHub Action (`.github/workflows/release.yml`) can bump the patch number on `workflow_dispatch`, commit that file, run unit tests, and publish the self-contained Windows client with `tools/publish.ps1`.
 
 ## MCP runtime
 

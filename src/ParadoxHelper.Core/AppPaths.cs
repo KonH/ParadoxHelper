@@ -23,6 +23,8 @@ public static class AppPaths
 
     public static string UserPluginsDirectory => Path.Combine(DataDirectory, "plugins");
 
+    public static string LogsDirectory => Path.Combine(DataDirectory, "logs");
+
     public static string BuiltInPluginsDirectory => Path.Combine(AppContext.BaseDirectory, "plugins");
 
     public static string SkillsDirectory => Path.Combine(AppContext.BaseDirectory, "skills");

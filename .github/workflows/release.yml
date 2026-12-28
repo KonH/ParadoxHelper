@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Bump the patch version in Directory.Build.props before building
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Bump patch version
+        if: github.event_name == 'workflow_dispatch' && inputs.bump
+        shell: pwsh
+        run: |
+          $path = 'Directory.Build.props'
+          $content = Get-Content -LiteralPath $path -Raw
+          if ($content -notmatch '<Version>(\d+)\.(\d+)\.(\d+)</Version>') {
+            throw "Directory.Build.props does not contain a three-part <Version> element."
+          }
+          $next = '{0}.{1}.{2}' -f $Matches[1], $Matches[2], ([int]$Matches[3] + 1)
+          $updated = [regex]::Replace($content, '<Version>\d+\.\d+\.\d+</Version>', "<Version>$next</Version>", 1)
+          if ($updated -eq $content) {
+            throw "Version bump did not change Directory.Build.props."
+          }
+          Set-Content -LiteralPath $path -Value $updated -NoNewline
+          Write-Host "Bumped version to $next"
+      - name: Commit version bump
+        if: github.event_name == 'workflow_dispatch' && inputs.bump
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Directory.Build.props
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            throw "Version bump produced no staged change."
+          }
+          git commit -m "Bump project version for release build"
+      - run: dotnet restore ParadoxHelper.slnx
+      - run: dotnet build ParadoxHelper.slnx --no-restore --warnaserror
+      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category!=Integration&Category!=Live"
+      - name: Publish Windows client
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File tools/publish.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParadoxHelper-win-x64
+          path: artifacts/ParadoxHelper-win-x64.zip
+          if-no-files-found: error
