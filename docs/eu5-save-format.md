@@ -1,6 +1,6 @@
 # EU5 melted save → snapshot field map
 
-Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample `.tmp/sample_melted.eu5` (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020).
+Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample `.tmp/sample_melted.eu5` (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
 Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 2).
 
@@ -64,11 +64,13 @@ Per-country blocks plus `dependency` / `scripted_mutual` / `scripted_oneway`.
 
 ## Wars (`war_manager.database`)
 
-`names=` is skipped. Entries may be `none`, a war, or unrelated unit objects (ignored unless they have `all`).
+`names=` is skipped when present. The 1.4.10 ironman melt has `war_manager.database` and no `names=` block. Entries may be `none`, a war, or unrelated unit objects (ignored unless they have `all`).
+
+War records in 1.4.10 also carry fields the snapshot skips, including `has_civil_war`, `original_defenders`, wargoal blocks (`take_province`, `superiority`), `action`, `locations`, `start_date`, and participant `all_history[].joined.losses`.
 
 | Snapshot field | Save path | Notes |
 |---|---|---|
-| `Name` | `war_name.name` | Loc key. Required on a war that has `all` participants; missing throws. |
+| `Name` | `war_name.name` or scalar `war_name` | Loc key. Required on a war that has `all` participants; missing throws. 1.4.7 and most 1.4.10 wars use `war_name={ name=... ordinal=... bases={ First=TAG Second=TAG } }`. One 1.4.10 war uses a scalar: `war_name=SCALIGER_WAR_NAME`. |
 | `OriginalAttackerTag` | `original_attacker` via tags | |
 | `OriginalDefenderTag` | `original_attacker_target` via tags | |
 | `AttackerScore` / `DefenderScore` | `attacker_score` / `defender_score` | Nullable when absent. |

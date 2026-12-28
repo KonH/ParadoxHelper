@@ -80,6 +80,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private bool isLoading;
     [ObservableProperty] private bool hasData;
     [ObservableProperty] private string? error;
+    [ObservableProperty] private string? copyErrorStatus;
     [ObservableProperty] private string? stateError;
     [ObservableProperty] private string? agentError;
     [ObservableProperty] private string? comparisonError;
@@ -95,8 +96,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private int refreshStarts;
     public Eu5UiStateStore Store => store;
     public bool HasError => Error is not null;
+    public bool HasCopyErrorStatus => !string.IsNullOrEmpty(CopyErrorStatus);
+    public bool HasVisibleError => HasError || HasStateError || HasAgentError;
     public bool HasStateError => StateError is not null;
     public bool HasAgentError => AgentError is not null;
+    public string VisibleErrorText => string.Join(
+        Environment.NewLine,
+        new[] { Error, StateError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
     public bool HasComparisonError => ComparisonError is not null;
     public bool HasEventsError => EventsError is not null;
     public bool HasIronmanText => !string.IsNullOrEmpty(IronmanText);
@@ -104,9 +110,29 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     public string? GoalDescription => SelectedGoal?.Description;
     public Task RefreshTask => refreshTask;
 
-    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
-    partial void OnStateErrorChanged(string? value) => OnPropertyChanged(nameof(HasStateError));
-    partial void OnAgentErrorChanged(string? value) => OnPropertyChanged(nameof(HasAgentError));
+    partial void OnErrorChanged(string? value)
+    {
+        CopyErrorStatus = null;
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
+    partial void OnCopyErrorStatusChanged(string? value) => OnPropertyChanged(nameof(HasCopyErrorStatus));
+    partial void OnStateErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasStateError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
+    partial void OnAgentErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasAgentError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
     partial void OnComparisonErrorChanged(string? value) => OnPropertyChanged(nameof(HasComparisonError));
     partial void OnEventsErrorChanged(string? value) => OnPropertyChanged(nameof(HasEventsError));
     partial void OnIronmanTextChanged(string? value) => OnPropertyChanged(nameof(HasIronmanText));
