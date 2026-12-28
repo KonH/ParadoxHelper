@@ -200,6 +200,24 @@ public sealed class Eu5SnapshotExtractorTests
     }
 
     [Fact]
+    public void Scalar_war_name_from_1_4_10_save_extracts()
+    {
+        var snapshot = Extract("war_name_shapes.eu5");
+        Assert.Equal("1.4.10", snapshot.Metadata.GameVersion);
+        Assert.Equal("VEN", snapshot.Player.Tag);
+        var war = Assert.Single(snapshot.Wars);
+        Assert.Equal("SCALIGER_WAR_NAME", war.Name);
+        Assert.Equal("VEN", war.OriginalAttackerTag);
+        Assert.Equal("VER", war.OriginalDefenderTag);
+        Assert.Contains(war.Participants, p => p.Tag == "VEN" && p.Status == "Active");
+        Assert.Contains(war.Participants, p => p.Tag == "VER" && p.Status == "Active");
+        Assert.True(snapshot.OtherCountries.Single(c => c.Tag == "VER").AtWar);
+        Assert.False(snapshot.OtherCountries.Single(c => c.Tag == "PIS").AtWar);
+        Assert.False(snapshot.OtherCountries.Single(c => c.Tag == "SBL").AtWar);
+        Assert.False(snapshot.OtherCountries.Single(c => c.Tag == "SCO").AtWar);
+    }
+
+    [Fact]
     public void Missing_war_participant_country_throws()
     {
         const string text = """

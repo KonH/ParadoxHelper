@@ -1,0 +1,169 @@
+SAV03000
+metadata={
+	date=1337.4.1
+	playthrough_id="fixture"
+	playthrough_name="war-name-shapes"
+	save_label="Ironman Saved Game"
+	version="1.4.10"
+	player_country_name="Venice"
+}
+ironman_manager={
+	date=1337.4.1
+	storage=local
+}
+countries={
+	tags={
+		1512=PIS
+		1529=VEN
+		1530=VER
+		291=SBL
+		290=SCO
+	}
+	database={
+		1512={
+			owned_locations={ 1 }
+		}
+		1529={
+			owned_locations={ 2 }
+		}
+		1530={
+			owned_locations={ 3 }
+		}
+		291={
+			owned_locations={ 4 }
+		}
+		290={
+			owned_locations={ 5 }
+		}
+	}
+}
+war_manager={
+	database={
+		0={
+			all={
+				{
+					country=291
+					all_history={
+						{
+							request={
+								reason=Instigator
+								join_type=Always
+								side=Attacker
+							}
+							joined={
+								reason={ }
+								date=1337.4.1
+								score={
+									JoiningWar=1
+								}
+								losses={
+									losses={ }
+								}
+							}
+						}
+					}
+					status=Active
+				}
+				{
+					country=290
+					all_history={
+						{
+							request={
+								reason=Target
+								join_type=Always
+								side=Defender
+							}
+							joined={
+								reason={ }
+								date=1337.4.1
+								score={
+									JoiningWar=1
+								}
+								losses={
+									losses={ }
+								}
+							}
+						}
+					}
+					status=Active
+				}
+			}
+			has_civil_war=yes
+			original_attacker=291
+			original_attacker_target=290
+			original_defenders={
+				290
+			}
+			war_name={
+				name="CIVIL_WAR_NAME"
+				ordinal=1
+				bases={
+					First="SCO"
+				}
+			}
+		}
+		4={
+			all={
+				{
+					country=1529
+					all_history={
+						{
+							request={
+								reason=Instigator
+								join_type=Always
+								side=Attacker
+							}
+							joined={
+								reason={ }
+								date=1337.4.1
+								score={
+									JoiningWar=1
+								}
+								losses={
+									losses={ }
+								}
+							}
+						}
+					}
+					status=Active
+				}
+				{
+					country=1530
+					all_history={
+						{
+							request={
+								reason=Target
+								join_type=Always
+								side=Defender
+							}
+							joined={
+								reason={ }
+								date=1337.4.1
+								score={
+									JoiningWar=1
+								}
+								losses={
+									losses={ }
+								}
+							}
+						}
+					}
+					status=Active
+				}
+			}
+			original_attacker=1529
+			original_attacker_target=1530
+			original_defenders={
+				1530
+			}
+			superiority={
+				type=superiority_coalition_scaliger_war
+				casus_belli=cb_scaligeri_war
+			}
+			war_name=SCALIGER_WAR_NAME
+		}
+	}
+}
+played_country={
+	country=1529
+}
