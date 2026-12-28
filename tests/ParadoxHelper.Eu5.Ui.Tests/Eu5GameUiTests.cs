@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParadoxHelper.Eu5.Analysis;
@@ -78,6 +80,62 @@ public sealed class Eu5GameUiTests
         Assert.False(session.HasData);
         Assert.Contains("melt exploded", session.Error);
         Assert.Empty(session.KeyMetrics);
+    }
+
+    [AvaloniaFact]
+    public async Task CopyErrorPutsVisibleErrorOnClipboard()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        fixture.MeltOverride = _ => throw new InvalidOperationException("melt exploded");
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = fixture.Root
+        });
+        var main = Assert.IsType<Eu5MainView>(ui.CreateMainView(fixture.Plugin, new RecordingContext()));
+        await session.RefreshTask;
+        Assert.True(session.HasError);
+        var window = new Window { Width = 800, Height = 400, Content = main };
+        window.Show();
+        try
+        {
+            var button = main.FindControl<Button>("CopyErrorButton")
+                ?? throw new InvalidOperationException("Copy error button is missing.");
+            Assert.True(button.IsVisible);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await PumpCopy(session);
+            Assert.Equal(Eu5ErrorClipboard.CopiedMessage, session.CopyErrorStatus);
+            var clipboard = TopLevel.GetTopLevel(window)?.Clipboard
+                ?? throw new InvalidOperationException("Headless clipboard is unavailable.");
+            Assert.Equal(session.Error, await clipboard.TryGetTextAsync());
+            var status = main.FindControl<TextBlock>("CopyErrorStatusText")
+                ?? throw new InvalidOperationException("Copy error status text is missing.");
+            Assert.True(status.IsVisible);
+            Assert.Equal(Eu5ErrorClipboard.CopiedMessage, status.Text);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [Fact]
+    public async Task CopyErrorReportsUnavailableClipboard()
+    {
+        Assert.Equal(
+            Eu5ErrorClipboard.UnavailableMessage,
+            await Eu5ErrorClipboard.CopyAsync(null, "melt exploded"));
+    }
+
+    private static async Task PumpCopy(Eu5Session session)
+    {
+        for (var i = 0; i < 40 && session.CopyErrorStatus is null; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(25);
+        }
     }
 
     [AvaloniaFact]

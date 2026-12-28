@@ -591,8 +591,7 @@ public sealed class Eu5SnapshotExtractor
                         break;
                     case "war_name":
                         war ??= new WarDraft();
-                        war.Name = parse.Value().OptScalar("name", parse)
-                            ?? throw parse.Error("war_name is missing name");
+                        war.Name = ReadWarName(parse);
                         break;
                     case "original_attacker":
                         war ??= new WarDraft();
@@ -625,6 +624,18 @@ public sealed class Eu5SnapshotExtractor
                 state.Wars.Add(war);
             }
         });
+    }
+
+    private static string ReadWarName(Eu5SnapshotParse parse)
+    {
+        var node = parse.Value();
+        if (node.Kind == ClausewitzNodeKind.Scalar)
+        {
+            return node.Scalar;
+        }
+
+        return node.OptScalar("name", parse)
+            ?? throw parse.Error("war_name is missing name");
     }
 
     private static WarParticipantDraft ReadParticipant(ClausewitzNode node, Eu5SnapshotParse parse)

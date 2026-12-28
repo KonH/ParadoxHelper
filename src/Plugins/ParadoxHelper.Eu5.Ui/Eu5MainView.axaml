@@ -18,6 +18,8 @@
       <TextBlock x:Name="ErrorText" Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="Crimson" TextWrapping="Wrap" />
       <TextBlock x:Name="StateErrorText" Text="{Binding StateError}" IsVisible="{Binding HasStateError}" Foreground="Crimson" TextWrapping="Wrap" />
       <TextBlock x:Name="AgentErrorText" Text="{Binding AgentError}" IsVisible="{Binding HasAgentError}" Foreground="Crimson" TextWrapping="Wrap" />
+      <Button x:Name="CopyErrorButton" Content="Copy error" HorizontalAlignment="Left" IsVisible="{Binding HasVisibleError}" Click="OnCopyErrorClick" />
+      <TextBlock x:Name="CopyErrorStatusText" Text="{Binding CopyErrorStatus}" IsVisible="{Binding HasCopyErrorStatus}" TextWrapping="Wrap" />
     </StackPanel>
     <TabControl x:Name="Sections" Grid.Row="3">
       <TabItem Header="Dashboard">
