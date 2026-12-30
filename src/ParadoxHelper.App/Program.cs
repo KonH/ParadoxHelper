@@ -7,19 +7,10 @@ namespace ParadoxHelper.App;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        DiagnosticLog log;
-        try
-        {
-            log = DiagnosticLog.Start();
-            log.Write($"ParadoxHelper {ProjectVersion.Current} starting. Data directory: {AppPaths.DataDirectory}");
-        }
-        catch (Exception exception)
-        {
-            throw new InvalidOperationException(
-                $"ParadoxHelper could not start diagnostic logging: {exception.Message}", exception);
-        }
+        if (StartLog(StartupErrorDialog.Show) is not { } log)
+            return 1;
 
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
         {
@@ -31,11 +22,10 @@ internal static class Program
         {
             if (TryGetOverlaySmokeProcessName(args, out var processName, out var remaining))
             {
-                BuildOverlaySmokeApp(processName).StartWithClassicDesktopLifetime(remaining);
-                return;
+                return BuildOverlaySmokeApp(processName).StartWithClassicDesktopLifetime(remaining);
             }
 
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception exception)
         {
@@ -45,6 +35,21 @@ internal static class Program
         finally
         {
             log.Dispose();
+        }
+    }
+
+    internal static DiagnosticLog? StartLog(Action<string> showError, string? logsDirectory = null)
+    {
+        try
+        {
+            var log = DiagnosticLog.Start(logsDirectory);
+            log.Write($"ParadoxHelper {ProjectVersion.Current} starting. Data directory: {AppPaths.DataDirectory}");
+            return log;
+        }
+        catch (Exception exception)
+        {
+            showError($"ParadoxHelper could not start diagnostic logging: {exception.Message}");
+            return null;
         }
     }
 

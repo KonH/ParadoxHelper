@@ -47,7 +47,6 @@ public sealed class DiagnosticLog : IDisposable
         var currentPath = Path.Combine(logsDirectory, CurrentFileName);
         if (File.Exists(currentPath))
             RotateCurrent(logsDirectory, currentPath);
-        ApplyRetention(logsDirectory);
 
         StreamWriter writer;
         try
@@ -61,7 +60,9 @@ public sealed class DiagnosticLog : IDisposable
                 $"Could not open diagnostic log '{currentPath}': {exception.Message}", exception);
         }
 
-        return new DiagnosticLog(currentPath, writer);
+        var log = new DiagnosticLog(currentPath, writer);
+        log.ApplyRetention(logsDirectory);
+        return log;
     }
 
     public void Write(string message)
@@ -101,22 +102,20 @@ public sealed class DiagnosticLog : IDisposable
         }
     }
 
-    private static void ApplyRetention(string logsDirectory)
+    private void ApplyRetention(string logsDirectory)
     {
-        var rotated = Directory.GetFiles(logsDirectory, $"{RotatedFilePrefix}*.log")
+        var expired = Directory.GetFiles(logsDirectory, $"{RotatedFilePrefix}*.log")
             .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase)
-            .Skip(RetentionCount)
-            .ToArray();
-        foreach (var path in rotated)
+            .Skip(RetentionCount);
+        foreach (var path in expired)
         {
             try
             {
                 File.Delete(path);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                throw new InvalidOperationException(
-                    $"Could not delete expired diagnostic log '{path}': {exception.Message}", exception);
+                Write($"Could not delete expired diagnostic log '{path}': {exception.Message}");
             }
         }
     }

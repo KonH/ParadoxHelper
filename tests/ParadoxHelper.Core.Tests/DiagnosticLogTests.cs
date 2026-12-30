@@ -51,6 +51,28 @@ public sealed class DiagnosticLogTests : IDisposable
         Assert.Contains("Could not create diagnostic logs folder", error.Message);
     }
 
+    [Fact]
+    public void LockedExpiredLogDoesNotBlockStartAndIsReportedInTheNewLog()
+    {
+        var logs = Path.Combine(root, "logs");
+        Directory.CreateDirectory(logs);
+        for (var day = 1; day <= DiagnosticLog.RetentionCount + 2; day++)
+            File.WriteAllText(Path.Combine(logs, $"{DiagnosticLog.RotatedFilePrefix}202601{day:00}-000000000.log"), "old");
+        var locked = Path.Combine(logs, $"{DiagnosticLog.RotatedFilePrefix}20260101-000000000.log");
+        var deletable = Path.Combine(logs, $"{DiagnosticLog.RotatedFilePrefix}20260102-000000000.log");
+
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            string current;
+            using (var log = DiagnosticLog.Open(logs))
+                current = log.CurrentPath;
+            Assert.Contains($"Could not delete expired diagnostic log '{locked}'", File.ReadAllText(current));
+        }
+
+        Assert.True(File.Exists(locked));
+        Assert.False(File.Exists(deletable));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root))
