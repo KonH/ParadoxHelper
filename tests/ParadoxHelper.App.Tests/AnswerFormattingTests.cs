@@ -6,6 +6,8 @@ using System.Threading.Channels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -155,7 +157,12 @@ public sealed class AnswerFormattingTests : IDisposable
             await Task.Delay(500);
 
             Assert.False(listener.Pending(), "The chat requested a remote image.");
-            Assert.Equal(4, Styled(chat.Answers.Single(), "markdown-image-failed").Count());
+            var answer = chat.Answers.Single();
+            Assert.Empty(answer.GetVisualDescendants().OfType<Image>());
+            // An image is a link to it; inside a link it is only its text.
+            Assert.Equal([$"{url}/a.png", $"{url}/e.png", "https://example.com/", $"{url}/d.png"],
+                Links(answer).Select(link => link.NavigateUri!.AbsoluteUri));
+            Assert.Contains("linked", ShownText(answer));
         }
         finally { listener.Stop(); }
     }
@@ -196,7 +203,7 @@ public sealed class AnswerFormattingTests : IDisposable
     public async Task AnswerTextCanBeSelectedAndCopied()
     {
         await using var chat = await ChatHost.StartAsync(root);
-        await chat.AnswerAsync("You have **0 loans**.\n\nBuild a market.");
+        await chat.AnswerAsync("You have **0 loans**.\n\n| Source |\n|---|\n| Tax |\n\nBuild a market.");
         var answer = chat.Answers.Single();
 
         answer.Focus();
@@ -206,7 +213,130 @@ public sealed class AnswerFormattingTests : IDisposable
 
         var copied = await chat.Window.Clipboard!.TryGetTextAsync();
         Assert.Contains("You have 0 loans.", copied);
+        Assert.Contains("Tax", copied);
         Assert.Contains("Build a market.", copied);
+    }
+
+    [AvaloniaFact]
+    public async Task CopyingAnAnswerPutsNoHtmlOnTheClipboard()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        await chat.AnswerAsync("![map](https://example.com/map.png) [run](javascript:alert(1))");
+        var answer = chat.Answers.Single();
+
+        answer.Focus();
+        chat.Window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+        chat.Window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+        await Task.Delay(50);
+
+        using var copied = await chat.Window.Clipboard!.TryGetDataAsync();
+        Assert.Equal([DataFormat.Text], copied!.Formats);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("![a](https://example.com/a.png =99999999999x1)")]
+    [InlineData("![a](https://example.com/a.png \"=1x99999999999\")")]
+    [InlineData("deep quote")]
+    [InlineData("deep list")]
+    public async Task HostileMarkdownDoesNotBreakTheTurn(string markdown)
+    {
+        markdown = markdown switch
+        {
+            "deep quote" => string.Concat(Enumerable.Repeat("> ", 2000)) + "text",
+            "deep list" => string.Concat(Enumerable.Repeat("- ", 2000)) + "text",
+            _ => markdown
+        };
+        await using var chat = await ChatHost.StartAsync(root);
+        await chat.AnswerAsync(markdown);
+
+        Assert.DoesNotContain(chat.Model.Lines, line => line.Role == ChatRole.Error);
+        Assert.NotEmpty(ShownText(chat.Answers.Single()));
+    }
+
+    [AvaloniaFact]
+    public async Task LeavingTheChatWhileAnsweringKeepsTheAnswerWhole()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        // The shell shows the chat through a data template and drops the view on a page switch.
+        var page = new ContentControl
+        {
+            ContentTemplate = new FuncDataTemplate<object>((content, _) =>
+                content is ChatViewModel ? new ChatView() : new TextBlock()),
+            Content = chat.Model
+        };
+        chat.Window.Content = page;
+        chat.Window.UpdateLayout();
+        var turn = chat.Send();
+        await chat.DeltaAsync("**one** ");
+
+        page.Content = "Diagnostics";
+        chat.Window.UpdateLayout();
+        await chat.DeltaAsync("two ");
+        page.Content = chat.Model;
+        chat.Window.UpdateLayout();
+        await chat.DeltaAsync("three");
+        await chat.EndTurnAsync(turn);
+
+        Assert.DoesNotContain(chat.Model.Lines, line => line.Role == ChatRole.Error);
+        Assert.Equal("**one** two three", chat.Answers.Single().Markdown);
+    }
+
+    [AvaloniaFact]
+    public async Task TheEndOfATurnDoesNotScrollTheTranscript()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Height = 500;
+        var turn = chat.Send();
+        await chat.DeltaAsync(string.Concat(Enumerable.Repeat("line\n\n", 40)));
+        var transcript = chat.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "Transcript");
+        // The scroll that follows the last piece is queued; let it run first.
+        await Task.Delay(100);
+        Assert.True(transcript.Offset.Y > 0, "The transcript did not follow the answer.");
+        transcript.Offset = default;
+
+        await chat.EndTurnAsync(turn);
+        await Task.Delay(100);
+
+        Assert.Equal(0, transcript.Offset.Y);
+    }
+
+    [AvaloniaFact]
+    public async Task ALongCodeLineWrapsWhileStreaming()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 500;
+        var turn = chat.Send();
+        await chat.DeltaAsync("```text\n" + string.Concat(Enumerable.Repeat("income + ", 40)));
+        var answer = chat.Answers.Single();
+
+        Assert.All(answer.GetVisualDescendants().OfType<TextBlock>(),
+            block => Assert.True(block.Bounds.Width <= answer.Bounds.Width, $"{block.Bounds.Width}"));
+        await chat.EndTurnAsync(turn);
+    }
+
+    [AvaloniaFact]
+    public async Task AWideTableScrollsInsteadOfSquashingItsColumns()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 800;
+        string Row(string cell) => "|" + string.Concat(Enumerable.Repeat(cell + "|", 24)) + "\n";
+        await chat.AnswerAsync(Row("head") + Row("---") + Row("abcdefghij klmnopqrst") + "\n" + "| a | b |\n|---|---|\n| 1 | 2 |");
+
+        var tables = Styled(chat.Answers.Single(), "markdown-table").ToList();
+        Assert.All(Styled(chat.Answers.Single(), "markdown-table-cell"), cell => Assert.True(cell.Bounds.Width >= 80, $"{cell.Bounds.Width}"));
+        ScrollBar Bar(Control table) => table.GetVisualParent()!.GetVisualChildren().OfType<ScrollBar>().Single();
+        var width = chat.Answers.Single().Bounds.Width;
+        Assert.False(Bar(tables[1]).IsVisible);
+        Assert.Equal(width, tables[1].Bounds.Width, 1.0);
+        var bar = Bar(tables[0]);
+        Assert.True(bar.IsVisible);
+        Assert.Equal(tables[0].Bounds.Width - width, bar.Maximum, 1.0);
+
+        var scroller = (Control)tables[0].GetVisualParent()!;
+        var point = scroller.TranslatePoint(new Point(10, 10), chat.Window)!.Value;
+        chat.Window.MouseWheel(point, new Vector(0, -1000), RawInputModifiers.Shift);
+        chat.Window.UpdateLayout();
+        Assert.Equal(width, tables[0].Bounds.Right, 1.0);
     }
 
     [AvaloniaFact]
@@ -300,7 +430,15 @@ public sealed class AnswerFormattingTests : IDisposable
             await EndTurnAsync(turn);
         }
 
-        public Task DeltaAsync(string text) => EmitAsync(new AgentMessageEvent(text));
+        public async Task DeltaAsync(string text)
+        {
+            await EmitAsync(new AgentMessageEvent(text));
+            // Rendering is timed; a cold first update takes longer than the pause above.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (Answers.LastOrDefault() is { } answer && answer.Markdown != answer.Text && clock.Elapsed < TimeSpan.FromSeconds(5))
+                await Task.Delay(10);
+            Window.UpdateLayout();
+        }
 
         public Task ToolAsync(string name, string input) => EmitAsync(new AgentToolCallEvent(name, input));
 

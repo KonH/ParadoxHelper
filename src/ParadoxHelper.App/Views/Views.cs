@@ -36,7 +36,11 @@ public partial class ChatView : UserControl
     }
 
     private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => WatchLines();
-    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => QueueScroll();
+    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        // The end of an answer must not move a reader who scrolled up.
+        if (args.PropertyName == nameof(ChatLine.Text)) QueueScroll();
+    }
 
     private void WatchLines()
     {
