@@ -55,6 +55,42 @@ public sealed class DiagnosticLogTests : IDisposable
     }
 
     [Fact]
+    public async Task AppsStartedAtTheSameMomentAllGetTheirOwnLog()
+    {
+        const int apps = 5;
+        for (var round = 0; round < 10; round++)
+        {
+            var logs = Path.Combine(root, $"round-{round}");
+            using var together = new Barrier(apps);
+            await Task.WhenAll(Enumerable.Range(0, apps).Select(app => Task.Factory.StartNew(() =>
+            {
+                together.SignalAndWait();
+                using var log = DiagnosticLog.Open(logs);
+                log.Write($"app-{app}");
+            }, TaskCreationOptions.LongRunning)));
+
+            var texts = Directory.GetFiles(logs).Select(File.ReadAllText).ToArray();
+            Assert.Equal(apps, texts.Length);
+            Assert.All(Enumerable.Range(0, apps), app => Assert.Single(texts, text => text.Contains($"app-{app}")));
+        }
+    }
+
+    [Fact]
+    public void RetentionKeepsTheLogOfARunningApp()
+    {
+        var logs = Path.Combine(root, "logs");
+        using (var running = DiagnosticLog.Open(logs))
+        {
+            running.Write("still-running");
+            for (var start = 0; start < DiagnosticLog.RetentionCount + 2; start++)
+                DiagnosticLog.Open(logs).Dispose();
+            running.Write("still-writing");
+        }
+
+        Assert.Single(Directory.GetFiles(logs), path => File.ReadAllText(path) is var text && text.Contains("still-running") && text.Contains("still-writing"));
+    }
+
+    [Fact]
     public void MissingLogsFolderIsCreatedAndUnusablePathFailsLoudly()
     {
         var logs = Path.Combine(root, "created", "logs");

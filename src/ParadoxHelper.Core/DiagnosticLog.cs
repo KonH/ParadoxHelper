@@ -6,6 +6,7 @@ public sealed class DiagnosticLog : IDisposable
     public const string RotatedFilePrefix = "paradoxhelper-";
     public const int RetentionCount = 10;
 
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(10);
     private static DiagnosticLog? current;
     private readonly object gate = new();
     private readonly StreamWriter writer;
@@ -34,6 +35,30 @@ public sealed class DiagnosticLog : IDisposable
         if (string.IsNullOrWhiteSpace(logsDirectory) || !Path.IsPathFullyQualified(logsDirectory))
             throw new InvalidOperationException($"Diagnostic logs directory must be an absolute path, got '{logsDirectory}'.");
 
+        // Apps started at the same moment must not rotate and create the same file at once.
+        using var startup = new Mutex(false, @"Local\ParadoxHelper.DiagnosticLog");
+        try
+        {
+            if (!startup.WaitOne(StartupTimeout))
+                throw new InvalidOperationException("Another ParadoxHelper did not finish opening its diagnostic log.");
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous owner died; this thread owns the mutex now.
+        }
+
+        try
+        {
+            return OpenExclusively(logsDirectory);
+        }
+        finally
+        {
+            startup.ReleaseMutex();
+        }
+    }
+
+    private static DiagnosticLog OpenExclusively(string logsDirectory)
+    {
         try
         {
             Directory.CreateDirectory(logsDirectory);
@@ -112,7 +137,8 @@ public sealed class DiagnosticLog : IDisposable
         {
             try
             {
-                File.Delete(path);
+                // Unlike File.Delete, exclusive access fails for a log that a running App still writes.
+                using var expiredLog = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.DeleteOnClose);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
