@@ -35,7 +35,7 @@ Call only what the question needs after status. JSON names are camelCase. Parame
 
 - Claims need a tool field (or a cited wiki rule applied to that field).
 - **Not in tools:** neighbors, estate power, antagonism, subject loyalty, trust/favors, cores/control, AI names, live map. War **scores** are on `eu5_get_wars` (`attackerScore` / `defenderScore`, participant `score` / `participation`). Market **goods** have per-good `price`/`supply`/`demand`.
-- Numbers keep save units (manpower, sailors, population are not headcounts).
+- `manpower`, `sailors`, `population`, `army` and `levies` are numbers of people. `levies` is an estimate: say "about". `expectedArmySize` / `expectedNavySize` are another scale; do not compare them with troops.
 
 ## Answer shape
 

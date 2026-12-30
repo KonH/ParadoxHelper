@@ -76,7 +76,7 @@
   },
   "eu5_find_country": {
    "name": "eu5_find_country",
-   "description": "Find countries by tag or the player's localized name. Other countries have no display names; dead tags are omitted.",
+   "description": "Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; dead tags are omitted.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -92,7 +92,7 @@
   },
   "eu5_get_military": {
    "name": "eu5_get_military",
-   "description": "Get manpower, sailors, expected forces, unit stacks and exhaustion. Use to assess military capacity.",
+   "description": "Get regular troops, raised levies, mercenaries, levies still available (estimate), manpower, sailors, expected forces and exhaustion. Use to assess military capacity.",
    "inputSchema": {
     "type": "object",
     "properties": {}

@@ -143,7 +143,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void Country_without_manpower_has_zero_capacity_and_an_explained_missing_ratio()
+    public void Country_without_manpower_has_zero_stock_and_zero_capacity()
     {
         ReferenceSave.RequireRakaly();
         var saves = ReferenceSave.CreateGameFolder(_root);
@@ -162,8 +162,6 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(0, metrics["manpower"]);
         Assert.Equal(0, metrics["maxManpower"]);
         Assert.Equal(0, metrics["warExhaustion"]);
-        Assert.Null(metrics["manpowerRatio"]);
-        Assert.Equal("max manpower is 0", Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
         Assert.Equal(37, metrics["sailors"]);
     }
 

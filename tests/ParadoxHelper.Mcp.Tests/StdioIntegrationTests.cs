@@ -119,6 +119,15 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.Equal(-13, gap.GetProperty("pointsAboveGreatPower").GetInt32());
             Assert.True(gap.GetProperty("check").GetProperty("sameGameBuild").GetBoolean());
             Assert.Equal("rich_area", gap.GetProperty("fewestLocationsRoute").GetProperty("areas")[0].GetString());
+
+            CopyTree(Path.Combine(fixtures, "Install", "game"), Path.Combine(install, "game"));
+            AddSave("levies.eu5", File.ReadAllText(Path.Combine(fixtures, "Levies", "levies.eu5")), 5);
+            military = (await Call("eu5_get_military")).GetProperty("data");
+            Assert.Equal(2081, military.GetProperty("levies").GetProperty("available").GetDouble());
+            Assert.Equal(5529, military.GetProperty("levies").GetProperty("maximum").GetDouble());
+            Assert.True(military.GetProperty("army").TryGetProperty("regulars", out _));
+            File.Delete(Path.Combine(saves, "levies.eu5"));
+
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());
             Assert.Contains("is not an EU5 install", unavailable.GetProperty("areasUnavailable").GetString());

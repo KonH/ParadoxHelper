@@ -29,7 +29,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     ];
 
     private static readonly string[] DashboardMetrics =
-        ["treasury", "balance", "debt", "loanCount", "stability", "manpowerRatio", "warExhaustion", "locationCount", "lowestEstateSatisfaction"];
+        ["treasury", "balance", "debt", "loanCount", "stability", "population", "leviesAvailable", "regularTroops", "manpower", "warExhaustion", "locationCount", "lowestEstateSatisfaction"];
 
     private readonly Eu5Plugin plugin;
     private readonly IGameUiContext context;
@@ -365,7 +365,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         };
         RefreshAgeText();
         unavailable = Eu5Metrics.All.ToDictionary(m => m.Id, m => Eu5Metrics.UnavailableReason(m.Id, loaded.Save.Snapshot));
-        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics[id], unavailable[id])));
+        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics, unavailable[id])));
         var wars = loaded.Save.Snapshot.Wars.Select(war =>
             new WarRow($"{war.Name} · {war.OriginalAttackerTag} vs {war.OriginalDefenderTag}")).ToArray();
         Replace(Wars, wars.Length == 0 ? [new WarRow("None")] : wars);
@@ -470,7 +470,11 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         ComparisonLists.Clear();
         if (comparison is null) return;
         foreach (var row in comparison.Metrics)
-            ComparisonMetrics.Add(new MetricRow(row.Metric, $"{Format(row.Before)} → {Format(row.After)} ({Signed(row.Change)})"));
+        {
+            var metric = Eu5Metrics.Get(row.Metric);
+            var sign = row.Change >= 0 ? "+" : "";
+            ComparisonMetrics.Add(new MetricRow(metric.Title, $"{Format(metric, row.Before)} → {Format(metric, row.After)} ({sign}{Number(row.Change)})"));
+        }
         ComparisonLists.Add(new("Wars", Join(comparison.Wars.Added), Join(comparison.Wars.Removed)));
         ComparisonLists.Add(new("Allies", Join(comparison.Allies.Added), Join(comparison.Allies.Removed)));
         ComparisonLists.Add(new("Subjects", Join(comparison.Subjects.Added), Join(comparison.Subjects.Removed)));
@@ -560,14 +564,32 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private string Tip(Eu5Rule rule) =>
         unavailable[rule.Metric] is { } reason ? $"Not checked: {reason}. {rule.Tip}" : rule.Tip;
 
-    private static MetricRow Row(Eu5MetricDefinition metric, double? value, string? reason) =>
-        new(metric.Title, reason is null ? Format(value) : $"{Format(value)} ({reason})");
+    private static MetricRow Row(Eu5MetricDefinition metric, IReadOnlyDictionary<string, double?> values, string? reason) =>
+        new(metric.Title, values[metric.Id] is { } value ? Format(metric, value) + Context(metric.Id, value, values) : $"— ({reason})");
 
-    private static string Format(double? value) =>
-        value is { } number ? number.ToString("0.##", CultureInfo.InvariantCulture) : "—";
+    private static string Context(string metric, double value, IReadOnlyDictionary<string, double?> values) => metric switch
+    {
+        "leviesAvailable" => values["leviesMaximum"] is > 0 and var maximum
+            ? $" ({(value / maximum).ToString("0%", CultureInfo.InvariantCulture)} of maximum)" : " (no population that gives levies)",
+        "regularTroops" => " troops",
+        "manpower" => values["maxManpower"] switch
+        {
+            null => "",
+            0 => " (nothing in the country produces manpower now)",
+            { } maximum => $" of {Number(maximum)} maximum"
+        },
+        _ => ""
+    };
 
-    private static string Signed(double value) =>
-        (value >= 0 ? "+" : "") + value.ToString("0.##", CultureInfo.InvariantCulture);
+    /// <summary>An estimate is a few percent off, so it is shown with three significant digits.</summary>
+    private static string Format(Eu5MetricDefinition metric, double value)
+    {
+        if (!metric.Approximate || value == 0) return (metric.Approximate ? "≈ " : "") + Number(value);
+        var step = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Abs(value))) - 2));
+        return "≈ " + Number(Math.Round(value / step) * step);
+    }
+
+    private static string Number(double value) => value.ToString("#,0.##", CultureInfo.InvariantCulture);
 
     private static string Join(IEnumerable<string> values)
     {

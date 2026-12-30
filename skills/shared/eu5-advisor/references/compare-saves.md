@@ -10,7 +10,7 @@ Do not call every other tool unless a field the player asked about is not in thi
 
 | JSON | Notes |
 |---|---|
-| `metrics.*` | `before`, `after`, `change` (newer − older) when both exist: `treasury`, `income`, `expenses`, `debt`, `stability`, `prestige`, `manpower`, `sailors`, `population`, `locationCount`, `expectedArmySize`, `expectedNavySize`, `warExhaustion`, `inflation` |
+| `metrics.*` | `before`, `after`, `change` (newer − older) when both exist: `treasury`, `income`, `expenses`, `debt`, `stability`, `prestige`, `manpower`, `sailors`, `population`, `regularTroops`, `leviesAvailable` (estimate), `locationCount`, `expectedArmySize`, `expectedNavySize`, `warExhaustion`, `inflation` |
 | `allies` / `rivals` | `added`/`removed` **tags** |
 | `subjects` | `added`/`removed` `tag:subjectType` |
 | `wars` | `name:originalAttackerTag:originalDefenderTag:sortedParticipantTags` |

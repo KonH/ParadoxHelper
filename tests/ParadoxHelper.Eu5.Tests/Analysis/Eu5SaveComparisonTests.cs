@@ -27,7 +27,8 @@ public sealed class Eu5SaveComparisonTests
         var result = Eu5SaveComparison.Compare(fixture.Service, null, null);
         Assert.Equal("previous.eu5", result.Older.Save.FileName);
         Assert.Equal("latest.eu5", result.Newer.Save.FileName);
-        Assert.Equal(Eu5SaveComparison.MetricIds, result.Metrics.Select(m => m.Metric));
+        // The fixture has no regiments and no game install.
+        Assert.Equal(Eu5SaveComparison.MetricIds.Except(["regularTroops", "leviesAvailable"]), result.Metrics.Select(m => m.Metric));
         var treasury = result.Metrics.Single(m => m.Metric == "treasury");
         Assert.Equal(68, treasury.Change, 6);
         Assert.Equal(["SWE"], result.Allies.Added);

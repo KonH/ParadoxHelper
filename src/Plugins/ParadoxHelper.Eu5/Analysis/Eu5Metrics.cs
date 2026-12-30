@@ -3,7 +3,8 @@ using ParadoxHelper.Eu5.Snapshot;
 namespace ParadoxHelper.Eu5.Analysis;
 
 /// <summary>Named metric read from a snapshot. <see cref="Read"/> returns null when the snapshot lacks the data.</summary>
-public sealed record Eu5MetricDefinition(string Id, string Title, Func<Eu5Snapshot, double?> Read);
+/// <param name="Approximate">The value is an estimate and must be shown as one.</param>
+public sealed record Eu5MetricDefinition(string Id, string Title, Func<Eu5Snapshot, double?> Read, bool Approximate = false);
 
 /// <summary>Fixed metric set used by goals, health rules, the dashboard and save comparison. Documented in docs/eu5-goals.md.</summary>
 public static class Eu5Metrics
@@ -22,7 +23,9 @@ public static class Eu5Metrics
         new("governmentPower", "Government power", s => s.Player.Government.GovernmentPower),
         new("manpower", "Manpower", s => s.Player.Military.Manpower),
         new("maxManpower", "Max manpower", s => s.Player.Military.MaxManpower),
-        new("manpowerRatio", "Manpower ratio", s => Ratio(s.Player.Military.Manpower, s.Player.Military.MaxManpower)),
+        new("regularTroops", "Regular army", s => s.Player.Military.Army?.Regulars),
+        new("leviesAvailable", "Levies available to raise", s => s.Player.Military.Levies?.Available, Approximate: true),
+        new("leviesMaximum", "Maximum levies", s => s.Player.Military.Levies?.Maximum, Approximate: true),
         new("sailors", "Sailors", s => s.Player.Military.Sailors),
         new("maxSailors", "Max sailors", s => s.Player.Military.MaxSailors),
         new("expectedArmySize", "Expected army size", s => s.Player.Military.ExpectedArmySize),
@@ -52,8 +55,7 @@ public static class Eu5Metrics
         return id switch
         {
             "balance" => MissingInputs(snapshot, "income", "expenses"),
-            "manpowerRatio" => MissingInputs(snapshot, "manpower", "maxManpower")
-                ?? (snapshot.Player.Military.MaxManpower < 0 ? "max manpower is negative" : "max manpower is 0"),
+            "leviesAvailable" or "leviesMaximum" => snapshot.Player.Military.Levies?.Unavailable ?? "levies were not estimated for this save",
             "debt" or "loanCount" => "the save has no loan data",
             "lowestEstateSatisfaction" => "no estate has a recorded satisfaction",
             _ => $"{metric.Title.ToLowerInvariant()} is missing from the save"
@@ -73,8 +75,6 @@ public static class Eu5Metrics
             _ => $"{string.Join(" and ", missing)} are missing from the save"
         };
     }
-
-    private static double? Ratio(double? value, double? max) => value is null || max is null or <= 0 ? null : value / max;
 
     private static double? LowestEstate(Eu5Snapshot snapshot)
     {
