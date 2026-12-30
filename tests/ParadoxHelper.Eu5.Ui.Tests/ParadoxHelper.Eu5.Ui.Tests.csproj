@@ -15,6 +15,9 @@
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5.Ui\ParadoxHelper.Eu5.Ui.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\ParadoxHelper.Eu5.Tests\Install\GameInstallFixture.cs" Link="GameInstallFixture.cs" />
+    <Compile Include="..\ParadoxHelper.Eu5.Tests\Install\MapImage.cs" Link="MapImage.cs" />
+    <None Include="..\ParadoxHelper.Eu5.Tests\Install\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Install\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="..\ParadoxHelper.Eu5.Tests\Snapshot\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Snapshot\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="..\ParadoxHelper.Eu5.Tests\Saves\Fixtures\*ironman.eu5" CopyToOutputDirectory="PreserveNewest" Link="Saves\Fixtures\%(Filename)%(Extension)" />
     <None Include="..\ParadoxHelper.Eu5.Tests\Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Logs\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />

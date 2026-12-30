@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParadoxHelper.Eu5.Analysis;
+using ParadoxHelper.Eu5.Tests.Install;
 using ParadoxHelper.Eu5.Ui;
 
 namespace ParadoxHelper.Eu5.Ui.Tests;
@@ -36,7 +37,7 @@ public sealed class Eu5GameUiTests
         Assert.Equal(1, session.WatcherStarts);
         Assert.True(session.HasData);
         Assert.Null(session.Error);
-        Assert.Contains(session.KeyMetrics, row => row.Title == "Treasury" && row.Value.Contains("197468"));
+        Assert.Contains(session.KeyMetrics, row => row.Title == "Treasury" && row.Value.Contains("197,468.6"));
         Assert.NotEmpty(session.GoalChecks);
         Assert.NotEmpty(session.HealthAlerts);
         Assert.Contains("latest.eu5", session.DataAge);
@@ -47,7 +48,7 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
-    public async Task DashboardGoalsAndHealthSayWhyManpowerRatioIsMissing()
+    public async Task ZeroManpowerMaximumReadsAsANormalState()
     {
         using var fixture = new UiFixture();
         fixture.Save();
@@ -61,15 +62,35 @@ public sealed class Eu5GameUiTests
         });
         ui.CreateMainView(fixture.Plugin, new RecordingContext());
         await session.RefreshTask;
-        session.SelectedGoal = session.Goals.Single(goal => goal.Id == "prepare-for-war");
 
-        Assert.Contains(session.KeyMetrics, row => row is { Title: "Manpower ratio", Value: "— (max manpower is 0)" });
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Manpower", Value: "0 (nothing in the country produces manpower now)" });
         Assert.Contains(session.KeyMetrics, row => row is { Title: "War exhaustion", Value: "0" });
-        var check = session.GoalChecks.Single(row => row.Id == "war-manpower");
-        Assert.Equal("Unknown", check.Outcome);
-        Assert.StartsWith("Not checked: max manpower is 0. ", check.Tip);
-        Assert.StartsWith("Not checked: max manpower is 0. ", session.HealthAlerts.Single(row => row.Id == "low-manpower").Tip);
-        Assert.Equal("Passed", session.GoalChecks.Single(row => row.Id == "war-exhaustion").Outcome);
+    }
+
+    [AvaloniaFact]
+    public async Task DashboardShowsPopulationLeviesAndRegularArmy()
+    {
+        using var install = new GameInstallFixture();
+        using var fixture = new UiFixture(installPath: () => install.Install.Root);
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"));
+        fixture.Save("previous.eu5", 1);
+        fixture.Save();
+        fixture.MeltOverride = _ => new StringReader(text);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = fixture.Root
+        });
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+
+        string Value(string title) => session.KeyMetrics.Single(row => row.Title == title).Value;
+        Assert.Equal("434,250", Value("Population"));
+        Assert.Equal("≈ 2,080 (38% of maximum)", Value("Levies available to raise"));
+        Assert.Equal("1,250 troops", Value("Regular army"));
+        Assert.Equal("1,396 of 20,429 maximum", Value("Manpower"));
+        Assert.Contains(session.ComparisonMetrics, row => row is { Title: "Levies available to raise", Value: "≈ 2,080 → ≈ 2,080 (+0)" });
     }
 
     [AvaloniaFact]
@@ -90,14 +111,14 @@ public sealed class Eu5GameUiTests
         await session.RefreshTask;
         session.SelectedGoal = session.Goals.Single(goal => goal.Id == "prepare-for-war");
 
-        const string reason = "manpower and max manpower are missing from the save";
-        Assert.Contains(session.KeyMetrics, row => row.Title == "Manpower ratio" && row.Value == $"— ({reason})");
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Manpower", Value: "— (manpower is missing from the save)" });
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Population", Value: "— (population is missing from the save)" });
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Regular army", Value: "— (regular army is missing from the save)" });
+        Assert.Contains(session.KeyMetrics, row => row.Title == "Levies available to raise" && row.Value.StartsWith("— ("));
         Assert.Contains(session.KeyMetrics, row => row is { Title: "War exhaustion", Value: "— (war exhaustion is missing from the save)" });
         Assert.DoesNotContain(session.KeyMetrics, row => row.Value == "—");
         Assert.Contains(session.KeyMetrics, row => row is { Title: "Loans", Value: "— (the save has no loan data)" });
         Assert.StartsWith("Not checked: the save has no loan data. ", session.HealthAlerts.Single(row => row.Id == "outstanding-loans").Tip);
-        Assert.StartsWith($"Not checked: {reason}. ", session.GoalChecks.Single(row => row.Id == "war-manpower").Tip);
-        Assert.StartsWith($"Not checked: {reason}. ", session.HealthAlerts.Single(row => row.Id == "low-manpower").Tip);
         Assert.All(session.GoalChecks.Concat(session.HealthAlerts).Where(row => row.Outcome == "Unknown"),
             row => Assert.StartsWith("Not checked: ", row.Tip));
     }

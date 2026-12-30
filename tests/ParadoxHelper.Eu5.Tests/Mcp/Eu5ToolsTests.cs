@@ -139,6 +139,29 @@ public sealed class Eu5ToolsTests
     }
 
     [Fact]
+    public void FindCountryAndMilitaryReportArmyAndLevies()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"));
+        fixture.MeltOverride = _ => new StringReader(text);
+        var tools = new Eu5Tools(fixture.Plugin);
+        using var military = JsonDocument.Parse(tools.GetMilitary());
+        var player = military.RootElement.GetProperty("data");
+        using var found = JsonDocument.Parse(tools.FindCountry(fixture.Service.LoadLatest().Snapshot.Player.Tag));
+        using var other = JsonDocument.Parse(tools.FindCountry("HRD"));
+
+        const string army = "{\"regulars\":1250,\"raisedLevies\":600,\"mercenaries\":400}";
+        Assert.Equal(army, player.GetProperty("army").GetRawText());
+        Assert.Equal(army, found.RootElement.GetProperty("data")[0].GetProperty("army").GetRawText());
+        foreach (var row in new[] { player, found.RootElement.GetProperty("data")[0], other.RootElement.GetProperty("data")[0] })
+        {
+            Assert.Contains("install folder", row.GetProperty("levies").GetProperty("unavailable").GetString());
+            Assert.False(row.GetProperty("levies").TryGetProperty("available", out _));
+        }
+    }
+
+    [Fact]
     public void FindCountryRejectsEmptyQueryBeforeMelting()
     {
         using var fixture = new RuntimeFixture();

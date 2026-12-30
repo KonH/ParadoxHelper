@@ -124,7 +124,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Single(Directory.GetFiles(Path.Combine(_root, "cache"), "*.json"));
         var world = service.LoadLatestWorld().World;
         Assert.Equal("85ed39f3448d73faff9fff75502de4b16080401f", world.GameCodeHash);
-        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, false, 19, 18, 2456.4, "MOR"), world.Countries.Single(country => country.Id == 1583));
+        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, false, 19, 18, 2456, "MOR"), world.Countries.Single(country => country.Id == 1583));
         Assert.Equal(new Eu5WorldLocation(17905, 7.47203, 1583), world.Locations.Single(location => location.Id == 17905));
         Assert.Equal(["TUN"], world.Countries.Where(country => country.RegionalPower).Select(country => country.Tag));
         Assert.Contains(new Eu5Dependency(1583, subject.CountryId, subject.SubjectType), world.Dependencies);
@@ -148,7 +148,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void Country_without_manpower_has_zero_capacity_and_an_explained_missing_ratio()
+    public void Country_without_manpower_has_zero_stock_and_zero_capacity()
     {
         ReferenceSave.RequireRakaly();
         var saves = ReferenceSave.CreateGameFolder(_root);
@@ -167,8 +167,6 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(0, metrics["manpower"]);
         Assert.Equal(0, metrics["maxManpower"]);
         Assert.Equal(0, metrics["warExhaustion"]);
-        Assert.Null(metrics["manpowerRatio"]);
-        Assert.Equal("max manpower is 0", Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
         Assert.Equal(37, metrics["sailors"]);
     }
 

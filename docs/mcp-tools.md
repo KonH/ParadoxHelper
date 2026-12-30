@@ -4,7 +4,7 @@ Server: `paradox-helper`, stdio (`ParadoxHelper.Mcp.exe`, or `dotnet ParadoxHelp
 
 ## Shared snapshot envelope
 
-Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted (for `eu5_get_market`, the market fields; `data` itself is always present). Zeros the game leaves out of a save are returned as `0` ([which fields](eu5-save-format.md#values-the-game-leaves-out)). Numbers retain the save's units; manpower, sailors and population are not converted to individual people. Script keys and unlocalized tags remain unchanged.
+Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted (for `eu5_get_market`, the market fields; `data` itself is always present). Zeros the game leaves out of a save are returned as `0` ([which fields](eu5-save-format.md#values-the-game-leaves-out)). Manpower, sailors, population, army strength and levies are numbers of people; other numbers retain the save's units. Script keys and unlocalized tags remain unchanged.
 
 ```json
 {"dataAge":{"saveName":"autosave.eu5","saveWriteTimeUtc":"2026-12-27T12:00:00+00:00","ageSeconds":120,"inGameDate":"1530.4.1"},"data":{}}
@@ -36,7 +36,7 @@ Parameters: none. Check process state, phase from `debug.log`, bundled rakaly av
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 5: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 6: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
 {"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}
@@ -52,10 +52,12 @@ Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month i
 
 ## eu5_get_military
 
-Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means the country has no such capacity, so no ratio can be computed.
+Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, `army` (current strength of regular regiments, raised levies and hired mercenaries), `levies`, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means that nothing in the country produces them now; it is normal for most countries early in the game.
+
+`levies` is an **estimate** of the levies that can still be raised: `available` now and the `maximum` with every province recovered. It needs the installed game; when it cannot be calculated, `unavailable` holds the reason instead ([method and accuracy](eu5-save-format.md#levies-that-can-still-be-raised)). `army` is omitted when the save has no regiment data.
 
 ```json
-{"dataAge":{},"data":{"manpower":1.4,"maxManpower":20.4,"sailors":2.9,"maxSailors":3.8,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09}}
+{"dataAge":{},"data":{"manpower":1396,"maxManpower":20429,"sailors":2900,"maxSailors":3800,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0},"levies":{"available":19642,"maximum":22352}}}
 ```
 
 ## eu5_get_diplomacy
@@ -145,7 +147,7 @@ World-wide `game.log` lines from the current game session, not limited to the pl
 
 Parameters: `olderSave` and `newerSave` (optional strings; supply both or neither). Defaults to the previous save versus latest, ordered by UTC write time with file name as tie-breaker. Explicit inputs are file names such as `autosave.eu5`, never paths; if they are given in the wrong order they are swapped by write time, so `change` is always newer minus older. An invalid name error names the offending parameter. Only existing regular `.eu5` files in the save folder are accepted. At least two saves are required for default comparison. Different playthrough IDs or player tags are rejected.
 
-`older` is the older source's full age object; `dataAge` describes the newer source. `metrics` includes before, after and signed change where both values exist: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, location count, expected army/navy size, war exhaustion and inflation. Lists return `added`/`removed`: tags for allies/rivals, `tag:subjectType` for subjects, and `name:originalAttackerTag:originalDefenderTag:sortedParticipantTags` for wars. Participant changes can appear as removal and addition.
+`older` is the older source's full age object; `dataAge` describes the newer source. `metrics` includes before, after and signed change where both values exist: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, regular troops, available levies (estimate), location count, expected army/navy size, war exhaustion and inflation. Lists return `added`/`removed`: tags for allies/rivals, `tag:subjectType` for subjects, and `name:originalAttackerTag:originalDefenderTag:sortedParticipantTags` for wars. Participant changes can appear as removal and addition.
 
 ```json
 {"older":{"saveName":"previous.eu5","saveWriteTimeUtc":"2026-12-27T11:00:00+00:00","ageSeconds":3720,"inGameDate":"1530.3.1"},"dataAge":{},"metrics":{"treasury":{"before":100,"after":120,"change":20}},"wars":{"added":[],"removed":[]},"allies":{"added":["SWE"],"removed":[]},"subjects":{"added":["PSK:vassal"],"removed":[]},"rivals":{"added":[],"removed":["DAN"]}}
@@ -153,8 +155,8 @@ Parameters: `olderSave` and `newerSave` (optional strings; supply both or neithe
 
 ## eu5_find_country
 
-Parameters: `query` (required nonempty string, validated before any save is loaded). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Dead tags (`owned_locations` empty) are omitted. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`. For the player row `atWar` is true when the player has an active war and `rival` is omitted.
+Parameters: `query` (required nonempty string, validated before any save is loaded). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Dead tags (`owned_locations` empty) are omitted. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`, `army` and `levies` (as in `eu5_get_military`). For the player row `atWar` is true when the player has an active war and `rival` is omitted.
 
 ```json
-{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179.3,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"atWar":true}]}
+{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179313,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"atWar":true,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0},"levies":{"available":19642,"maximum":22352}}]}
 ```

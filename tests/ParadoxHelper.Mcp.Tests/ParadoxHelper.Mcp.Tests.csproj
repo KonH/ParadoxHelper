@@ -15,7 +15,8 @@
   <ItemGroup>
     <None Include="../ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5" Link="Eu5Fixtures/Saves/reference.eu5" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../ParadoxHelper.Eu5.Tests/Snapshot/Fixtures/great_power.eu5" Link="Eu5Fixtures/GreatPower/great_power.eu5" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../ParadoxHelper.Eu5.Tests/Install/Fixtures/*" LinkBase="Eu5Fixtures/Install" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../ParadoxHelper.Eu5.Tests/Snapshot/Fixtures/levies.eu5" Link="Eu5Fixtures/Levies/levies.eu5" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../ParadoxHelper.Eu5.Tests/Install/Fixtures/**/*" LinkBase="Eu5Fixtures/Install" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../ParadoxHelper.Eu5.Tests/Logs/Fixtures/game_events.log" Link="Eu5Fixtures/Logs/game_events.log" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../ParadoxHelper.Eu5.Tests/Logs/Fixtures/debug_state_transitions.log" Link="Eu5Fixtures/Logs/debug_state_transitions.log" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
