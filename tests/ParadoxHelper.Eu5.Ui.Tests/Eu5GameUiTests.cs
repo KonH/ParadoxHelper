@@ -94,6 +94,8 @@ public sealed class Eu5GameUiTests
         Assert.Contains(session.KeyMetrics, row => row.Title == "Manpower ratio" && row.Value == $"— ({reason})");
         Assert.Contains(session.KeyMetrics, row => row is { Title: "War exhaustion", Value: "— (war exhaustion is missing from the save)" });
         Assert.DoesNotContain(session.KeyMetrics, row => row.Value == "—");
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Loans", Value: "— (the save has no loan data)" });
+        Assert.StartsWith("Not checked: the save has no loan data. ", session.HealthAlerts.Single(row => row.Id == "outstanding-loans").Tip);
         Assert.StartsWith($"Not checked: {reason}. ", session.GoalChecks.Single(row => row.Id == "war-manpower").Tip);
         Assert.StartsWith($"Not checked: {reason}. ", session.HealthAlerts.Single(row => row.Id == "low-manpower").Tip);
         Assert.All(session.GoalChecks.Concat(session.HealthAlerts).Where(row => row.Outcome == "Unknown"),

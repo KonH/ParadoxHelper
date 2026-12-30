@@ -54,7 +54,7 @@ public sealed class Eu5MetricsTests
         {
             Player = rich.Player with
             {
-                Government = new Eu5Government([]), Finances = new Eu5Finances([], [], 0), Military = new Eu5Military(0, 0),
+                Government = new Eu5Government([]), Finances = new Eu5Finances([], [], null), Military = new Eu5Military(0, 0),
                 Population = null, Stability = null, Prestige = null
             },
             Estates = []
@@ -67,6 +67,7 @@ public sealed class Eu5MetricsTests
         Assert.Equal("manpower and max manpower are missing from the save", Eu5Metrics.UnavailableReason("manpowerRatio", empty));
         Assert.Equal("monthly income and monthly expenses are missing from the save", Eu5Metrics.UnavailableReason("balance", empty));
         Assert.Equal("the save has no loan data", Eu5Metrics.UnavailableReason("debt", empty));
+        Assert.Equal("the save has no loan data", Eu5Metrics.UnavailableReason("loanCount", empty));
         Assert.Equal("no estate has a recorded satisfaction", Eu5Metrics.UnavailableReason("lowestEstateSatisfaction", empty));
     }
 

@@ -94,6 +94,8 @@ public sealed class Eu5RulesTests
         Assert.Equal(Eu5RuleOutcome.Passed, health["unhappy-estate"]);
         var sparse = Eu5Metrics.Compute(Eu5MetricsTests.Fixture("monarchy_player.eu5"));
         Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Health.Single(r => r.Id == "low-manpower").Evaluate(sparse).Outcome);
+        Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Health.Single(r => r.Id == "outstanding-loans").Evaluate(sparse).Outcome);
+        Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Goals.SelectMany(g => g.Checks).Single(r => r.Id == "debt-loans").Evaluate(sparse).Outcome);
     }
 
     public static TheoryData<string, string> BrokenFiles => new()

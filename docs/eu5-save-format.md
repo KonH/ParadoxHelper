@@ -61,7 +61,7 @@ Grouped as `Government`, `Finances`, `Military` plus identity fields.
 | `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` | Last-month totals. |
 | `Finances.IncomeBreakdown` | `last_months_tax_income`, `last_months_tariff_income`, `last_months_subject_tax`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue` | Non-exhaustive. |
 | `Finances.MaintenanceBreakdown` | `last_month_maintenance` | Partial vs `expense` (sample ~800 of 939). |
-| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. `Debt` is `null` when `loan_manager.database` is absent or `none`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
+| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. Both are `null` when `loan_manager.database` is absent or `none`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`; unkeyed or other malformed entries and duplicate databases throw. Sample: no loan with `borrower=2020`. |
 | `Finances.Inflation` | `currency_data.inflation` | |
 | `Stability` / `Prestige` | `currency_data.stability` / `prestige` | Stability is not EU4 0–3 (sample ~28.95). |
 | `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Save units, not raw headcount (sample ~1.40 / 20.43). Same for sailors. |

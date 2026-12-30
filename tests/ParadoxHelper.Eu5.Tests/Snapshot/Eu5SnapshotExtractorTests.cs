@@ -67,7 +67,10 @@ public sealed class Eu5SnapshotExtractorTests
     [Fact]
     public void Empty_loan_database_means_no_debt()
     {
-        Assert.Equal(0, ExtractPlayer("owned_locations={ 1 }", "loan_manager={ database={ } }").Player.Finances.Debt);
+        var finances = ExtractPlayer("owned_locations={ 1 }", "loan_manager={ database={ } }").Player.Finances;
+
+        Assert.Equal(0, finances.Debt);
+        Assert.Equal(0, finances.LoanCount);
     }
 
     [Fact]
@@ -97,11 +100,25 @@ public sealed class Eu5SnapshotExtractorTests
         Assert.Null(player.Finances.Income);
         Assert.Null(player.Finances.Expenses);
         Assert.Null(player.Finances.Debt);
+        Assert.Null(player.Finances.LoanCount);
         Assert.Null(player.Finances.Inflation);
         Assert.Null(player.Prestige);
         Assert.Null(player.Government.GovernmentPower);
         Assert.Equal(new Eu5Military(0, 0), player.Military);
         Assert.Null(player.Population);
+    }
+
+    [Theory]
+    [InlineData("loan_manager={ { borrower=1 amount=9 } }")]
+    [InlineData("loan_manager={ database={ { borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ 9 } }")]
+    [InlineData("loan_manager={ database={ 1=9 } }")]
+    [InlineData("loan_manager={ database={ } database={ 1={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ } } loan_manager=none")]
+    public void Malformed_loan_database_throws(string sections)
+    {
+        var error = Assert.Throws<ClausewitzParseException>(() => ExtractPlayer("owned_locations={ 1 }", sections));
+        Assert.Contains("loan", error.Message);
     }
 
     [Fact]

@@ -54,7 +54,7 @@ public static class Eu5Metrics
             "balance" => MissingInputs(snapshot, "income", "expenses"),
             "manpowerRatio" => MissingInputs(snapshot, "manpower", "maxManpower")
                 ?? (snapshot.Player.Military.MaxManpower < 0 ? "max manpower is negative" : "max manpower is 0"),
-            "debt" => "the save has no loan data",
+            "debt" or "loanCount" => "the save has no loan data",
             "lowestEstateSatisfaction" => "no estate has a recorded satisfaction",
             _ => $"{metric.Title.ToLowerInvariant()} is missing from the save"
         };

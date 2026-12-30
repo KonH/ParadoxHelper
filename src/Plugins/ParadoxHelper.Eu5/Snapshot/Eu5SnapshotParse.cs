@@ -60,22 +60,19 @@ internal sealed class Eu5SnapshotParse
         _reader.ReadObject(onMember, onUnkeyedScalar, onUnkeyedObject);
     }
 
-    /// <summary>Returns whether the manager has a written <c>database</c> block.</summary>
-    public bool ReadDatabase(Action<int, ClausewitzNode> onEntry) =>
+    public void ReadDatabase(Action<int, ClausewitzNode> onEntry) =>
         ReadDatabaseEntries(id => onEntry(id, Value()));
 
-    public bool ReadDatabaseEntries(Action<int> onEntry)
+    public void ReadDatabaseEntries(Action<int> onEntry)
     {
-        var found = false;
         ReadObject(key =>
         {
-            if (key != "database" || IsNone())
+            if (key != "database")
             {
                 Skip();
                 return;
             }
 
-            found = true;
             ReadObject(idText =>
             {
                 if (IsNone())
@@ -87,6 +84,61 @@ internal sealed class Eu5SnapshotParse
                 onEntry(ParseInt(idText));
             });
         });
+    }
+
+    /// <summary>
+    /// Like <see cref="ReadDatabase"/>, for totals where a skipped entry would give a wrong sum.
+    /// Returns whether a <c>database</c> block is written.
+    /// </summary>
+    public bool ReadStrictDatabase(string manager, Action<ClausewitzNode> onEntry)
+    {
+        if (IsNone())
+        {
+            Skip();
+            return false;
+        }
+
+        var seen = false;
+        var found = false;
+        void Reject() => throw Error($"{manager} database has an unkeyed entry");
+        _reader.ReadObject(key =>
+        {
+            if (key != "database")
+            {
+                Skip();
+                return;
+            }
+
+            if (seen)
+            {
+                throw Error($"{manager} has more than one database");
+            }
+
+            seen = true;
+            if (IsNone())
+            {
+                Skip();
+                return;
+            }
+
+            found = true;
+            _reader.ReadObject(idText =>
+            {
+                if (IsNone())
+                {
+                    Skip();
+                    return;
+                }
+
+                var node = Value();
+                if (node.Kind != ClausewitzNodeKind.Object)
+                {
+                    throw Error($"{manager} entry {idText} is not an object");
+                }
+
+                onEntry(node);
+            }, _ => Reject(), Reject);
+        }, _ => Reject(), Reject);
         return found;
     }
 

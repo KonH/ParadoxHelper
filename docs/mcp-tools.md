@@ -44,7 +44,7 @@ Parameters: none. Start country analysis. `data.metadata` contains date, version
 
 ## eu5_get_finances
 
-Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month income/expenses, non-exhaustive `incomeBreakdown`, partial `maintenanceBreakdown`, debt, loan count and inflation. `debt` is 0 without loans and omitted when the save has no loan database.
+Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month income/expenses, non-exhaustive `incomeBreakdown`, partial `maintenanceBreakdown`, debt, loan count and inflation. `debt` and `loanCount` are 0 without loans and omitted when the save has no loan database.
 
 ```json
 {"dataAge":{},"data":{"treasury":197468.6,"income":383.7,"expenses":939.4,"incomeBreakdown":[{"name":"last_months_tax_income","amount":98.6}],"maintenanceBreakdown":[{"name":"ArmyMaintenance","amount":75.2}],"debt":12.5,"loanCount":1,"inflation":0.001}}

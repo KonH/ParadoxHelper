@@ -24,7 +24,13 @@ public sealed class Eu5SnapshotExtractor
                     ReadIronman(parse, state);
                     break;
                 case "loan_manager":
-                    state.HasLoanDatabase = parse.ReadDatabase((_, node) =>
+                    if (state.HasLoanManager)
+                    {
+                        throw parse.Error("loan_manager appears more than once");
+                    }
+
+                    state.HasLoanManager = true;
+                    state.HasLoanDatabase = parse.ReadStrictDatabase("loan_manager", node =>
                     {
                         var borrower = node.OptInt("borrower", parse)
                             ?? throw parse.Error("loan is missing borrower");
@@ -761,7 +767,7 @@ public sealed class Eu5SnapshotExtractor
             new Eu5Finances(
                 playerCountry.IncomeParts,
                 playerCountry.Maintenance,
-                loans,
+                state.HasLoanDatabase ? loans : null,
                 playerCountry.Gold,
                 playerCountry.Income,
                 playerCountry.Expense,
@@ -956,6 +962,7 @@ public sealed class Eu5SnapshotExtractor
         public Dictionary<int, string> Cultures { get; } = new();
         public Dictionary<int, string> Religions { get; } = new();
         public Dictionary<int, (string? First, string? Last)> Characters { get; } = new();
+        public bool HasLoanManager { get; set; }
         public bool HasLoanDatabase { get; set; }
         public List<(int Borrower, double Amount)> Loans { get; } = [];
         public List<EstateDraft> Estates { get; } = [];

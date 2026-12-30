@@ -143,4 +143,24 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal("max manpower is 0", Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
         Assert.Equal(0.0372, metrics["sailors"]);
     }
+
+    [Fact]
+    public void Save_comparison_counts_values_the_game_left_out_as_zero()
+    {
+        ReferenceSave.RequireRakaly();
+        var saves = ReferenceSave.CreateGameFolder(_root);
+        var path = Path.Combine(saves, ReferenceSave.FileName);
+        var text = File.ReadAllText(path);
+        Assert.Contains("gold=759.74739", text);
+        Assert.Contains("borrower=4", text);
+        var older = Path.Combine(saves, "older.eu5");
+        File.WriteAllText(older, text.Replace("gold=759.74739", "gold=759.74739 war_exhaustion=4.5").Replace("borrower=4", "borrower=1583"));
+        File.SetLastWriteTimeUtc(older, File.GetLastWriteTimeUtc(path).AddHours(-1));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")));
+
+        var result = Eu5SaveComparison.Compare(service, null, null);
+
+        Assert.Contains(new Eu5MetricChange("warExhaustion", 4.5, 0), result.Metrics);
+        Assert.Contains(new Eu5MetricChange("debt", 18.15163, 0), result.Metrics);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit.Abstractions;
@@ -63,6 +64,39 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             using var eventsJson = Parse(events);
             Assert.Contains("NEW YEAR: 1527", eventsJson.RootElement.GetRawText());
             output.WriteLine($"First call (melt): {firstMs:F1} ms; cached call: {cachedMs:F1} ms");
+
+            var saves = Path.Combine(game, "save games");
+            var reference = Path.Combine(saves, "reference.eu5");
+            var time = File.GetLastWriteTimeUtc(reference);
+            // RAG has sailors but neither manpower nor max_manpower.
+            var ragusa = Regex.Replace(File.ReadAllText(reference), @"(played_country=\{\s*country=)1583", "${1}213");
+            void AddSave(string name, string text, int hours)
+            {
+                var path = Path.Combine(saves, name);
+                File.WriteAllText(path, text);
+                File.SetLastWriteTimeUtc(path, time.AddHours(hours));
+            }
+            async Task<JsonElement> Call(string tool)
+            {
+                using var json = Parse(await client.CallToolAsync(tool, cancellationToken: timeout.Token));
+                return json.RootElement.Clone();
+            }
+
+            AddSave("older.eu5", ragusa.Replace("gold=34.68822", "gold=34.68822 war_exhaustion=4.5").Replace("borrower=4", "borrower=213"), 1);
+            AddSave("newer.eu5", ragusa, 2);
+            string[] omitted = ["manpower", "maxManpower", "warExhaustion"];
+            var military = (await Call("eu5_get_military")).GetProperty("data");
+            Assert.All(omitted, name => Assert.Equal(0, military.GetProperty(name).GetDouble()));
+            var changes = (await Call("eu5_compare_saves")).GetProperty("metrics");
+            Assert.Equal(-4.5, changes.GetProperty("warExhaustion").GetProperty("change").GetDouble());
+            Assert.Equal(-18.15163, changes.GetProperty("debt").GetProperty("change").GetDouble());
+
+            AddSave("unknown.eu5", ragusa.Replace("currency_data=", "unused=").Replace("loan_manager=", "unused="), 3);
+            military = (await Call("eu5_get_military")).GetProperty("data");
+            Assert.All(omitted, name => Assert.False(military.TryGetProperty(name, out _)));
+            var finances = (await Call("eu5_get_finances")).GetProperty("data");
+            Assert.False(finances.TryGetProperty("debt", out _));
+            Assert.False(finances.TryGetProperty("loanCount", out _));
         }
         finally
         {

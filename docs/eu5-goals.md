@@ -13,7 +13,7 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 | `expenses` | `Finances.Expenses` (last month) | missing |
 | `balance` | `income − expenses` | either is missing |
 | `debt` | `Finances.Debt` (sum of the player loans, 0 without loans) | the save has no loan database |
-| `loanCount` | `Finances.LoanCount` | never |
+| `loanCount` | `Finances.LoanCount` | the save has no loan database |
 | `inflation` | `Finances.Inflation` | missing |
 | `stability` | `Stability` (−100…+100, not EU4 0–3) | missing |
 | `prestige` | `Prestige` | missing |
