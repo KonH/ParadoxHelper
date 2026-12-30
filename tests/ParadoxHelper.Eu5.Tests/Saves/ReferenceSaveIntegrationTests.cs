@@ -1,0 +1,116 @@
+using ParadoxHelper.Eu5.Clausewitz;
+using ParadoxHelper.Eu5.Runtime;
+using ParadoxHelper.Eu5.Saves;
+using ParadoxHelper.Eu5.Snapshot;
+
+namespace ParadoxHelper.Eu5.Tests.Saves;
+
+[Trait("Category", "Integration")]
+public sealed class ReferenceSaveIntegrationTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.Eu5.Tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+            Directory.Delete(_root, true);
+    }
+
+    [Fact]
+    public void Real_rakaly_melts_reference_save_into_readable_sections()
+    {
+        ReferenceSave.RequireRakaly();
+        var saves = ReferenceSave.CreateGameFolder(_root);
+        var keys = new List<string>();
+        ClausewitzNode? metadata = null;
+
+        using (var reader = new ClausewitzReader(new RakalyRunner().Melt(Path.Combine(saves, ReferenceSave.FileName))))
+        {
+            Assert.StartsWith("SAV", reader.ReadToken().Text, StringComparison.Ordinal);
+            while (reader.PeekToken().Kind != ClausewitzTokenKind.End)
+            {
+                var key = reader.ReadToken().Text;
+                Assert.True(reader.ReadToken().IsOperator);
+                keys.Add(key);
+                if (key == "metadata")
+                    metadata = reader.ReadValue();
+                else
+                    _ = reader.ReadValue();
+            }
+        }
+
+        Assert.Equal(
+            [
+                "metadata", "ironman_manager", "loan_manager", "culture_manager", "character_db", "religion_manager",
+                "estate_manager", "countries", "market_manager", "diplomacy_manager", "war_manager", "locations", "played_country"
+            ],
+            keys);
+        Assert.NotNull(metadata);
+        Assert.Equal("1.4.10", metadata.Get("version").Scalar);
+    }
+
+    [Fact]
+    public void Snapshot_service_loads_reference_save_from_folder_through_real_rakaly()
+    {
+        ReferenceSave.RequireRakaly();
+        var saves = ReferenceSave.CreateGameFolder(_root);
+        var cache = new Eu5SnapshotCache(Path.Combine(_root, "cache"));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), cache);
+
+        var loaded = service.LoadLatest();
+        var snapshot = loaded.Snapshot;
+
+        Assert.Equal(ReferenceSave.FileName, loaded.Save.FileName);
+        Assert.Equal("1337.4.1", snapshot.Metadata.Date);
+        Assert.Equal("1.4.10", snapshot.Metadata.GameVersion);
+        Assert.Equal("Reference", snapshot.Metadata.PlaythroughName);
+        Assert.Equal("Morocco", snapshot.Metadata.PlayerName);
+        Assert.Null(snapshot.Metadata.Ironman);
+
+        var player = snapshot.Player;
+        Assert.Equal("MOR", player.Tag);
+        Assert.Equal(1583, player.CountryId);
+        Assert.Equal("monarchy", player.Government.Type);
+        Assert.Equal(3319, player.Government.Ruler?.CharacterId);
+        Assert.Equal("Abu_al_Hasan.name_ali", player.Government.Ruler?.FirstName);
+        Assert.Null(player.Government.Regent);
+        Assert.Equal(["mor_marinid_zenata_confederation_reform"], player.Government.Reforms);
+        Assert.Equal("sunni", player.Religion);
+        Assert.Equal("moroccan", player.Culture);
+        Assert.Equal(759.74739, player.Finances.Treasury);
+        Assert.Equal(0, player.Finances.LoanCount);
+        Assert.Equal(5, player.Finances.MaintenanceBreakdown.Count);
+        Assert.Equal(90, player.LocationCount);
+        Assert.Equal(8, player.Military.UnitCount);
+        Assert.Equal(18, player.GreatPowerRank);
+
+        Assert.Equal(["TUN"], snapshot.Diplomacy.Allies.Select(a => a.Tag));
+        var subject = Assert.Single(snapshot.Diplomacy.Subjects);
+        Assert.Equal(("TFL", "vassal"), (subject.Tag, subject.SubjectType));
+        Assert.Equal(["CAS", "TLE"], snapshot.Diplomacy.Rivals.Select(r => r.Tag));
+        Assert.Equal("domineering", snapshot.Diplomacy.Relations.Single(r => r.Tag == "TLE").Disposition);
+        Assert.Null(snapshot.Diplomacy.Overlord);
+
+        var war = Assert.Single(snapshot.Wars);
+        Assert.Equal("FATE_OF_TLEMCEN", war.Name);
+        Assert.Equal(("MOR", "TLE"), (war.OriginalAttackerTag, war.OriginalDefenderTag));
+        Assert.Equal(["MOR:Attacker", "TFL:Attacker", "TLE:Defender"], war.Participants.Select(p => $"{p.Tag}:{p.Side}"));
+
+        Assert.Equal(8, snapshot.Estates.Count);
+        Assert.Contains(snapshot.Estates, e => e.Type == "nobles_estate" && e.Gold is not null);
+
+        Assert.NotNull(snapshot.Market);
+        Assert.Equal(34, snapshot.Market.MarketId);
+        Assert.Equal(53, snapshot.Market.Goods.Count);
+
+        Assert.Equal(18, snapshot.OtherCountries.Count);
+        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "BYZ");
+        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "SCO");
+        Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
+        Assert.Equal(["TLE"], snapshot.OtherCountries.Where(c => c.AtWar).Select(c => c.Tag));
+        Assert.Equal(["CAS", "TLE"], snapshot.OtherCountries.Where(c => c.Rival).Select(c => c.Tag).Order());
+
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "cache"), "*.json"));
+        Assert.Equal(snapshot.Player.Tag, service.LoadSave(ReferenceSave.FileName).Snapshot.Player.Tag);
+    }
+}

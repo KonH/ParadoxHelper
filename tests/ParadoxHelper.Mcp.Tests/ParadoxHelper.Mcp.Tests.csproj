@@ -12,6 +12,11 @@
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/FaultyPlugin/FaultyPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5" Link="Eu5Fixtures/Saves/reference.eu5" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../ParadoxHelper.Eu5.Tests/Logs/Fixtures/game_events.log" Link="Eu5Fixtures/Logs/game_events.log" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../ParadoxHelper.Eu5.Tests/Logs/Fixtures/debug_state_transitions.log" Link="Eu5Fixtures/Logs/debug_state_transitions.log" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CopyPayloads" AfterTargets="Build">
     <ItemGroup>
       <ServerFiles Include="../../src/ParadoxHelper.Mcp/bin/$(Configuration)/$(TargetFramework)/*" />

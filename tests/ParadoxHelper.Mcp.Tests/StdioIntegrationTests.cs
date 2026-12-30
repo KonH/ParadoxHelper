@@ -9,7 +9,7 @@ namespace ParadoxHelper.Mcp.Tests;
 public sealed class StdioIntegrationTests(ITestOutputHelper output)
 {
     [Fact, Trait("Category", "Integration")]
-    public async Task RealServerLoadsEu5AndReadsLatestSaveWithSharedDiskCache()
+    public async Task RealServerLoadsEu5AndReadsReferenceSaveWithSharedDiskCache()
     {
         var root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.StdioTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -21,11 +21,18 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.True(File.Exists(Path.Combine(plugin, "rakaly", "rakaly.exe")), "Bundled rakaly missing. Run tools/fetch-rakaly.ps1, then rebuild.");
             File.WriteAllText(Path.Combine(plugin, "plugin.json"), "{\"id\":\"eu5\",\"coreAssemblies\":[\"ParadoxHelper.Eu5.dll\"],\"uiAssemblies\":[\"missing-ui.dll\"]}");
             var data = Path.Combine(root, "data");
+            var game = Path.Combine(root, "eu5");
+            CopyTree(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Saves"), Path.Combine(game, "save games"));
+            Assert.False(File.ReadAllText(Path.Combine(game, "save games", "reference.eu5")).StartsWith("version https://git-lfs", StringComparison.Ordinal),
+                "Reference save is a Git LFS pointer. Run 'git lfs pull', then rebuild.");
+            Directory.CreateDirectory(Path.Combine(game, "logs"));
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "game_events.log"), Path.Combine(game, "logs", "game.log"));
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "debug_state_transitions.log"), Path.Combine(game, "logs", "debug.log"));
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
                 Command = "dotnet", Arguments = [Path.Combine(root, "ParadoxHelper.Mcp.dll")],
-                EnvironmentVariables = new Dictionary<string, string?> { ["PARADOX_HELPER_DATA_DIR"] = data },
+                EnvironmentVariables = new Dictionary<string, string?> { ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = game },
                 StandardErrorLines = line => output.WriteLine(line)
             });
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
@@ -43,15 +50,18 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             using var statusJson = Parse(status);
             Assert.True(statusJson.RootElement.GetProperty("rakalyPresent").GetBoolean());
             var age = statusJson.RootElement.GetProperty("dataAge");
-            Assert.EndsWith(".eu5", age.GetProperty("saveName").GetString());
-            Assert.False(string.IsNullOrWhiteSpace(age.GetProperty("inGameDate").GetString()));
+            Assert.Equal("reference.eu5", age.GetProperty("saveName").GetString());
+            Assert.Equal("1337.4.1", age.GetProperty("inGameDate").GetString());
             timer.Restart();
             var overview = await client.CallToolAsync("eu5_get_country_overview", cancellationToken: timeout.Token);
             var cachedMs = timer.Elapsed.TotalMilliseconds;
             using var overviewJson = Parse(overview);
-            Assert.False(string.IsNullOrWhiteSpace(overviewJson.RootElement.GetProperty("data").GetProperty("player").GetProperty("tag").GetString()));
+            Assert.Equal("MOR", overviewJson.RootElement.GetProperty("data").GetProperty("player").GetProperty("tag").GetString());
             Assert.Equal(age.GetProperty("saveName").GetString(), overviewJson.RootElement.GetProperty("dataAge").GetProperty("saveName").GetString());
             Assert.Single(Directory.GetFiles(Path.Combine(data, "cache", "eu5"), "*.json"));
+            var events = await client.CallToolAsync("eu5_get_recent_events", cancellationToken: timeout.Token);
+            using var eventsJson = Parse(events);
+            Assert.Contains("NEW YEAR: 1527", eventsJson.RootElement.GetRawText());
             output.WriteLine($"First call (melt): {firstMs:F1} ms; cached call: {cachedMs:F1} ms");
         }
         finally

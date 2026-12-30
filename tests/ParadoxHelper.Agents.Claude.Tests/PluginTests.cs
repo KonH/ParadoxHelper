@@ -203,40 +203,6 @@ public sealed class PluginTests : IDisposable
         finally { foreach (var result in results) result.Dispose(); }
     }
 
-    [Fact]
-    public void FixtureSanitizerPreservesShapeAndRemovesIdentifiers()
-    {
-        var sample = JsonSerializer.Serialize(new
-        {
-            type = "system", session_id = "private-session", cwd = root, email = "private@example.com",
-            api_message_id = "msg_private", begun_message_ids = new[] { "msg_private" },
-            account_id = "private-account", credential_expires_at = "private-expiry"
-        });
-        var sanitized = Assert.Single(FixtureSanitizer.Sanitize([sample], root));
-        Assert.DoesNotContain("private", sanitized);
-        Assert.DoesNotContain(root, sanitized);
-        using var document = JsonDocument.Parse(sanitized);
-        Assert.Equal("system", document.RootElement.GetProperty("type").GetString());
-        Assert.Equal(document.RootElement.GetProperty("api_message_id").GetString(),
-            document.RootElement.GetProperty("begun_message_ids")[0].GetString());
-    }
-
-    [Fact]
-    public void FixtureSanitizerNeutralizesAccountUsageWithoutChangingJsonTypes()
-    {
-        const string line = """{"type":"rate_limit_event","rate_limit_info":{"utilization":0.34,"resetsAt":1798403400,"overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":true,"unifiedWindows":{"five_hour":{"utilization":0.09,"resetsAt":1798588800}}},"total_cost_usd":0.00190982,"modelUsage":{"haiku":{"costUSD":0.00190982,"costBasis":"list"}}}""";
-        using var sanitized = JsonDocument.Parse(Assert.Single(FixtureSanitizer.Sanitize([line], root)));
-        var rate = sanitized.RootElement.GetProperty("rate_limit_info");
-        Assert.Equal(0, rate.GetProperty("utilization").GetDouble());
-        Assert.Equal(0, rate.GetProperty("resetsAt").GetInt64());
-        Assert.Equal("<REDACTED>", rate.GetProperty("overageStatus").GetString());
-        Assert.Equal("<REDACTED>", rate.GetProperty("overageDisabledReason").GetString());
-        Assert.False(rate.GetProperty("isUsingOverage").GetBoolean());
-        Assert.Equal(0, rate.GetProperty("unifiedWindows").GetProperty("five_hour").GetProperty("utilization").GetDouble());
-        Assert.Equal(0, sanitized.RootElement.GetProperty("total_cost_usd").GetDouble());
-        Assert.Equal(0, sanitized.RootElement.GetProperty("modelUsage").GetProperty("haiku").GetProperty("costUSD").GetDouble());
-    }
-
     public void Dispose() => Directory.Delete(root, true);
 }
 

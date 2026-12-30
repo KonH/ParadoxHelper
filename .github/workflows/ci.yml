@@ -9,9 +9,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      - run: powershell -ExecutionPolicy Bypass -File tools/fetch-rakaly.ps1
       - run: dotnet restore ParadoxHelper.slnx
       - run: dotnet build ParadoxHelper.slnx --no-restore --warnaserror
-      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category!=Integration&Category!=Live"
+      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category!=Integration&Category!=Developer"
+      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category=Integration"
