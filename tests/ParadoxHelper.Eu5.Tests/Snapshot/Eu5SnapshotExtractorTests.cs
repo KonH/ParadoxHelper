@@ -232,6 +232,23 @@ public sealed class Eu5SnapshotExtractorTests
         Assert.Contains("country", ex.Message);
     }
 
+    [Theory]
+    [InlineData("", "war is missing war_name")]
+    [InlineData("war_name={ key=X }", "war_name is missing name")]
+    public void War_without_a_name_throws(string warName, string message)
+    {
+        var text = $$"""
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=n flag="NOV={}" }
+            countries={ tags={ 1=NOV } database={ 1={ owned_locations={ 1 } } } }
+            war_manager={ database={ 1={ all={ { country=1 status=Active } } {{warName}} } } }
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        var ex = Assert.Throws<ClausewitzParseException>(() => new Eu5SnapshotExtractor().Extract(reader));
+        Assert.Contains(message, ex.Message);
+    }
+
     private static Eu5Snapshot Extract(string file)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", file);
