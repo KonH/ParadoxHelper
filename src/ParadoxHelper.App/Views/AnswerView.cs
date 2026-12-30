@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Markdig;
 using Markdig.Extensions.EmphasisExtras;
 using Markdig.Syntax;
@@ -37,8 +39,21 @@ internal sealed class AnswerView : MarkdownViewer
         Extensions.Add(new ScrollableTables());
         // The library writes the HTML flavor without the URL rules above.
         IsHtmlCopyEnabled = false;
+        ScrollableTables.KeepPointerInBars(this);
         // The transcript scrolls; an answer takes its full height.
         ScrollViewer.SetVerticalScrollBarVisibility(this, ScrollBarVisibility.Disabled);
+    }
+
+    // A link focus stop lies over its text, outside the table that clips it, so the table does not follow focus itself.
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (e.Source is not Control focused || focused == this) return;
+        // The stop is placed by layout, which a new answer may still await.
+        UpdateLayout();
+        foreach (var table in this.GetVisualDescendants().OfType<ScrollableTables.TableScroller>())
+            if (focused.TranslatePoint(default, table) is { } at && at.Y >= 0 && at.Y < table.Bounds.Height)
+                table.Reveal(at.X, at.X + focused.Bounds.Width);
     }
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
