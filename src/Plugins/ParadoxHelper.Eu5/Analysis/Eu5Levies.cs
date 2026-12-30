@@ -38,15 +38,24 @@ public static class Eu5Levies
         };
     }
 
+    /// <summary>Tells a failure for the whole save from the missing estimate of a single country.</summary>
+    /// <exception cref="Eu5InstallException">Levies cannot be estimated for any country of the save.</exception>
+    public static void Require(Eu5World world, Eu5GameFiles files) => Inputs(world, files);
+
     /// <summary>Estimates by country id. A country without populated locations is left out.</summary>
     private static Dictionary<int, Eu5LevyEstimate> Compute(Eu5World world, Eu5GameFiles files)
+    {
+        var (data, rules) = Inputs(world, files);
+        return data.Countries.ToDictionary(country => country.CountryId, country => Compute(country, data, rules));
+    }
+
+    private static (Eu5LevyData Data, Eu5LevyRules Rules) Inputs(Eu5World world, Eu5GameFiles files)
     {
         if (world.Levies is not { } data)
             throw new Eu5InstallException("the save has no population data");
         if (world.HasPlayset)
             throw new Eu5InstallException("the save was played with mods, and levy rules are read from the unmodified game only");
-        var rules = files.GetLevyRules(files.Locate());
-        return data.Countries.ToDictionary(country => country.CountryId, country => Compute(country, data, rules));
+        return (data, files.GetLevyRules(files.Locate()));
     }
 
     private static Eu5LevyEstimate Compute(Eu5LevyCountry country, Eu5LevyData data, Eu5LevyRules rules)

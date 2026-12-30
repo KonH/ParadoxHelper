@@ -10,7 +10,7 @@ namespace ParadoxHelper.Eu5.Analysis;
 /// <param name="You">Who joins an attack on an outsider without treaties of its own. A target has its own <see cref="Eu5EnemyTarget.YourSide"/> when that differs.</param>
 /// <param name="YourAllies">May join, but may also refuse or depend on an unknown condition, so they are not in <paramref name="You"/>. Each entry includes the subjects that follow it.</param>
 /// <param name="CoalitionAgainstYou">Members of coalitions and other organizations against the player. An attack on one of them is a war with all.</param>
-/// <param name="Targets">Weakest first: by the troops that may defend the target, compared with the player's side.</param>
+/// <param name="Targets">Weakest first: by the troops that may defend the target, compared with the player's side. Targets whose defenders have unknown levies come last.</param>
 /// <param name="Blocked">Neighbors that cannot be attacked now or only by breaking a treaty.</param>
 public sealed record Eu5EnemyReport(
     Eu5WarSide You,
@@ -26,21 +26,25 @@ public sealed record Eu5CountryName(string Tag, string? Name);
 
 /// <summary>Troops of the countries on one side.</summary>
 /// <param name="Regulars">Regulars and mercenaries, current strength.</param>
+/// <param name="RaisedLevies">In the field or being raised.</param>
 /// <param name="AvailableLevies">Estimate of the levies that can be raised now.</param>
 /// <param name="MaximumLevies">Estimate of the levies that can be raised with every province recovered; not part of <paramref name="Total"/>.</param>
 /// <param name="Total">Regulars, raised levies and available levies.</param>
-public sealed record Eu5WarSide(double Regulars, double RaisedLevies, double AvailableLevies, double MaximumLevies, double Total, IReadOnlyList<Eu5WarParty> Parties);
+/// <param name="LeviesUnknown">Parties without a levy estimate, so the sums are too low; null when every party has one.</param>
+public sealed record Eu5WarSide(double Regulars, double RaisedLevies, double AvailableLevies, double MaximumLevies, double Total, IReadOnlyList<Eu5WarParty> Parties,
+    IReadOnlyList<string>? LeviesUnknown = null);
 
 /// <param name="Role">Why the country is on this side: <c>self</c>, <c>subject</c>, <c>overlord</c>, or the type of a treaty or international organization.</param>
 /// <param name="Certain">The rules of the game make it join. False: it depends on a condition or decision that the save does not show.</param>
+/// <param name="AvailableLevies">Null, like <paramref name="MaximumLevies"/>, when the levies cannot be estimated.</param>
 /// <param name="YourAlly">Also an ally of the player.</param>
-public sealed record Eu5WarParty(string Tag, string? Name, string Role, bool Certain, double Regulars, double RaisedLevies, double AvailableLevies, double MaximumLevies, bool YourAlly = false);
+public sealed record Eu5WarParty(string Tag, string? Name, string Role, bool Certain, double Regulars, double RaisedLevies, double? AvailableLevies, double? MaximumLevies, bool YourAlly = false);
 
 /// <param name="Manpower">Null when the save has no such data.</param>
 /// <param name="Expected">The target and the countries that join it without being asked.</param>
 /// <param name="WorstCase">The same plus everyone who can be called.</param>
-/// <param name="StrengthRatio">Your troops divided by <paramref name="Expected"/>; null when it has none.</param>
-/// <param name="WorstCaseRatio">Your troops divided by <paramref name="WorstCase"/>; null when it has none.</param>
+/// <param name="StrengthRatio">Your troops divided by <paramref name="Expected"/>; null when it has none or some of its levies are unknown.</param>
+/// <param name="WorstCaseRatio">Your troops divided by <paramref name="WorstCase"/>; null when it has none or some of its levies are unknown.</param>
 /// <param name="Unresolved">International organizations that may also defend the target by rules that are not evaluated.</param>
 /// <param name="PossiblyBlocked">International organizations that may forbid this war: by an unknown condition, or by a rule of an organization of the target's overlord.</param>
 /// <param name="SameWar">Other neighbors that fight on this side anyway, such as subjects of one overlord, so an attack on them is the same war.</param>
@@ -100,10 +104,18 @@ public static class Eu5Enemies
         var install = files.Locate();
         files.GetMap(install).RequireSameMap(world);
         var sameBuild = world.GameCodeHash is { } hash && files.IsBuild(install, hash);
+        try
+        {
+            Eu5Levies.Require(world, files);
+        }
+        catch (Eu5InstallException exception)
+        {
+            throw new Eu5InstallException($"Levies cannot be estimated: {exception.Message}", exception);
+        }
         return new Calculation(loaded.Save.Snapshot, world, files.GetWarRules(install), files.GetCountryNames(install)).Report(files.GetBorders(install), sameBuild);
     }
 
-    private readonly record struct Troops(double Regulars, double Raised, double Available, double Maximum);
+    private readonly record struct Troops(double Regulars, double Raised, double? Available, double? Maximum, string? Unavailable);
 
     private enum Join { No, Always, Probably, Called, Maybe }
 
@@ -125,6 +137,7 @@ public static class Eu5Enemies
         private readonly Dictionary<int, string> lastWars;
         private readonly SortedSet<string> unknownTypes = new(StringComparer.Ordinal);
         private readonly SortedSet<string> landless = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, SortedSet<string>> unknownLevies = new(StringComparer.Ordinal);
 
         public Calculation(Eu5Snapshot snapshot, Eu5World world, Eu5WarRules rules, IReadOnlyDictionary<string, string> names)
         {
@@ -183,11 +196,14 @@ public static class Eu5Enemies
                     SameWar = group.War.Where(target => target != group.Main)
                         .Select(target => new Eu5SameWar(target.Tag, target.Name, target.Contact, target.CasusBelli, target.Unresolved, target.PossiblyBlocked, target.PossibleTruce)).ToArray()
                 })
-                .OrderBy(target => Share(target.WorstCase, target.YourSide ?? you)).ThenBy(target => Share(target.Expected, target.YourSide ?? you))
+                .OrderBy(target => target.WorstCase.LeviesUnknown is not null).ThenBy(target => Share(target.WorstCase, target.YourSide ?? you)).ThenBy(target => Share(target.Expected, target.YourSide ?? you))
                 .ThenBy(target => target.Tag, StringComparer.Ordinal).ToArray();
+            var shown = ranked.Take(MaxTargets).ToList();
+            // An incomplete target must not disappear behind the limit.
+            shown.AddRange(ranked.Skip(MaxTargets).Where(target => target.WorstCase.LeviesUnknown is not null));
             return new(you, attackers.Helpers,
                 facts.Organizations.Where(organization => organization.TargetId == player).SelectMany(organization => organization.MemberIds).Distinct().Select(Named).ToArray(),
-                Warnings(sameBuild), ranked.Take(MaxTargets).ToArray(), Math.Max(0, ranked.Length - MaxTargets),
+                Warnings(sameBuild), shown, ranked.Length - shown.Count,
                 blocked.OrderBy(neighbor => neighbor.Reason, StringComparer.Ordinal).ToArray());
 
             static string Tags(Eu5WarSide side) => string.Join(' ', side.Parties.Select(party => party.Tag).Order(StringComparer.Ordinal));
@@ -204,7 +220,7 @@ public static class Eu5Enemies
             var (expected, worst) = (defenders.Expected, defenders.WorstCase);
             return new(countries[id].Tag, Name(id), locationCounts.GetValueOrDefault(id), contact,
                 countries[id].Manpower is { } manpower ? Math.Round(manpower) : null,
-                expected, worst, Ratio(yours.Total, expected.Total), Ratio(yours.Total, worst.Total), defenders.Unresolved, possiblyBlocked.ToArray(),
+                expected, worst, Ratio(yours.Total, expected), Ratio(yours.Total, worst), defenders.Unresolved, possiblyBlocked.ToArray(),
                 facts.WarsOf(id).SelectMany(war => war.AttackerIds.Contains(id) ? war.DefenderIds : war.AttackerIds).Distinct().Select(Named).ToArray(),
                 world.Diplomacy.CasusBelli.Where(reason => reason.HolderId == player && reason.TargetId == id).Select(reason => new Eu5StoredCasusBelli(reason.Type, reason.Expires)).ToArray(),
                 snapshot.Diplomacy.Rivals.Any(rival => rival.CountryId == id),
@@ -291,6 +307,8 @@ public static class Eu5Enemies
         private List<string> Warnings(bool sameBuild)
         {
             var warnings = new List<string> { "Levies that are not raised yet are an estimate." };
+            warnings.AddRange(unknownLevies.Select(entry =>
+                $"The totals leave out the levies that {string.Join(", ", entry.Value)} can still raise: {entry.Key}. Targets they defend come last and have no ratio."));
             if (!sameBuild)
                 warnings.Add($"The installed game is not known to be the build that wrote this save ({snapshot.Metadata.GameVersion}). The map is compatible, but the war rules come from the installed build.");
             if (facts.Overlords.TryGetValue(player, out var own))
@@ -362,16 +380,23 @@ public static class Eu5Enemies
         {
             if (army is null)
                 throw new InvalidDataException("The save has no regiments, so armies cannot be compared.");
-            return levies is { Available: { } available, Maximum: { } maximum }
-                ? new(Math.Round(army.Regulars + army.Mercenaries), Math.Round(army.RaisedLevies), Math.Round(available), Math.Round(maximum))
-                : throw new Eu5InstallException($"Levies cannot be estimated: {levies?.Unavailable ?? "no data"}");
+            var (regulars, raised) = (Math.Round(army.Regulars + army.Mercenaries), Math.Round(army.RaisedLevies + army.LeviesBeingRaised));
+            return levies switch
+            {
+                { Available: { } available, Maximum: { } maximum } => new(regulars, raised, Math.Round(available), Math.Round(maximum), null),
+                { Unavailable: { } reason } => new(regulars, raised, null, null, reason),
+                _ => throw new InvalidDataException("The snapshot has no levy estimate.")
+            };
         }
 
-        private static double? Ratio(double yours, double theirs) => theirs > 0 ? Math.Round(yours / theirs, 2) : null;
+        private static double? Ratio(double yours, Eu5WarSide theirs) =>
+            theirs is { Total: > 0, LeviesUnknown: null } ? Math.Round(yours / theirs.Total, 2) : null;
 
         private Eu5WarParty Party(int id, string role, bool certain, bool defensive)
         {
-            var (regulars, raised, available, maximum) = troops[id];
+            var (regulars, raised, available, maximum, unavailable) = troops[id];
+            if (unavailable is not null)
+                (unknownLevies.TryGetValue(unavailable, out var tags) ? tags : unknownLevies[unavailable] = new(StringComparer.Ordinal)).Add(countries[id].Tag);
             return new(countries[id].Tag, Name(id), role, certain, regulars, raised, available, maximum, defensive && facts.Allied(player, id));
         }
 
@@ -500,8 +525,10 @@ public static class Eu5Enemies
 
             private Eu5WarSide Total()
             {
-                var (regulars, raised, available) = (parties.Sum(party => party.Regulars), parties.Sum(party => party.RaisedLevies), parties.Sum(party => party.AvailableLevies));
-                return new(regulars, raised, available, parties.Sum(party => party.MaximumLevies), regulars + raised + available, parties.ToArray());
+                var (regulars, raised, available) = (parties.Sum(party => party.Regulars), parties.Sum(party => party.RaisedLevies), parties.Sum(party => party.AvailableLevies ?? 0));
+                var unknown = parties.Where(party => party.AvailableLevies is null).Select(party => party.Tag).ToArray();
+                return new(regulars, raised, available, parties.Sum(party => party.MaximumLevies ?? 0), regulars + raised + available, parties.ToArray(),
+                    unknown.Length > 0 ? unknown : null);
             }
         }
     }

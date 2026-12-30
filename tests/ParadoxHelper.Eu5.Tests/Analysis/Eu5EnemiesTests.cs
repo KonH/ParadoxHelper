@@ -257,6 +257,54 @@ public sealed class Eu5EnemiesTests : IDisposable
     }
 
     [Fact]
+    public void Levies_being_raised_count_as_raised()
+    {
+        var report = Compute(save => save
+            .Replace("1={ type=peasants size=1 }", "1={ type=peasants size=100 }")
+            .Replace("locations={ locations={", "construction_manager={ database={ 1={ type=ARMY country=5 levy=yes army={ values={ RawStrength=0.3 } } } } }\nlocations={ locations={")
+            .Replace("8={ owner=5 }", "8={ owner=5 controller=5 control=1 population={ pops={ 1 } } }"));
+
+        var side = Assert.Single(report.Targets).Expected;
+
+        Assert.Equal((300, 200, 500, 3500), (side.RaisedLevies, side.AvailableLevies, side.MaximumLevies, side.Total));
+    }
+
+    [Fact]
+    public void Country_without_a_levy_estimate_is_marked_and_ranked_last()
+    {
+        Add("WEK", ["mid_1"], 100);
+        Add("BIG", ["mid_2"], 9000);
+        diplomacy.Add(Link("scripted_mutual", "WEK", "HRM", "alliance"));
+        Add("VAS", ["rich_2"], 100);
+        diplomacy.Add(Link("dependency", "ALY", "VAS", "dominion"));
+
+        var names = fixture.Files.GetMap(fixture.Install).LocationNames.ToList();
+        var report = Compute(save => save
+            .Replace("country_name=\"HRM\"", "country_name=\"HRM\" researched_advances={ sept_advance=yes }")
+            .Replace("country_name=\"PLR\"", "country_name=\"PLR\" researched_advances={ sept_advance=yes }")
+            .Replace("1={ type=peasants size=1 }", "1={ type=peasants size=100 } 2={ type=peasants size=100 } 3={ type=peasants size=100 }")
+            .Replace("country_name=\"VAS\"", "country_name=\"VAS\" researched_advances={ sept_advance=yes }")
+            .Replace($"{names.IndexOf("rich_2") + 1}={{ owner=8 }}", $"{names.IndexOf("rich_2") + 1}={{ owner=8 controller=8 control=1 population={{ pops={{ 3 }} }} }}")
+            .Replace($"{names.IndexOf("home_1") + 1}={{ owner=1 }}", $"{names.IndexOf("home_1") + 1}={{ owner=1 controller=1 control=1 population={{ pops={{ 1 }} }} }}")
+            .Replace($"{names.IndexOf("rich_9") + 1}={{ owner=4 }}", $"{names.IndexOf("rich_9") + 1}={{ owner=4 controller=4 control=1 population={{ pops={{ 2 }} }} }}"));
+
+        Assert.Equal(["FOE", "BIG", "WEK"], report.Targets.Select(target => target.Tag));
+        Assert.Equal(["PLR"], report.You.LeviesUnknown);
+        Assert.Null(report.You.Parties[0].AvailableLevies);
+        Assert.Equal(0, report.You.Parties[1].AvailableLevies);
+        Assert.Null(report.Targets[0].WorstCase.LeviesUnknown);
+        Assert.Equal(2.0, report.Targets[0].StrengthRatio);
+
+        var weak = report.Targets[2];
+        Assert.Equal((60.0, null), (weak.StrengthRatio, weak.WorstCaseRatio));
+        Assert.Null(weak.Expected.LeviesUnknown);
+        Assert.Equal(["HRM"], weak.WorstCase.LeviesUnknown);
+        Assert.Equal((9100, null, null), (weak.WorstCase.Total, weak.WorstCase.Parties[1].AvailableLevies, weak.WorstCase.Parties[1].MaximumLevies));
+        Assert.Null(Assert.Single(report.YourAllies).AvailableLevies);
+        Assert.Contains(report.Warnings, warning => warning.Contains("HRM, PLR, VAS") && warning.Contains("much larger levy"));
+    }
+
+    [Fact]
     public void Defensive_treaties_do_not_help_an_attack()
     {
         diplomacy.Add(Link("scripted_oneway", "HRM", "PLR", "guarantee"));
