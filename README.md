@@ -2,13 +2,41 @@
 
 [![Build](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml) [![Latest version](https://img.shields.io/github/v/release/KonH/ParadoxHelper)](https://github.com/KonH/ParadoxHelper/releases)
 
-Desktop assistant for Paradox strategy games. Reads your saves and game logs (no debug mode, achievements stay enabled), shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you using game-aware tools.
+Desktop companion for Paradox strategy games on Windows. It reads your saves and game logs, shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you using game-aware tools. No debug mode is needed, and achievements stay enabled.
 
-Supported games: Europa Universalis V.
+Supported games: Europa Universalis V. Status: in development.
 
-Status: in development.
+## Features
 
-See `docs/architecture.md`.
+- **Dashboard:** finances, stability, military, estates and the age of the data, refreshed after each save.
+- **Goals and health:** checklists with tips for goals such as preparing for war, and warnings about weak spots.
+- **Save diff and events:** what changed between two saves, and world events from the current session.
+- **Agent chat:** ask Claude Code or Codex about your campaign. Choose the model, effort and answer language, or start from a quick prompt.
+- **Overlay:** an optional click-through panel over the game with the current goal and alerts.
+- **MCP server:** the same game tools in your own Claude Code or Codex, installed from Settings.
+
+## Getting started
+
+1. Download `ParadoxHelper-win-x64.zip` from [Releases](https://github.com/KonH/ParadoxHelper/releases), extract it and run `ParadoxHelper.exe`. .NET is not required.
+2. Play Europa Universalis V until it writes a save. Turn on autosaves to keep the data fresh.
+3. For the agent chat, install [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex/cli) and sign in.
+
+## What it reads and sends
+
+ParadoxHelper only reads saves and logs. It never writes to the game or save folders, never touches the game's memory and never sends it input. Ironman and binary saves are decoded locally with the bundled rakaly.
+
+The dashboard works offline. When you use the agent chat, your messages and the campaign data the agent asks for go to that agent's provider, under your own account.
+
+## Development
+
+Architecture and contracts: [docs/architecture.md](docs/architecture.md). Commands and conventions: [AGENTS.md](AGENTS.md).
+
+```powershell
+git lfs pull
+powershell -ExecutionPolicy Bypass -File tools/fetch-rakaly.ps1
+dotnet build ParadoxHelper.slnx
+dotnet test ParadoxHelper.slnx --filter "Category!=Integration&Category!=Developer"
+```
 
 ## Version
 
@@ -41,3 +69,5 @@ The Diagnostics page has **Open logs folder**. If that folder cannot be opened, 
 ## License
 
 MIT. Bundles [rakaly](https://github.com/rakaly/cli) (MIT) for save decoding.
+
+ParadoxHelper is unofficial and is not affiliated with Paradox Interactive.
