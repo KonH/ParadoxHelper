@@ -90,12 +90,21 @@ public sealed class Eu5RulesTests
         Assert.Equal(Eu5RuleOutcome.Failed, health["outstanding-loans"]);
         Assert.Equal(Eu5RuleOutcome.Failed, health["at-war"]);
         Assert.Equal(Eu5RuleOutcome.Passed, health["negative-treasury"]);
-        Assert.Equal(Eu5RuleOutcome.Failed, health["low-manpower"]);
         Assert.Equal(Eu5RuleOutcome.Passed, health["unhappy-estate"]);
         var sparse = Eu5Metrics.Compute(Eu5MetricsTests.Fixture("monarchy_player.eu5"));
-        Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Health.Single(r => r.Id == "low-manpower").Evaluate(sparse).Outcome);
         Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Health.Single(r => r.Id == "outstanding-loans").Evaluate(sparse).Outcome);
         Assert.Equal(Eu5RuleOutcome.Unknown, Eu5Rules.Goals.SelectMany(g => g.Checks).Single(r => r.Id == "debt-loans").Evaluate(sparse).Outcome);
+    }
+
+    [Fact]
+    public void Goals_and_health_do_not_judge_army_size()
+    {
+        string[] army = ["manpower", "maxManpower", "sailors", "regularTroops", "leviesAvailable", "leviesMaximum", "expectedArmySize", "population"];
+        var rules = Eu5Rules.Goals.SelectMany(goal => goal.Checks).Concat(Eu5Rules.Health).ToList();
+
+        Assert.DoesNotContain(rules, rule => army.Contains(rule.Metric) || rule.Id.Contains("manpower"));
+        Assert.Contains(rules, rule => rule.Id == "war-levies");
+        Assert.Contains(rules, rule => rule.Id == "estate-no-levies");
     }
 
     public static TheoryData<string, string> BrokenFiles => new()

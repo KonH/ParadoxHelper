@@ -13,6 +13,8 @@ internal sealed class SaveShape
     public static readonly IReadOnlySet<string> DataKeyedPaths = new HashSet<string>(StringComparer.Ordinal)
     {
         "countries/database/#/last_month_produced",
+        "countries/database/#/researched_advances",
+        "countries/database/#/government/implemented_laws",
         "countries/database/#/last_month_maintenance",
         "market_manager/database/#/goods",
         "war_manager/database/#/all/[]/all_history/[]/joined/score",

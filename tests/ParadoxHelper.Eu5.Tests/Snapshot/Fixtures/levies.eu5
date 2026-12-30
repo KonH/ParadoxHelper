@@ -1,0 +1,221 @@
+SAV0300000000000000000000000000
+metadata={
+	date=1400.1.1
+	version="1.4.10"
+	player_country_name="Player"
+	enabled_dlcs={
+		"d009_test"
+	}
+	playthrough_playset_info={ }
+}
+culture_manager={
+	database={
+		10={ culture_definition=home_people }
+		11={ culture_definition=accepted_people }
+		12={ culture_definition=desert_people }
+	}
+}
+religion_manager={
+	database={
+		5={ key="test_faith" }
+	}
+}
+estate_manager={
+	database={
+		1={ estate_type=nobles_estate country=1 satisfaction=0.5 existence=yes }
+		2={ estate_type=tribes_estate country=1 satisfaction=0.2 existence=yes }
+		3={ estate_type=peasants_estate country=1 satisfaction=0.25 existence=yes }
+	}
+}
+countries={
+	tags={
+		1=PLR
+		2=HRD
+		3=TRB
+		4=SEA
+		5=LND
+	}
+	database={
+		1={
+			currency_data={ manpower=1.396 sailors=0.5 }
+			government={
+				type=monarchy
+				implemented_laws={
+					levy_law={ date=1337.4.1 object=peasant_policy }
+				}
+				implemented_privileges={
+					{ date=1337.4.1 object=conditional_privilege }
+				}
+				implemented_reforms={
+					{ object=noble_reform }
+				}
+				societal_values={
+					quality_vs_quantity=40
+					land_vs_naval=-999
+				}
+			}
+			researched_advances={
+				knights_advance=yes
+				drill_advance=yes
+				camel_advance=yes
+			}
+			timed_modifiers={
+				timed_modifiers={
+					{ modifier=war_spirit date=1401.1.1 size=2 }
+				}
+			}
+			primary_culture=10
+			accepted_cultures={ 11 }
+			primary_religion=5
+			last_months_population=434.25
+			max_manpower=20.429
+			max_sailors=0.75
+			owned_locations={ 1 2 3 4 5 }
+		}
+		2={
+			government={ type=steppe_horde }
+			primary_culture=10
+			last_months_population=10
+			owned_locations={ 6 }
+		}
+		3={
+			currency_data={ government_power=50 }
+			government={ type=tribe }
+			primary_culture=10
+			owned_locations={ 7 }
+		}
+		4={
+			country_type=location
+			owned_locations={ 8 }
+		}
+		5={
+			last_months_population=1000
+		}
+	}
+}
+population={
+	database={
+		1={ type=peasants estate=peasants_estate culture=10 size=100 }
+		2={ type=nobles estate=nobles_estate culture=10 size=4 }
+		3={ type=peasants estate=peasants_estate culture=12 size=200 }
+		4={ type=peasants estate=peasants_estate culture=11 size=50 }
+		5={ type=peasants estate=peasants_estate culture=10 size=10 }
+		2248230929={ type=peasants estate=peasants_estate culture=10 size=30 }
+		7={ type=clergy estate=clergy_estate culture=10 size=10 }
+		8={ type=burghers estate=burghers_estate culture=10 size=10 }
+		9={ type=tribesmen estate=tribes_estate culture=12 size=20 }
+		11={ type=slaves estate=slaves_estate culture=10 size=5 }
+		12={ type=slaves estate=slaves_estate culture=10 size=5 }
+		13={ type=peasants estate=peasants_estate culture=10 size=20 }
+		14={ type=peasants estate=peasants_estate culture=10 size=20 }
+		15=none
+		17={ type=clergy estate=clergy_estate culture=10 size=5 }
+		18={ type=clergy estate=clergy_estate culture=10 size=5 }
+	}
+}
+subunit_manager={
+	database={
+		1={ owner=1 controller=1 type=a_infantry }
+		2={ owner=1 controller=1 type=a_infantry strength=0.25 }
+		2281701433={ owner=1 controller=1 type=a_villagers strength=0.6 levies={ 2248230929 } }
+		4={ owner=1 controller=1 type=n_galley }
+		5={ owner=1 controller=2 type=a_infantry strength=0.5 prisoner=yes }
+		6={ owner=3 controller=1 type=a_infantry strength=0.4 mercenary=335544325 }
+		7={ owner=1 controller=1 type=n_boat levies={ 1 } }
+		8={ owner=2 controller=2 type=a_infantry strength=0.7 }
+		9={ owner=2 controller=2 type=a_villagers strength=0.3 levies={ 15 } }
+	}
+}
+provinces={
+	database={
+		1={ owner=1 }
+		2={
+			owner=1
+			army_levies={
+				1={ current=1 max=4 }
+				2={ current=0 max=4 }
+			}
+		}
+		3={
+			owner=1
+			army_levies={
+				1={ current=0.1 max=1 }
+			}
+		}
+	}
+}
+locations={
+	locations={
+		1={
+			owner=1
+			controller=1
+			province=1
+			control=0.5
+			population={
+				pops={ 1 2 7 8 9 }
+			}
+		}
+		2={
+			owner=1
+			controller=1
+			province=2
+			population={
+				pops={ 3 }
+			}
+		}
+		3={
+			owner=1
+			controller=2
+			province=1
+			control=1
+			population={
+				pops={ 4 }
+			}
+		}
+		4={
+			owner=1
+			controller=1
+			province=3
+			control=1
+			population={
+				pops={ 5 }
+			}
+		}
+		5={
+			owner=1
+			controller=1
+			province=1
+			control=1
+			population={
+				pops={ 2248230929 }
+			}
+		}
+		6={
+			owner=2
+			controller=2
+			province=4
+			control=1
+			population={
+				pops={ 11 12 }
+			}
+		}
+		7={
+			owner=3
+			controller=3
+			province=5
+			control=1
+			population={
+				pops={ 13 14 17 18 }
+			}
+		}
+		8={
+			owner=4
+			controller=4
+			province=6
+			control=1
+		}
+	}
+}
+played_country={
+	country=1
+}

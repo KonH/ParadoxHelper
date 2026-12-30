@@ -25,6 +25,7 @@ public static class Eu5SaveComparison
     public static IReadOnlyList<string> MetricIds { get; } =
     [
         "treasury", "income", "expenses", "debt", "stability", "prestige", "manpower", "sailors", "population",
+        "regularTroops", "leviesAvailable",
         "locationCount", "expectedArmySize", "expectedNavySize", "warExhaustion", "inflation"
     ];
 

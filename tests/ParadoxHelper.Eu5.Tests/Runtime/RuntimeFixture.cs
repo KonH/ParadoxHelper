@@ -24,9 +24,9 @@ public sealed class RuntimeFixture : IDisposable
         {
             Melts++;
             return MeltOverride is null ? new StringReader(Text) : MeltOverride(path);
-        });
+        }, new Eu5GameFiles(new Eu5InstallLocator(() => null, () => null)));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
-        Plugin = new(Service, Root, new StoppedProcess(), gameFiles: new Eu5GameFiles(new Eu5InstallLocator(() => null, () => null)));
+        Plugin = new(Service, Root, new StoppedProcess());
     }
 
     public string Save(string name = "latest.eu5", int daysAgo = 0)

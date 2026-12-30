@@ -3,16 +3,19 @@ using ParadoxHelper.Eu5.Clausewitz;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
 using ParadoxHelper.Eu5.Snapshot;
+using ParadoxHelper.Eu5.Tests.Install;
 
 namespace ParadoxHelper.Eu5.Tests.Saves;
 
 [Trait("Category", "Integration")]
 public sealed class ReferenceSaveIntegrationTests : IDisposable
 {
+    private readonly GameInstallFixture _install = new();
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.Eu5.Tests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
+        _install.Dispose();
         if (Directory.Exists(_root))
             Directory.Delete(_root, true);
     }
@@ -43,7 +46,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(
             [
                 "metadata", "ironman_manager", "loan_manager", "culture_manager", "character_db", "religion_manager",
-                "estate_manager", "countries", "market_manager", "diplomacy_manager", "war_manager", "locations", "played_country"
+                "estate_manager", "countries", "market_manager", "population", "subunit_manager", "provinces", "diplomacy_manager", "war_manager", "locations", "played_country"
             ],
             keys);
         Assert.NotNull(metadata);
@@ -56,7 +59,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         ReferenceSave.RequireRakaly();
         var saves = ReferenceSave.CreateGameFolder(_root);
         var cache = new Eu5SnapshotCache(Path.Combine(_root, "cache"));
-        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), cache);
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), cache, gameFiles: _install.Files);
 
         var loaded = service.LoadLatest();
         var snapshot = loaded.Snapshot;
@@ -88,6 +91,9 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(0, player.Finances.Inflation);
         Assert.Equal(0, player.Finances.Debt);
         Assert.Equal(18, player.GreatPowerRank);
+        Assert.Equal(1_854_926, player.Population);
+        Assert.Equal((2456, 2456), (player.Military.Manpower, player.Military.MaxManpower));
+        Assert.Equal(new Eu5Army(225, 6100, 0), player.Military.Army);
 
         Assert.Equal(["TUN"], snapshot.Diplomacy.Allies.Select(a => a.Tag));
         var subject = Assert.Single(snapshot.Diplomacy.Subjects);
@@ -122,11 +128,22 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(new Eu5WorldLocation(17905, 7.47203, 1583), world.Locations.Single(location => location.Id == 17905));
         Assert.Equal(["TUN"], world.Countries.Where(country => country.RegionalPower).Select(country => country.Tag));
         Assert.Contains(new Eu5Dependency(1583, subject.CountryId), world.Dependencies);
+        Assert.Contains("d009_across_the_pillars", world.Levies!.EnabledDlcs);
+        var levies = Assert.Single(world.Levies.Countries);
+        Assert.Equal((1583, "monarchy", 106), (levies.CountryId, levies.GovernmentType, levies.Pops.Sum(pops => pops.Count)));
+        // The province has just raised everything it had.
+        Assert.All(levies.Pops, pops => Assert.Equal(0, pops.Ready));
+        Assert.Contains(levies.Pops, pops => pops is { Type: "nobles", Culture: "moroccan", Accepted: true });
+        Assert.Contains("laws/by_tradition", levies.Sources.Select(source => world.Levies.SourceNames[source]));
+        Assert.Contains("religions/sunni", levies.Sources.Select(source => world.Levies.SourceNames[source]));
+        Assert.Contains(new Eu5NamedAmount("societal_values/quality_vs_quantity/right_modifier", 0.3), levies.ScaledSources);
+        Assert.Equal(new Eu5LevyEstimate(0, 0), snapshot.OtherCountries.Single(country => country.Tag == "SCO").Levies);
+        Assert.InRange(player.Military.Levies!.Maximum!.Value, 1000, 10_000);
         Assert.Equal(snapshot.Player.Tag, service.LoadSave(ReferenceSave.FileName).Snapshot.Player.Tag);
     }
 
     [Fact]
-    public void Country_without_manpower_has_zero_capacity_and_an_explained_missing_ratio()
+    public void Country_without_manpower_has_zero_stock_and_zero_capacity()
     {
         ReferenceSave.RequireRakaly();
         var saves = ReferenceSave.CreateGameFolder(_root);
@@ -136,7 +153,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Contains(morocco, text);
         // RAG has sailors but neither manpower nor max_manpower.
         File.WriteAllText(path, text.Replace(morocco, "country=213"));
-        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")), gameFiles: _install.Files);
 
         var snapshot = service.LoadLatest().Snapshot;
 
@@ -145,9 +162,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(0, metrics["manpower"]);
         Assert.Equal(0, metrics["maxManpower"]);
         Assert.Equal(0, metrics["warExhaustion"]);
-        Assert.Null(metrics["manpowerRatio"]);
-        Assert.Equal("max manpower is 0", Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
-        Assert.Equal(0.0372, metrics["sailors"]);
+        Assert.Equal(37, metrics["sailors"]);
     }
 
     [Fact]
@@ -162,7 +177,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         var older = Path.Combine(saves, "older.eu5");
         File.WriteAllText(older, text.Replace("gold=759.74739", "gold=759.74739 war_exhaustion=4.5").Replace("borrower=4", "borrower=1583"));
         File.SetLastWriteTimeUtc(older, File.GetLastWriteTimeUtc(path).AddHours(-1));
-        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")), gameFiles: _install.Files);
 
         var result = Eu5SaveComparison.Compare(service, null, null);
 

@@ -6,6 +6,32 @@ namespace ParadoxHelper.Eu5.Tests.Snapshot;
 public sealed class Eu5SnapshotExtractorTests
 {
     [Fact]
+    public void Army_counts_current_strength_of_regulars_levies_and_hired_mercenaries()
+    {
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"));
+        var snapshot = new Eu5SnapshotExtractor().Extract(new StringReader(text));
+
+        // A regiment without strength has 1000 men; ships and prisoners do not count.
+        Assert.Equal(new Eu5Army(1250, 600, 400), snapshot.Player.Military.Army);
+        var others = snapshot.OtherCountries.ToDictionary(country => country.Tag, country => country.Army);
+        Assert.Equal(new Eu5Army(700, 300, 0), others["HRD"]);
+        Assert.Equal(new Eu5Army(0, 0, 0), others["TRB"]);
+
+        Assert.Null(new Eu5SnapshotExtractor().Extract(new StringReader(text.Replace("subunit_manager=", "unused="))).Player.Military.Army);
+    }
+
+    [Fact]
+    public void People_are_counted_in_heads()
+    {
+        var player = new Eu5SnapshotExtractor().Extract(File.OpenText(
+            Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"))).Player;
+
+        Assert.Equal(434_250, player.Population);
+        Assert.Equal((1396, 20_429), (player.Military.Manpower, player.Military.MaxManpower));
+        Assert.Equal((500, 750), (player.Military.Sailors, player.Military.MaxSailors));
+    }
+
+    [Fact]
     public void Extracts_player_from_tags_and_played_country()
     {
         var snapshot = Extract("mini_save.eu5");
@@ -132,7 +158,7 @@ public sealed class Eu5SnapshotExtractorTests
     {
         var military = ExtractPlayer("max_manpower=4 owned_locations={ 1 }").Player.Military;
 
-        Assert.Equal(4, military.MaxManpower);
+        Assert.Equal(4000, military.MaxManpower);
         Assert.Null(military.MaxSailors);
     }
 

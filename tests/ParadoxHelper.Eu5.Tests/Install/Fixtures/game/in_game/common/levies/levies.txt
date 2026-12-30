@@ -1,0 +1,49 @@
+levy_horde = {
+	size = levy_generic_infantry_size
+	country_allow = { government_type = government_type:steppe_horde }
+	unit = a_horde
+}
+levy_knights = {
+	size = levy_generic_noble_cavalry_size
+	allowed_pop_type = nobles
+	unit = a_knights
+}
+levy_villagers = {
+	size = levy_generic_infantry_size
+	allowed_pop_type = peasants
+	allowed_pop_type = laborers
+	unit = a_villagers
+}
+levy_gunners = {
+	size = levy_generic_infantry_size
+	allowed_pop_type = burghers
+	unit = a_gunners
+}
+levy_late_militia = {		# a condition the app does not evaluate
+	size = 0.5
+	allowed_pop_type = peasants
+	country_allow = { current_year > 1467 }
+	unit = a_late_militia
+}
+levy_settled_militia = {		# "not a horde" must not be read as "a horde"
+	size = 0.5
+	allowed_pop_type = slaves
+	country_allow = { government_type != government_type:steppe_horde }
+	unit = a_settled_militia
+}
+levy_chiefs = {
+	size = levy_generic_noble_cavalry_size
+	allowed_pop_type = clergy
+	allow = { unit_is_tribal_pop_trigger = yes }
+	unit = a_chiefs
+}
+levy_sept = {
+	size = levy_generic_noble_cavalry_size
+	allow = { unit_sept_pop_trigger = yes }
+	unit = a_sept
+}
+levy_boat = {
+	size = 0.5
+	allowed_pop_type = peasants
+	unit = n_boat
+}

@@ -17,11 +17,9 @@
     {
       "id": "prepare-for-war",
       "title": "Prepare for war",
-      "description": "Refill manpower, shed war exhaustion, keep levies available and afford the upkeep before declaring.",
+      "description": "Shed war exhaustion, keep every estate willing to give levies and afford the upkeep before declaring. How much army is enough depends on the enemy, so it is not checked here.",
       "playbook": "war-readiness",
       "checks": [
-        { "id": "war-manpower", "title": "Manpower at least half of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.5,
-          "tip": "At war, low manpower stalls regular reinforcement. Wait for it to refill before declaring." },
         { "id": "war-exhaustion", "title": "War exhaustion below 1", "metric": "warExhaustion", "comparison": "lt", "value": 1,
           "tip": "Each point costs 2% morale and 1% production and trade; it decays by 0.1 per month at peace." },
         { "id": "war-levies", "title": "Every estate at least 25% satisfied", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.25,
@@ -47,7 +45,7 @@
     {
       "id": "expand",
       "title": "Expand",
-      "description": "Expand only from a sound base: stable, solvent, rested and with manpower to spare.",
+      "description": "Expand only from a sound base: stable, solvent and rested.",
       "playbook": "expansion",
       "checks": [
         { "id": "expand-stability", "title": "Stability is not negative", "metric": "stability", "comparison": "ge", "value": 0,
@@ -55,9 +53,7 @@
         { "id": "expand-balance", "title": "Monthly balance is not negative", "metric": "balance", "comparison": "ge", "value": 0,
           "tip": "Fix the deficit before the next war." },
         { "id": "expand-exhaustion", "title": "War exhaustion at most 5", "metric": "warExhaustion", "comparison": "le", "value": 5,
-          "tip": "At 5 points war exhaustion costs 10% morale and 5% production and trade. Rest before the next war." },
-        { "id": "expand-manpower", "title": "Manpower at least half of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.5,
-          "tip": "Refill manpower before starting the next war." }
+          "tip": "At 5 points war exhaustion costs 10% morale and 5% production and trade. Rest before the next war." }
       ]
     },
     {

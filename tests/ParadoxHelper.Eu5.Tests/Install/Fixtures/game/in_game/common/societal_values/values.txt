@@ -1,0 +1,7 @@
+quality_vs_quantity = {
+	left_modifier = { global_levy_size_modifier = -5 }
+	right_modifier = { global_levy_size_modifier = 0.5 }
+}
+land_vs_naval = {
+	right_modifier = { global_levy_size_modifier = 5 }
+}

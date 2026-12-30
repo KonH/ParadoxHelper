@@ -40,7 +40,7 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
     [McpServerTool(Name = "eu5_get_finances"), Description("Get treasury, income, expenses, maintenance, debt and inflation from the latest save. Use for budget advice.")]
     public string GetFinances() => Section(snapshot => snapshot.Player.Finances);
 
-    [McpServerTool(Name = "eu5_get_military"), Description("Get manpower, sailors, expected forces, unit stacks and exhaustion. Use to assess military capacity.")]
+    [McpServerTool(Name = "eu5_get_military"), Description("Get regular troops, raised levies, mercenaries, levies still available (estimate), manpower, sailors, expected forces and exhaustion. Use to assess military capacity.")]
     public string GetMilitary() => Section(snapshot => snapshot.Player.Military);
 
     [McpServerTool(Name = "eu5_get_diplomacy"), Description("Get player allies, subjects, overlord, rivals and selected relations. Use for diplomatic advice.")]
@@ -90,7 +90,7 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { events = plugin.GetRecentEvents(filter, limit) };
     });
 
-    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or the player's localized name. Other countries have no display names; dead tags are omitted.")]
+    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; countries without owned locations are omitted.")]
     public string FindCountry([Description("Exact country tag, or a substring of the player's localized name. Case-insensitive.")] string query) => Run(() =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
@@ -101,13 +101,15 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
             var rows = snapshot.OtherCountries.Select(row => new
             {
                 row.Tag, Name = (string?)null, row.CountryId, row.Treasury, row.Population, row.ExpectedArmySize,
-                row.ExpectedNavySize, row.LocationCount, Rival = (bool?)row.Rival, AtWar = (bool?)row.AtWar
+                row.ExpectedNavySize, row.LocationCount, Rival = (bool?)row.Rival, AtWar = (bool?)row.AtWar,
+                row.Army, row.Levies
             }).Append(new
             {
                 player.Tag, Name = (string?)playerName, player.CountryId, Treasury = player.Finances.Treasury,
                 player.Population, ExpectedArmySize = player.Military.ExpectedArmySize,
                 ExpectedNavySize = player.Military.ExpectedNavySize, player.LocationCount,
-                Rival = (bool?)null, AtWar = (bool?)(snapshot.Wars.Count > 0)
+                Rival = (bool?)null, AtWar = (bool?)(snapshot.Wars.Count > 0),
+                player.Military.Army, player.Military.Levies
             });
             return rows.Where(row => row.Tag.Equals(query, StringComparison.OrdinalIgnoreCase)
                 || row.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray();

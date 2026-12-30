@@ -29,8 +29,24 @@ public sealed class Eu5MetricsTests
         Assert.Equal(1, metrics["rivals"]);
         Assert.Equal(2, metrics["locationCount"]);
         Assert.Equal(0.5, metrics["lowestEstateSatisfaction"]);
-        Assert.Equal(20.4, metrics["maxManpower"]);
-        Assert.Equal(1.4 / 20.4, metrics["manpowerRatio"]!.Value, 9);
+        Assert.Equal(20_400, metrics["maxManpower"]);
+    }
+
+    [Fact]
+    public void Army_metrics_come_from_regiments_and_the_levy_estimate()
+    {
+        var snapshot = Fixture("mini_save.eu5");
+        var metrics = Eu5Metrics.Compute(snapshot with
+        {
+            Player = snapshot.Player with
+            {
+                Military = snapshot.Player.Military with { Army = new Eu5Army(4646, 300, 200), Levies = new Eu5LevyEstimate(1500, 2000) }
+            }
+        });
+        Assert.Equal(4646, metrics["regularTroops"]);
+        Assert.Equal(1500, metrics["leviesAvailable"]);
+        Assert.Equal(2000, metrics["leviesMaximum"]);
+        Assert.Equal(["leviesAvailable", "leviesMaximum"], Eu5Metrics.All.Where(metric => metric.Approximate).Select(metric => metric.Id));
     }
 
     [Fact]
@@ -40,7 +56,7 @@ public sealed class Eu5MetricsTests
         Assert.Equal(1, metrics["treasury"]);
         Assert.Equal(80, metrics["governmentPower"]);
         Assert.Equal(0, metrics["activeWars"]);
-        foreach (var id in new[] { "income", "balance", "debt", "stability", "manpowerRatio", "lowestEstateSatisfaction", "population" })
+        foreach (var id in new[] { "income", "balance", "debt", "stability", "lowestEstateSatisfaction", "population" })
             Assert.Null(metrics[id]);
         foreach (var id in new[] { "manpower", "maxManpower", "warExhaustion" })
             Assert.Equal(0, metrics[id]);
@@ -50,11 +66,18 @@ public sealed class Eu5MetricsTests
     public void EveryUnavailableMetricHasAReason()
     {
         var rich = Fixture("mini_save.eu5");
+        rich = rich with
+        {
+            Player = rich.Player with
+            {
+                Military = rich.Player.Military with { Army = new Eu5Army(0, 0, 0), Levies = new Eu5LevyEstimate(0, 0) }
+            }
+        };
         var empty = rich with
         {
             Player = rich.Player with
             {
-                Government = new Eu5Government([]), Finances = new Eu5Finances([], [], null), Military = new Eu5Military(0, 0),
+                Government = new Eu5Government([]), Finances = new Eu5Finances([], [], null), Military = new Eu5Military(0, 0) { Levies = new Eu5LevyEstimate(null, null, "the save was played with mods") },
                 Population = null, Stability = null, Prestige = null
             },
             Estates = []
@@ -64,39 +87,15 @@ public sealed class Eu5MetricsTests
         Assert.All(Eu5Metrics.All, metric =>
             Assert.Equal(metric.Read(empty) is null, !string.IsNullOrWhiteSpace(Eu5Metrics.UnavailableReason(metric.Id, empty))));
         Assert.Equal("war exhaustion is missing from the save", Eu5Metrics.UnavailableReason("warExhaustion", empty));
-        Assert.Equal("manpower and max manpower are missing from the save", Eu5Metrics.UnavailableReason("manpowerRatio", empty));
+        Assert.Equal("regular army is missing from the save", Eu5Metrics.UnavailableReason("regularTroops", empty));
+        Assert.Equal("the save was played with mods", Eu5Metrics.UnavailableReason("leviesAvailable", empty));
+        Assert.Equal("the save was played with mods", Eu5Metrics.UnavailableReason("leviesMaximum", empty));
         Assert.Equal("monthly income and monthly expenses are missing from the save", Eu5Metrics.UnavailableReason("balance", empty));
         Assert.Equal("the save has no loan data", Eu5Metrics.UnavailableReason("debt", empty));
         Assert.Equal("the save has no loan data", Eu5Metrics.UnavailableReason("loanCount", empty));
         Assert.Equal("no estate has a recorded satisfaction", Eu5Metrics.UnavailableReason("lowestEstateSatisfaction", empty));
     }
 
-    [Theory]
-    [InlineData(null, 10d, "manpower is missing from the save")]
-    [InlineData(5d, null, "max manpower is missing from the save")]
-    [InlineData(null, 0d, "manpower is missing from the save")]
-    [InlineData(5d, 0d, "max manpower is 0")]
-    [InlineData(5d, -1d, "max manpower is negative")]
-    public void ManpowerRatioReasonNamesTheCause(double? manpower, double? max, string reason)
-    {
-        var snapshot = Fixture("mini_save.eu5");
-        snapshot = snapshot with
-        {
-            Player = snapshot.Player with { Military = snapshot.Player.Military with { Manpower = manpower, MaxManpower = max } }
-        };
-        Assert.Equal(reason, Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
-    }
-
     [Fact]
-    public void ManpowerRatioNeedsPositiveMaximum()
-    {
-        var snapshot = Fixture("mini_save.eu5");
-        Eu5Snapshot With(double? max) => snapshot with
-        {
-            Player = snapshot.Player with { Military = snapshot.Player.Military with { Manpower = 5, MaxManpower = max } }
-        };
-        Assert.Equal(0.25, Eu5Metrics.Get("manpowerRatio").Read(With(20)));
-        Assert.Null(Eu5Metrics.Get("manpowerRatio").Read(With(0)));
-        Assert.Throws<ArgumentException>(() => Eu5Metrics.Get("nope"));
-    }
+    public void UnknownMetricIsAnError() => Assert.Throws<ArgumentException>(() => Eu5Metrics.Get("nope"));
 }

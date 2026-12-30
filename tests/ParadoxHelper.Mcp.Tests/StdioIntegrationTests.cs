@@ -29,6 +29,10 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Directory.CreateDirectory(Path.Combine(game, "logs"));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "game_events.log"), Path.Combine(game, "logs", "game.log"));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "debug_state_transitions.log"), Path.Combine(game, "logs", "debug.log"));
+            // No tool may find the EU5 of this machine.
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "settings.json"),
+                JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = Path.Combine(root, "nothing") } } }));
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
@@ -87,6 +91,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             string[] omitted = ["manpower", "maxManpower", "warExhaustion"];
             var military = (await Call("eu5_get_military")).GetProperty("data");
             Assert.All(omitted, name => Assert.Equal(0, military.GetProperty(name).GetDouble()));
+            Assert.Contains("is not an EU5 install", military.GetProperty("levies").GetProperty("unavailable").GetString());
             var changes = (await Call("eu5_compare_saves")).GetProperty("metrics");
             Assert.Equal(-4.5, changes.GetProperty("warExhaustion").GetProperty("change").GetDouble());
             Assert.Equal(-18.15163, changes.GetProperty("debt").GetProperty("change").GetDouble());
@@ -119,6 +124,15 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.Equal(-13, gap.GetProperty("pointsAboveGreatPower").GetInt32());
             Assert.True(gap.GetProperty("check").GetProperty("sameGameBuild").GetBoolean());
             Assert.Equal("rich_area", gap.GetProperty("fewestLocationsRoute").GetProperty("areas")[0].GetString());
+
+            CopyTree(Path.Combine(fixtures, "Install", "game"), Path.Combine(install, "game"));
+            AddSave("levies.eu5", File.ReadAllText(Path.Combine(fixtures, "Levies", "levies.eu5")), 5);
+            military = (await Call("eu5_get_military")).GetProperty("data");
+            Assert.Equal(2081, military.GetProperty("levies").GetProperty("available").GetDouble());
+            Assert.Equal(5529, military.GetProperty("levies").GetProperty("maximum").GetDouble());
+            Assert.True(military.GetProperty("army").TryGetProperty("regulars", out _));
+            File.Delete(Path.Combine(saves, "levies.eu5"));
+
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());
             Assert.Contains("is not an EU5 install", unavailable.GetProperty("areasUnavailable").GetString());

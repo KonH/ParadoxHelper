@@ -1,0 +1,1 @@
+war_spirit = { global_levy_size_modifier = 0.05 }

@@ -1,0 +1,9 @@
+levy_law = {
+	law_category = military
+	peasant_policy = {
+		country_modifier = { peasants_estate_levy_size = 0.2 }
+	}
+	rejected_policy = {
+		country_modifier = { peasants_estate_levy_size = 5 }
+	}
+}

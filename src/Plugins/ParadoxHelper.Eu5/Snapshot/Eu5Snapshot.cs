@@ -1,5 +1,8 @@
 namespace ParadoxHelper.Eu5.Snapshot;
 
+/// <summary>
+/// Player and world facts of one save. Populations, manpower, sailors and troops are people; the save stores thousands.
+/// </summary>
 public sealed record Eu5Snapshot(
     int SchemaVersion,
     Eu5SnapshotMetadata Metadata,
@@ -63,7 +66,23 @@ public sealed record Eu5Military(
     double? MaxSailors = null,
     double? ExpectedArmySize = null,
     double? ExpectedNavySize = null,
-    double? WarExhaustion = null);
+    double? WarExhaustion = null,
+    Eu5Army? Army = null,
+    Eu5LevyEstimate? Levies = null);
+
+/// <summary>Current strength of land regiments, without prisoners of war, and the levies on their way.</summary>
+/// <param name="Regulars">Standing army: neither levies nor mercenaries.</param>
+/// <param name="Mercenaries">Hired mercenaries, counted for the country that commands them.</param>
+/// <param name="LeviesBeingRaised">Ordered but not in the field yet; neither <paramref name="RaisedLevies"/> nor available levies include them.</param>
+public sealed record Eu5Army(double Regulars, double RaisedLevies, double Mercenaries, double LeviesBeingRaised = 0);
+
+/// <summary>
+/// Army levies a country can still raise, computed with the rules of the installed game each time a save is loaded, so it is not cached.
+/// </summary>
+/// <param name="Available">Can be raised now.</param>
+/// <param name="Maximum">With every province recovered and controlled, and every estate willing.</param>
+/// <param name="Unavailable">Why there is no estimate.</param>
+public sealed record Eu5LevyEstimate(double? Available = null, double? Maximum = null, string? Unavailable = null);
 
 public sealed record Eu5NamedAmount(string Name, double Amount);
 
@@ -121,4 +140,6 @@ public sealed record Eu5CountrySummary(
     double? Treasury = null,
     double? Population = null,
     double? ExpectedArmySize = null,
-    double? ExpectedNavySize = null);
+    double? ExpectedNavySize = null,
+    Eu5Army? Army = null,
+    Eu5LevyEstimate? Levies = null);

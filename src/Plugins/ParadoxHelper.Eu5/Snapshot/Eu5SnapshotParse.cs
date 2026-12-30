@@ -63,7 +63,12 @@ internal sealed class Eu5SnapshotParse
     public void ReadDatabase(Action<int, ClausewitzNode> onEntry) =>
         ReadDatabaseEntries(id => onEntry(id, Value()));
 
-    public void ReadDatabaseEntries(Action<int> onEntry)
+    public void ReadDatabaseEntries(Action<int> onEntry) => ReadDatabaseRows(idText => onEntry(ParseInt(idText)));
+
+    /// <summary>For databases with ids above <see cref="int.MaxValue"/>, such as pops and regiments.</summary>
+    public void ReadLargeDatabaseEntries(Action<uint> onEntry) => ReadDatabaseRows(idText => onEntry(ParseId(idText)));
+
+    private void ReadDatabaseRows(Action<string> onEntry)
     {
         ReadObject(key =>
         {
@@ -81,7 +86,7 @@ internal sealed class Eu5SnapshotParse
                     return;
                 }
 
-                onEntry(ParseInt(idText));
+                onEntry(idText);
             });
         });
     }
@@ -212,6 +217,9 @@ internal sealed class Eu5SnapshotParse
 
         return value;
     }
+
+    public uint ParseId(string text) =>
+        uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : throw Error($"Expected id, got '{text}'");
 
     public double ParseDouble(string text)
     {
