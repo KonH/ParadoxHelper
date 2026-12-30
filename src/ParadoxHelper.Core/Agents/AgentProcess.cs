@@ -24,15 +24,19 @@ public static class AgentProcess
         return info;
     }
 
-    /// <summary>Runs a command to completion and returns its standard output.</summary>
+    /// <summary>Runs a command to completion, with <paramref name="input"/> as its only input line, and returns its standard output.</summary>
     /// <exception cref="AgentCommandException">The command exited with a non-zero code.</exception>
-    public static async Task<string> RunAsync(string agentName, ProcessStartInfo info, CancellationToken cancellationToken)
+    public static async Task<string> RunAsync(string agentName, ProcessStartInfo info, CancellationToken cancellationToken, string? input = null)
     {
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Could not start {agentName}.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        process.StandardInput.Close();
-        try { await process.WaitForExitAsync(cancellationToken); }
+        try
+        {
+            if (input is not null) await process.StandardInput.WriteLineAsync(input.AsMemory(), cancellationToken);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(cancellationToken);
+        }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         var stderr = await error;
         if (process.ExitCode != 0) throw new AgentCommandException(agentName, process.ExitCode, await output, stderr);

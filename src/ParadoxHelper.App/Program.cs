@@ -1,20 +1,56 @@
 using Avalonia;
 using ParadoxHelper.App.Overlay;
+using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        if (TryGetOverlaySmokeProcessName(args, out var processName, out var remaining))
-        {
-            BuildOverlaySmokeApp(processName).StartWithClassicDesktopLifetime(remaining);
-            return;
-        }
+        if (StartLog() is not { } log)
+            return 1;
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            try { log.Write($"Unhandled exception: {eventArgs.ExceptionObject}"); }
+            catch (Exception writeException) { Console.Error.WriteLine(writeException.Message); }
+        };
+
+        try
+        {
+            if (TryGetOverlaySmokeProcessName(args, out var processName, out var remaining))
+            {
+                return BuildOverlaySmokeApp(processName).StartWithClassicDesktopLifetime(remaining);
+            }
+
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception exception)
+        {
+            log.Write($"Fatal startup error: {exception}");
+            throw;
+        }
+        finally
+        {
+            log.Dispose();
+        }
+    }
+
+    private static DiagnosticLog? StartLog()
+    {
+        try
+        {
+            var log = DiagnosticLog.Start();
+            log.Write($"ParadoxHelper {ProjectVersion.Current} starting. Data directory: {AppPaths.DataDirectory}");
+            return log;
+        }
+        catch (Exception exception)
+        {
+            StartupErrorDialog.Show($"ParadoxHelper could not start diagnostic logging: {exception.Message}");
+            return null;
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();

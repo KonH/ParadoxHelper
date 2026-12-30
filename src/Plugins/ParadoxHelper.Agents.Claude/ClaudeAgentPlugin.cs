@@ -4,7 +4,7 @@ using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.Agents.Claude;
 
-public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
+public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller, IAgentModelProvider
 {
     private readonly string? executable;
     private readonly string? model;
@@ -27,6 +27,18 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
         new ClaudeExternalInstaller(executable ?? ClaudeCommands.FindExecutable(), Path.Combine(ClaudeCommands.ConfigDirectory, "skills"))
             .InstallAsync(mcpExecutable, skillsDirectory, cancellationToken);
 
+    public async Task<AgentModelCatalog> ListModelsAsync(CancellationToken cancellationToken)
+    {
+        var command = executable ?? ClaudeCommands.FindExecutable();
+        var directory = Directory.CreateTempSubdirectory("paradox-helper-claude-models-").FullName;
+        try
+        {
+            var info = AgentProcess.CreateStartInfo(command, ClaudeCommands.CatalogArguments, directory);
+            return ClaudeModelCatalog.Parse(await ClaudeCommands.RunAsync(info, cancellationToken, ClaudeCommands.CatalogRequest));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     public async Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -39,7 +51,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(AgentProcess.CreateStartInfo(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(AgentProcess.CreateStartInfo(command, ClaudeCommands.SessionArguments(config, options.Model ?? model, options.ResponseLanguage, options.Effort), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {

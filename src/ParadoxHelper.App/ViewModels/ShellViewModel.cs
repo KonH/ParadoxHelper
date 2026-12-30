@@ -18,20 +18,25 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public SettingsViewModel Settings { get; }
     public ChatViewModel Chat { get; }
     public DiagnosticsViewModel Diagnostics { get; }
+    public string VersionText { get; }
     public IReadOnlyList<NavigationPage> Pages { get; }
     [ObservableProperty] private NavigationPage? selectedPage;
     private readonly NavigationPage chatPage;
     private readonly OverlayAppService overlay = new();
+    private readonly AgentDirectory agents;
 
     public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory)
     {
         Host = host;
+        agents = new(host.Agents);
         Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName))],
             [..host.Agents.OfType<IExternalAgentInstaller>().Select(installer =>
-                new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))]);
+                new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))],
+            agents);
         Settings.Saved += OnSettingsSaved;
-        Chat = new(host.Agents, Settings, dataDirectory, mcpPath, skillsDirectory);
+        Chat = new(agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);
+        VersionText = Diagnostics.VersionText;
         var pages = new List<NavigationPage>();
         foreach (var game in host.Games)
         {
@@ -55,6 +60,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         Pages = pages;
         SelectedPage = pages[0];
         ApplyOverlayFromSettings();
+        _ = agents.RefreshCommand.ExecuteAsync(null);
     }
 
     public static ShellViewModel CreateDefault() => new(
@@ -75,6 +81,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         Settings.Saved -= OnSettingsSaved;
         overlay.Dispose();
         await Chat.DisposeAsync();
+        await agents.DisposeAsync();
     }
 
     private void OnSettingsSaved() => ApplyOverlayFromSettings();

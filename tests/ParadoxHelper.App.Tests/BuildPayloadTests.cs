@@ -172,12 +172,18 @@ public sealed class BuildPayloadTests : IDisposable
     public async Task ReleaseZipRunsWithoutInstalledDotnet()
     {
         Directory.CreateDirectory(scratch);
-        var artifacts = Path.Combine(scratch, "artifacts");
-        var publish = await RunAsync(Repository, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", Path.Combine(Repository, "tools", "publish.ps1"), "-ArtifactsDir", artifacts);
-        Assert.True(publish.ExitCode == 0, publish.Log);
+        // The release workflow sets this to the zip it uploads, so the test covers that exact file.
+        var zip = Environment.GetEnvironmentVariable("PARADOX_HELPER_RELEASE_ZIP");
+        if (string.IsNullOrEmpty(zip))
+        {
+            var artifacts = Path.Combine(scratch, "artifacts");
+            var publish = await RunAsync(Repository, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", Path.Combine(Repository, "tools", "publish.ps1"), "-ArtifactsDir", artifacts);
+            Assert.True(publish.ExitCode == 0, publish.Log);
+            zip = Path.Combine(artifacts, "ParadoxHelper-win-x64.zip");
+        }
         var app = Path.Combine(scratch, "Paradox Helper");
-        ZipFile.ExtractToDirectory(Path.Combine(artifacts, "ParadoxHelper-win-x64.zip"), app);
+        ZipFile.ExtractToDirectory(zip, app);
         Assert.DoesNotContain(FilesUnder(app), path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase));
 
         var environment = EnvironmentWithoutInstalledTools();
@@ -296,6 +302,20 @@ public sealed class BuildPayloadTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
+        if (!Directory.Exists(scratch)) return;
+        // Windows can hold a killed process's files for a moment after reporting its exit.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                Directory.Delete(scratch, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(50);
+            }
+        }
     }
 }

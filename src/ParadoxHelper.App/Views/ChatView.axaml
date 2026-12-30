@@ -1,13 +1,28 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels" xmlns:agents="clr-namespace:ParadoxHelper.Core.Agents;assembly=ParadoxHelper.Core"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels"
              x:Class="ParadoxHelper.App.Views.ChatView" x:DataType="vm:ChatViewModel">
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
-    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-      <ComboBox ItemsSource="{Binding Agents}" SelectedItem="{Binding SelectedAgent}" PlaceholderText="Choose agent plugin" MinWidth="240">
-        <ComboBox.ItemTemplate><DataTemplate x:DataType="agents:IAgentPlugin"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-      </ComboBox>
-      <Button Grid.Column="1" Content="Stop" Command="{Binding StopCommand}" />
-      <Button Grid.Column="2" Content="New session" Command="{Binding NewSessionCommand}" />
-    </Grid>
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="8">
+          <ComboBox x:Name="AgentBox" ItemsSource="{Binding OfferedAgents}" SelectedItem="{Binding PickedAgent}" PlaceholderText="Choose agent plugin" MinWidth="200">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentEntry"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox x:Name="ModelBox" ItemsSource="{Binding ModelOptions}" SelectedItem="{Binding PickedModel}" IsVisible="{Binding HasModelChoice}" MinWidth="200">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+          <ComboBox x:Name="EffortBox" ItemsSource="{Binding EffortOptions}" SelectedItem="{Binding PickedEffort}" IsVisible="{Binding HasModelChoice}" MinWidth="150">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+        </WrapPanel>
+        <Button Grid.Column="1" Content="Stop" Command="{Binding StopCommand}" VerticalAlignment="Top" />
+        <Button Grid.Column="2" Content="New session" Command="{Binding NewSessionCommand}" VerticalAlignment="Top" />
+      </Grid>
+      <TextBlock x:Name="SessionText" Text="{Binding SessionText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+      <StackPanel Spacing="4" IsVisible="{Binding AgentNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock x:Name="AgentNotice" Text="{Binding AgentNotice}" TextWrapping="Wrap" />
+        <Button x:Name="CheckAgentsButton" Content="Check again" Command="{Binding CheckAgentsCommand}" />
+      </StackPanel>
+    </StackPanel>
     <ScrollViewer Grid.Row="1" Name="Transcript" HorizontalScrollBarVisibility="Disabled">
       <ItemsControl ItemsSource="{Binding Lines}">
         <ItemsControl.ItemTemplate>
