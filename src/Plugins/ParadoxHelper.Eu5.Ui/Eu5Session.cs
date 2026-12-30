@@ -379,7 +379,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         BindEvents();
         // A pair picked while the load was running is compared by CompareSelectedAsync.
         var pickedMeanwhile = CurrentPair != loaded.ShownPair && IsListed(CurrentPair, loaded.Recent) ? CurrentPair : null;
-        if (!IsListed(pickedPair, loaded.Recent)) pickedPair = null;
+        if (pickedPair is not null && !IsListed(pickedPair, loaded.Recent)) pickedPair = loaded.PickedPair;
         SetSaves(loaded.Recent.Select(save => save.FileName),
             pickedMeanwhile?.Older ?? loaded.Comparison?.Older.Save.FileName ?? loaded.PickedPair?.Older ?? loaded.Recent.ElementAtOrDefault(1)?.FileName,
             pickedMeanwhile?.Newer ?? loaded.Comparison?.Newer.Save.FileName ?? loaded.PickedPair?.Newer ?? loaded.Recent.ElementAtOrDefault(0)?.FileName);

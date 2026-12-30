@@ -482,17 +482,25 @@ public sealed class Eu5GameUiTests
         Assert.Null(session.ComparisonError);
     }
 
-    [AvaloniaFact]
-    public async Task SavePickedDuringRefreshAndDeletedFallsBackToTheLatestPair()
+    [AvaloniaTheory]
+    [InlineData(null, "newer.eu5", "latest.eu5")]
+    [InlineData("pinned.eu5", "pinned.eu5", "newer.eu5")]
+    public async Task SavePickedDuringRefreshAndDeletedFallsBackToThePreviousChoice(string? pinned, string older, string newer)
     {
         using var fixture = new UiFixture();
         var oldest = fixture.Save("oldest.eu5", 5);
+        fixture.Save("pinned.eu5", 4);
         fixture.Save("older.eu5", 3);
         fixture.Save("newer.eu5", 2);
         var ui = new Eu5GameUi();
         using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
         ui.CreateMainView(fixture.Plugin, new RecordingContext());
         await session.RefreshTask;
+        if (pinned is not null)
+        {
+            session.OlderSave = pinned;
+            await session.RefreshCommand.ExecuteAsync(null);
+        }
 
         using var entered = new ManualResetEventSlim(false);
         using var release = new ManualResetEventSlim(false);
@@ -509,9 +517,11 @@ public sealed class Eu5GameUiTests
         File.Delete(oldest);
         release.Set();
         await refresh;
-        Assert.Equal(("newer.eu5", "latest.eu5"), (session.OlderSave, session.NewerSave));
+        Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
         Assert.Null(session.ComparisonError);
         Assert.NotEmpty(session.ComparisonMetrics);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
     }
 
     private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()
