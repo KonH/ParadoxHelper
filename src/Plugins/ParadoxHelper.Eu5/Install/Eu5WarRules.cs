@@ -2,45 +2,125 @@ using ParadoxHelper.Eu5.Clausewitz;
 
 namespace ParadoxHelper.Eu5.Install;
 
-/// <summary>Who joins a war, from the rules of the installed game.</summary>
+/// <summary>Who joins a war and who may declare one, from the rules of the installed game.</summary>
 /// <param name="Subjects">By subject type.</param>
 /// <param name="Organizations">By type of international organization.</param>
-/// <param name="DefensiveCalls">Scripted relations whose parties are called when one of them is attacked.</param>
-/// <param name="OffensiveCalls">The same when one of them attacks.</param>
+/// <param name="Policies">By policy of an organization law. A rule here replaces the same rule of the organization.</param>
+/// <param name="Relations">By type of scripted relation.</param>
+/// <param name="ScriptedTriggers">Named conditions that the rules use.</param>
+/// <param name="Modifiers">Yes/no modifiers that the rules ask about, by source such as <c>static_modifiers/name</c>.</param>
 public sealed record Eu5WarRules(
-    IReadOnlyDictionary<string, Eu5JoinRules> Subjects,
-    IReadOnlyDictionary<string, Eu5JoinRules> Organizations,
-    IReadOnlyDictionary<string, Eu5CallDirection> DefensiveCalls,
-    IReadOnlyDictionary<string, Eu5CallDirection> OffensiveCalls,
+    IReadOnlyDictionary<string, Eu5WarType> Subjects,
+    IReadOnlyDictionary<string, Eu5WarType> Organizations,
+    IReadOnlyDictionary<string, Eu5WarType> Policies,
+    IReadOnlyDictionary<string, Eu5RelationRules> Relations,
+    IReadOnlyDictionary<string, ClausewitzNode> ScriptedTriggers,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool?>> Modifiers,
     int MinimumTruceYears,
     int MaximumTruceYears)
 {
-    private static readonly string[] Folders = ["subject_types", "international_organizations", "scripted_relations"];
+    /// <summary>Engine modifier of a subject that stays out of the wars that its overlord starts.</summary>
+    public const string ExemptSubject = "subject_not_obligated_to_join_war";
 
-    internal static IEnumerable<FileInfo> Files(Eu5Install install) => Folders.SelectMany(folder => Files(install, folder));
+    /// <summary>Engine modifier of a country that cannot declare war.</summary>
+    public const string CannotDeclareWar = "blocked_from_declaring_war";
+
+    private const string ModifierPrefix = "modifier:";
+    private static readonly string[] Folders = ["subject_types", "international_organizations", "laws", "scripted_relations", "scripted_triggers", "government_reforms"];
+    private static readonly string[] TriggerKeys =
+    [
+        .. from side in new[] { "offensive", "defensive" } from kind in new[] { "always", "auto_call", "can_call" } select $"join_{side}_wars_{kind}",
+        "can_declare_war", "allow_declaring_wars"
+    ];
+    private static readonly string[] FlagKeys =
+    [
+        "only_leader_country_joins_offensive_wars", "only_leader_country_joins_defensive_wars",
+        "joins_offensive_wars_as_co_belligerent", "joins_defensive_wars_as_co_belligerent", "take_over_wars_when_called"
+    ];
+
+    /// <summary>Modifier blocks of organizations and their policies, with those they apply to.</summary>
+    private static readonly (string Block, string Audience)[] OrganizationModifiers =
+    [
+        ("modifier", "members"), ("country_modifier", "members"), ("leader_modifier", "leader"),
+        ("non_leader_modifier", "others"), ("international_organization_modifier", "self")
+    ];
+
+    internal static IEnumerable<FileInfo> Files(Eu5Install install) => Folders.SelectMany(folder => Files(install, folder)).Concat(StaticModifiers(install));
 
     /// <exception cref="Eu5InstallException">A game file is missing or has an unexpected structure.</exception>
     public static Eu5WarRules Read(Eu5Install install)
     {
+        var subjects = Definitions(install, "subject_types");
+        var organizations = Definitions(install, "international_organizations");
+        var policies = new Dictionary<string, ClausewitzNode>(StringComparer.Ordinal);
+        foreach (var law in Definitions(install, "laws").Values.Where(law => Scalar(law, "type") == "international_organization"))
+        foreach (var policy in law.Pairs.Where(pair => pair.Key is not null && pair.Value.Kind == ClausewitzNodeKind.Object))
+            policies[policy.Key!] = policy.Value;
         var relations = Definitions(install, "scripted_relations");
+        var allTriggers = Definitions(install, "scripted_triggers");
+
+        var triggers = new Dictionary<string, ClausewitzNode>(StringComparer.Ordinal);
+        var wanted = new HashSet<string>(StringComparer.Ordinal) { ExemptSubject, CannotDeclareWar };
+        var pending = new Stack<ClausewitzNode>(subjects.Values.Concat(organizations.Values).Concat(policies.Values)
+            .SelectMany(definition => definition.Pairs).Where(pair => TriggerKeys.Contains(pair.Key)).Select(pair => pair.Value));
+        while (pending.TryPop(out var node))
+        foreach (var pair in node.Pairs)
+        {
+            pending.Push(pair.Value);
+            if (pair.Key?.StartsWith(ModifierPrefix, StringComparison.Ordinal) == true)
+                wanted.Add(pair.Key[ModifierPrefix.Length..]);
+            else if (pair.Key is not null && allTriggers.TryGetValue(pair.Key, out var body) && triggers.TryAdd(pair.Key, body))
+                pending.Push(body);
+        }
+
+        var modifiers = new Dictionary<string, IReadOnlyDictionary<string, bool?>>(StringComparer.Ordinal);
+        foreach (var pair in StaticModifiers(install).SelectMany(file => Eu5ScriptFile.Read(file.FullName)))
+            AddModifiers($"static_modifiers/{pair.Key}", [pair.Value]);
+        foreach (var (name, reform) in Definitions(install, "government_reforms"))
+            AddModifiers($"government_reforms/{name}", reform.Pairs.Where(pair => pair.Key == "country_modifier").Select(pair => pair.Value));
+        foreach (var (name, definition) in organizations.Concat(policies))
+        foreach (var audience in OrganizationModifiers.GroupBy(block => block.Audience))
+            AddModifiers($"{name}/{audience.Key}", definition.Pairs.Where(pair => audience.Any(block => block.Block == pair.Key)).Select(pair => pair.Value));
+
         var defines = Eu5ScriptFile.Read(install.DefinesPath).SelectMany(section => section.Value.Pairs).ToLookup(pair => pair.Key);
         int Years(string key) => defines[key].ToArray() is [{ Value.Kind: ClausewitzNodeKind.Scalar } pair] && int.TryParse(pair.Value.Scalar, out var years)
             ? years : throw new Eu5InstallException($"'{key}' is not a single whole number in '{install.DefinesPath}'.");
         var minimum = Years("TRUCE_YEARS");
-        return new(Joins("subject_types"), Joins("international_organizations"), Calls("called_in_defensively"), Calls("called_in_offensively"),
-            minimum, minimum + Years("SCALED_TRUCE_YEARS"));
+        return new(Types(subjects), Types(organizations), Types(policies),
+            relations.ToDictionary(pair => pair.Key, pair => new Eu5RelationRules(Call(pair, "called_in_defensively"), Call(pair, "called_in_offensively"),
+                Scalar(pair.Value, "disallow_war") == "yes", Scalar(pair.Value, "relation_type") == "mutual"), StringComparer.Ordinal),
+            triggers, modifiers, minimum, minimum + Years("SCALED_TRUCE_YEARS"));
 
-        Dictionary<string, Eu5JoinRules> Joins(string folder) => Definitions(install, folder).ToDictionary(pair => pair.Key,
-            pair => new Eu5JoinRules(Trigger(pair.Value, "join_offensive_wars_always"), Trigger(pair.Value, "join_defensive_wars_always"),
-                Trigger(pair.Value, "join_defensive_wars_can_call") is not null || Trigger(pair.Value, "join_defensive_wars_auto_call") is not null));
+        void AddModifiers(string source, IEnumerable<ClausewitzNode> blocks)
+        {
+            var found = new Dictionary<string, bool?>(StringComparer.Ordinal);
+            foreach (var block in blocks)
+            {
+                var conditional = block.Pairs.Any(pair => pair.Key is "potential_trigger" or "scale");
+                foreach (var pair in block.Pairs.Where(pair => pair.Key is not null && wanted.Contains(pair.Key) && pair.Value is { Kind: ClausewitzNodeKind.Scalar, Scalar: "yes" }))
+                    found[pair.Key!] = conditional && found.GetValueOrDefault(pair.Key!) != true ? null : true;
+            }
 
-        Dictionary<string, Eu5CallDirection> Calls(string key) => relations
-            .Select(pair => (pair.Key, Value: Trigger(pair.Value, key)?.Scalar)).Where(pair => pair.Value is not (null or "none"))
-            .ToDictionary(pair => pair.Key, pair => Enum.TryParse<Eu5CallDirection>(pair.Value, true, out var direction)
-                ? direction : throw new Eu5InstallException($"Unknown {key} '{pair.Value}' in the relation '{pair.Key}'."));
+            if (found.Count > 0)
+                modifiers[source] = found;
+        }
     }
 
+    private static Dictionary<string, Eu5WarType> Types(Dictionary<string, ClausewitzNode> definitions) => definitions.ToDictionary(pair => pair.Key,
+        pair => new Eu5WarType(
+            TriggerKeys.Select(key => (key, Trigger: Find(pair.Value, key))).Where(rule => rule.Trigger is not null).ToDictionary(rule => rule.key, rule => rule.Trigger!),
+            FlagKeys.Where(key => Scalar(pair.Value, key) == "yes").ToHashSet()), StringComparer.Ordinal);
+
+    private static Eu5CallDirection? Call(KeyValuePair<string, ClausewitzNode> relation, string key) => Scalar(relation.Value, key) switch
+    {
+        null or "none" => null,
+        var value => Enum.TryParse<Eu5CallDirection>(value, true, out var direction)
+            ? direction : throw new Eu5InstallException($"Unknown {key} '{value}' in the relation '{relation.Key}'.")
+    };
+
     private static IEnumerable<FileInfo> Files(Eu5Install install, string folder) => install.ScriptFiles(Path.Combine("in_game", "common", folder));
+
+    private static IEnumerable<FileInfo> StaticModifiers(Eu5Install install) => install.ScriptFiles(Path.Combine("main_menu", "common", "static_modifiers"));
 
     private static Dictionary<string, ClausewitzNode> Definitions(Eu5Install install, string folder)
     {
@@ -51,100 +131,43 @@ public sealed record Eu5WarRules(
         return definitions;
     }
 
-    private static ClausewitzNode? Trigger(ClausewitzNode definition, string key) => definition.Pairs.FirstOrDefault(pair => pair.Key == key).Value;
+    private static ClausewitzNode? Find(ClausewitzNode definition, string key) => definition.Pairs.FirstOrDefault(pair => pair.Key == key).Value;
+
+    private static string? Scalar(ClausewitzNode definition, string key) => Find(definition, key) is { Kind: ClausewitzNodeKind.Scalar } value ? value.Scalar : null;
 }
 
-/// <param name="Offensive">Trigger; null when the type never joins by itself.</param>
-/// <param name="Callable">There are further rules for a call to arms, which are not evaluated.</param>
-public sealed record Eu5JoinRules(ClausewitzNode? Offensive, ClausewitzNode? Defensive, bool Callable);
+/// <summary>War rules of a subject type, an organization type or a policy, by their keys in the game files.</summary>
+public sealed record Eu5WarType(IReadOnlyDictionary<string, ClausewitzNode> Triggers, IReadOnlySet<string> Flags)
+{
+    /// <summary>Rules of an organization with its active policies, the oldest first.</summary>
+    public Eu5WarType With(IEnumerable<Eu5WarType> policies)
+    {
+        var triggers = new Dictionary<string, ClausewitzNode>(Triggers);
+        foreach (var (key, trigger) in policies.SelectMany(policy => policy.Triggers))
+            triggers[key] = trigger;
+        return this with { Triggers = triggers };
+    }
+
+    public Eu5JoinRules Joins(bool defensive)
+    {
+        var side = defensive ? "defensive" : "offensive";
+        return new(Triggers.GetValueOrDefault($"join_{side}_wars_always"),
+            new[] { "auto_call", "can_call" }.Select(kind => Triggers.GetValueOrDefault($"join_{side}_wars_{kind}")).OfType<ClausewitzNode>().ToArray(),
+            Flags.Contains($"only_leader_country_joins_{side}_wars"),
+            Flags.Contains($"joins_{side}_wars_as_co_belligerent") || Flags.Contains("take_over_wars_when_called"));
+    }
+}
+
+/// <param name="Always">Trigger; null when the type never joins by itself.</param>
+/// <param name="Calls">Triggers for a call to arms, which may be refused.</param>
+/// <param name="LeaderOnly">Only the leader of the organization joins.</param>
+/// <param name="CoBelligerent">Whoever joins brings its own allies.</param>
+public sealed record Eu5JoinRules(ClausewitzNode? Always, IReadOnlyList<ClausewitzNode> Calls, bool LeaderOnly, bool CoBelligerent)
+{
+    public bool Any => Always is not null || Calls.Count > 0;
+}
+
+/// <param name="DisallowsWar">The two countries cannot declare war on each other.</param>
+public sealed record Eu5RelationRules(Eu5CallDirection? Defensive, Eu5CallDirection? Offensive, bool DisallowsWar, bool Mutual);
 
 public enum Eu5CallDirection { Mutual, Giving, Receiving }
-
-/// <summary>
-/// Evaluates the part of the trigger language that the join rules use. A condition that the save does not answer, such as an event modifier,
-/// is unknown, and so is a result that depends on it.
-/// </summary>
-/// <param name="Actor">The country already in the war.</param>
-/// <param name="Recipient">The country that may join.</param>
-/// <param name="Target">The enemy.</param>
-/// <param name="Overlords">Overlord and subject type by subject.</param>
-public sealed record Eu5JoinCheck(int Actor, int Recipient, int Target, IReadOnlyDictionary<int, (int OverlordId, string Type)> Overlords)
-{
-    /// <summary>The result of a condition that cannot be evaluated.</summary>
-    public bool? Unknown { get; init; }
-
-    public bool? Evaluate(ClausewitzNode trigger) => All(trigger, null);
-
-    private bool? All(ClausewitzNode block, int? country)
-    {
-        var results = new List<bool?>();
-        bool? branch = false;
-        foreach (var pair in block.Pairs)
-        {
-            var chosen = pair.Key is "trigger_if" or "trigger_else_if" or "trigger_else";
-            if (pair.Key == "trigger_if")
-                branch = false;
-            if (!chosen)
-            {
-                results.Add(One(pair, country));
-                continue;
-            }
-
-            var limit = pair.Key == "trigger_else" ? true : pair.Value.Pairs.Where(inner => inner.Key == "limit").Select(inner => All(inner.Value, country)).DefaultIfEmpty(null).First();
-            var applies = And([Not(branch), limit]);
-            // An if-block that does not apply does not count.
-            results.Add(Or([Not(applies), All(ClausewitzNode.CreateObject(pair.Value.Pairs.Where(inner => inner.Key != "limit").ToArray()), country)]));
-            branch = Or([branch, limit]);
-        }
-
-        return And(results);
-    }
-
-    private bool? One(ClausewitzPair pair, int? country)
-    {
-        switch (pair.Key?.ToLowerInvariant())
-        {
-            case "and" or "custom_tooltip":
-                return All(ClausewitzNode.CreateObject(pair.Value.Pairs.Where(inner => inner.Key != "text").ToArray()), country);
-            case "or":
-                return Or(pair.Value.Pairs.Select(inner => One(inner, country)));
-            case "nor":
-                return Not(Or(pair.Value.Pairs.Select(inner => One(inner, country))));
-            case "not":
-                return Not(All(pair.Value, country));
-            case "always":
-                return pair.Value.Scalar == "yes";
-            case "exists" when Scope(pair.Value.Scalar) is not null:
-                return true;
-            case "is_subject" when country is { } id:
-                return Overlords.ContainsKey(id) == (pair.Value.Scalar == "yes");
-            case "is_subject_type" when country is { } id:
-                return Overlords.TryGetValue(id, out var own) && own.Type == pair.Value.Scalar;
-            case "is_subject_of" when country is { } id && Scope(pair.Value.Scalar) is { } overlord:
-                return Overlords.TryGetValue(id, out var link) && link.OverlordId == overlord;
-            case { } key when Scope(key) is { } scope && pair.Value.Kind == ClausewitzNodeKind.Object:
-                return All(pair.Value, scope);
-            default:
-                return Unknown;
-        }
-    }
-
-    private int? Scope(string name) => name switch { "scope:actor" => Actor, "scope:recipient" => Recipient, "scope:target" => Target, _ => null };
-
-    private static bool? Not(bool? value) => !value;
-
-    private static bool? And(IEnumerable<bool?> values) => Not(Or(values.Select(Not)));
-
-    private static bool? Or(IEnumerable<bool?> values)
-    {
-        bool? result = false;
-        foreach (var value in values)
-        {
-            if (value == true)
-                return true;
-            result = value is null ? null : result;
-        }
-
-        return result;
-    }
-}

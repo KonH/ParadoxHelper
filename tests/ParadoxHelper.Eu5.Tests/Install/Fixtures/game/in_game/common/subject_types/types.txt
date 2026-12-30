@@ -20,6 +20,36 @@ dominion = {
 	join_offensive_wars_always = { NOT = { scope:actor ?= { is_subject_of = scope:recipient } } }
 	join_defensive_wars_always = { always = yes }
 }
+free_city = {
+	join_offensive_wars_always = { always = no }
+	join_defensive_wars_always = { always = no }
+	join_defensive_wars_can_call = { scope:actor ?= { is_subject_of = scope:recipient } }
+}
+march = {
+	join_offensive_wars_always = { always = yes }
+	join_defensive_wars_always = {
+		OR = {
+			AND = {
+				scope:actor ?= { is_subject_of = scope:recipient }
+				scope:target ?= { NOT = { is_subject_of = scope:recipient } }
+			}
+			scope:recipient ?= { is_subject_of = scope:actor }
+		}
+	}
+	allow_declaring_wars = { always = yes }
+}
+client = {
+	join_defensive_wars_always = {
+		trigger_if = {
+			limit = { scope:actor = { is_subject_of = scope:recipient } }
+			scope:target = { NOT = { has_variable = truce_breaker } }
+		}
+		trigger_else = { always = no }
+	}
+}
+oath = {
+	join_defensive_wars_always = { scope:recipient = { has_oath = yes } }
+}
 tributary = {
 	join_defensive_wars_always = {
 		custom_tooltip = {

@@ -331,8 +331,13 @@ public sealed partial class Eu5SnapshotExtractor
                         country.LevySources.Add(state.LevySource("advances/" + advance));
                     });
                     break;
+                case "variables":
+                    country.Variables = ReadVariables(parse, state);
+                    break;
                 case "timed_modifiers":
-                    if (parse.Value().TryGet("timed_modifiers", out var modifiers))
+                    var timed = parse.Value();
+                    country.Modifiers = ModifierNames(timed, parse);
+                    if (timed.TryGet("timed_modifiers", out var modifiers))
                     {
                         ReadTimedModifiers(modifiers, parse, country);
                     }
@@ -606,7 +611,7 @@ public sealed partial class Eu5SnapshotExtractor
                     {
                         var other = parse.ParseInt(otherText);
                         string? disposition = null;
-                        double? opinion = null, warScore = null;
+                        double? opinion = null;
                         string? lastWar = null;
                         parse.ReadObject(field =>
                         {
@@ -614,9 +619,6 @@ public sealed partial class Eu5SnapshotExtractor
                             {
                                 case "last_war":
                                     lastWar = parse.ReadScalar();
-                                    break;
-                                case "war_score":
-                                    warScore = parse.ReadDouble();
                                     break;
                                 case "disposition":
                                     disposition = parse.ReadScalar();
@@ -657,7 +659,7 @@ public sealed partial class Eu5SnapshotExtractor
                         });
                         if (lastWar is not null)
                         {
-                            state.LastWars[(countryId, other)] = (lastWar, warScore);
+                            state.LastWars[(countryId, other)] = lastWar;
                         }
 
                         if (disposition is not null || opinion is not null)
@@ -714,6 +716,10 @@ public sealed partial class Eu5SnapshotExtractor
                     case "war_name":
                         war ??= new WarDraft();
                         war.Name = ReadWarName(parse);
+                        break;
+                    case "has_civil_war":
+                        war ??= new WarDraft();
+                        war.CivilWar = parse.ReadYesNo();
                         break;
                     case "original_attacker":
                         war ??= new WarDraft();
@@ -1040,7 +1046,7 @@ public sealed partial class Eu5SnapshotExtractor
         state.Countries.Values
             .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank, c.Manpower, c.NameKey))
             .ToArray(),
-        state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second, link.Relation ?? "subject")).ToArray(),
+        state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second, link.Relation ?? throw parse.Error($"dependency of {link.Second} is missing its subject type"))).ToArray(),
         BuildDiplomacy(state),
         state.GameCodeHash,
         BuildLevies(state));
@@ -1148,6 +1154,8 @@ public sealed partial class Eu5SnapshotExtractor
         public int? RulerId { get; set; }
         public int? RegentId { get; set; }
         public string? NameKey { get; set; }
+        public List<string> Variables { get; set; } = [];
+        public string[] Modifiers { get; set; } = [];
         public int? Capital { get; set; }
         public int? CultureId { get; set; }
         public int? ReligionId { get; set; }
@@ -1181,6 +1189,7 @@ public sealed partial class Eu5SnapshotExtractor
     {
         public string Name { get; set; } = "";
         public int? OriginalAttacker { get; set; }
+        public bool CivilWar { get; set; }
         public int? OriginalDefender { get; set; }
         public double? AttackerScore { get; set; }
         public double? DefenderScore { get; set; }

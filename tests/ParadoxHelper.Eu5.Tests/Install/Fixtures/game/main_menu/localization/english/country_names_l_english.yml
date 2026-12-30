@@ -2,3 +2,5 @@
  FOE: "Foeland"
  FOE_ADJ: "Foe"
  LINK: "[country|e]"
+ ALIAS: "$mid_1$"
+ BROKEN: "$missing$"

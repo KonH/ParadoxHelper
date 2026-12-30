@@ -15,7 +15,7 @@ public sealed record Eu5Install(string Root)
     public string LocationColorsPath => Path.Combine(MapData, "named_locations", "00_default.txt");
     public string DefinesPath => Path.Combine(Root, "game", "loading_screen", "common", "defines", "00_defines.txt");
 
-    public IReadOnlyList<string> CountryNamePaths => [.. new[] { "country_names", "province_names", "area" }
+    public IReadOnlyList<string> CountryNamePaths => [.. new[] { "country_names", "province_names", "area", Path.Combine("location_names", "location_names") }
         .Select(name => Path.Combine(Root, "game", "main_menu", "localization", "english", $"{name}_l_english.yml"))];
     public string ScriptValuesPath => Path.Combine(Root, "game", "main_menu", "common", "script_values", "default_values.txt");
 

@@ -7,9 +7,10 @@ using ParadoxHelper.Eu5.Snapshot;
 namespace ParadoxHelper.Eu5.Analysis;
 
 /// <summary>Neighbors of the player ordered by how weak they are in a war that the player starts.</summary>
-/// <param name="YourAllies">Would be called, but may refuse, so they are not in <paramref name="You"/>.</param>
-/// <param name="CoalitionAgainstYou">Members of coalitions against the player. An attack on one of them is a war with all.</param>
-/// <param name="Targets">Weakest first: by the troops that may defend the target, compared with <paramref name="You"/>.</param>
+/// <param name="You">Who joins an attack on an outsider without treaties of its own. A target has its own <see cref="Eu5EnemyTarget.YourSide"/> when that differs.</param>
+/// <param name="YourAllies">May join, but may also refuse or depend on an unknown condition, so they are not in <paramref name="You"/>. Each entry includes the subjects that follow it.</param>
+/// <param name="CoalitionAgainstYou">Members of coalitions and other organizations against the player. An attack on one of them is a war with all.</param>
+/// <param name="Targets">Weakest first: by the troops that may defend the target, compared with the player's side.</param>
 /// <param name="Blocked">Neighbors that cannot be attacked now or only by breaking a treaty.</param>
 public sealed record Eu5EnemyReport(
     Eu5WarSide You,
@@ -25,39 +26,50 @@ public sealed record Eu5CountryName(string Tag, string? Name);
 
 /// <summary>Troops of the countries on one side.</summary>
 /// <param name="Regulars">Regulars and mercenaries, current strength.</param>
-/// <param name="Levies">Levies in the field plus the estimate of those that can be raised now.</param>
-public sealed record Eu5WarSide(double Regulars, double Levies, double Total, IReadOnlyList<Eu5WarParty> Parties);
+/// <param name="AvailableLevies">Estimate of the levies that can be raised now.</param>
+/// <param name="MaximumLevies">Estimate of the levies that can be raised with every province recovered; not part of <paramref name="Total"/>.</param>
+/// <param name="Total">Regulars, raised levies and available levies.</param>
+public sealed record Eu5WarSide(double Regulars, double RaisedLevies, double AvailableLevies, double MaximumLevies, double Total, IReadOnlyList<Eu5WarParty> Parties);
 
-/// <param name="Role">Why the country is on this side: <c>self</c>, <c>subject</c>, <c>overlord</c>, <c>ally</c>, <c>guarantor</c>, <c>coalition</c> or the type of an international organization.</param>
+/// <param name="Role">Why the country is on this side: <c>self</c>, <c>subject</c>, <c>overlord</c>, or the type of a treaty or international organization.</param>
 /// <param name="Certain">The rules of the game make it join. False: it depends on a condition or decision that the save does not show.</param>
 /// <param name="YourAlly">Also an ally of the player.</param>
-public sealed record Eu5WarParty(string Tag, string? Name, string Role, bool Certain, double Regulars, double Levies, bool YourAlly = false);
+public sealed record Eu5WarParty(string Tag, string? Name, string Role, bool Certain, double Regulars, double RaisedLevies, double AvailableLevies, double MaximumLevies, bool YourAlly = false);
 
+/// <param name="Manpower">Null when the save has no such data.</param>
 /// <param name="Expected">The target and the countries that join it without being asked.</param>
 /// <param name="WorstCase">The same plus everyone who can be called.</param>
 /// <param name="StrengthRatio">Your troops divided by <paramref name="Expected"/>; null when it has none.</param>
 /// <param name="WorstCaseRatio">Your troops divided by <paramref name="WorstCase"/>; null when it has none.</param>
 /// <param name="Unresolved">International organizations that may also defend the target by rules that are not evaluated.</param>
+/// <param name="PossiblyBlocked">International organizations that may forbid this war: by an unknown condition, or by a rule of an organization of the target's overlord.</param>
 /// <param name="SameWar">Other neighbors that fight on this side anyway, such as subjects of one overlord, so an attack on them is the same war.</param>
 /// <param name="AtWarWith">Countries that already fight the target.</param>
 /// <param name="CasusBelli">Stored casus belli of the player. The game can offer others that the save does not list.</param>
+/// <param name="YourSide">The player's side against this target, which the ratios use; null when it is the same as in the report.</param>
 public sealed record Eu5EnemyTarget(
     string Tag,
     string? Name,
     int Locations,
     Eu5Contact Contact,
-    double Manpower,
+    double? Manpower,
     Eu5WarSide Expected,
     Eu5WarSide WorstCase,
     double? StrengthRatio,
     double? WorstCaseRatio,
     IReadOnlyList<string> Unresolved,
+    IReadOnlyList<string> PossiblyBlocked,
     IReadOnlyList<Eu5CountryName> AtWarWith,
     IReadOnlyList<Eu5StoredCasusBelli> CasusBelli,
     bool Rival,
     string? OverlordTag,
     Eu5Truce? PossibleTruce,
-    IReadOnlyList<Eu5CountryName> SameWar);
+    IReadOnlyList<Eu5SameWar> SameWar,
+    Eu5WarSide? YourSide = null);
+
+/// <summary>Another neighbor through which the same war can start, with what differs from the main target.</summary>
+public sealed record Eu5SameWar(string Tag, string? Name, Eu5Contact Contact, IReadOnlyList<Eu5StoredCasusBelli> CasusBelli,
+    IReadOnlyList<string> Unresolved, IReadOnlyList<string> PossiblyBlocked, Eu5Truce? PossibleTruce);
 
 /// <param name="LandBorders">Pairs of touching locations.</param>
 /// <param name="Straits">Pairs of locations across a strait.</param>
@@ -67,14 +79,19 @@ public sealed record Eu5Contact(int LandBorders, int Straits, bool ThroughSubjec
 public sealed record Eu5StoredCasusBelli(string Type, string? Expires);
 
 /// <summary>Estimated from the last war: the save has no end date of a truce.</summary>
-public sealed record Eu5Truce(string LastWarEnded, string EndsNotBefore, string EndsNotAfter);
+/// <param name="WithTag">The overlord whose truce protects the target; null for the target's own truce.</param>
+public sealed record Eu5Truce(string LastWarEnded, string EndsNotBefore, string EndsNotAfter, string? WithTag = null);
 
-/// <param name="Reason"><c>atWar</c>, <c>ally</c>, <c>overlord</c>, <c>sameOverlord</c>, <c>truce</c> or the type of a shared international organization that defends its members.</param>
+/// <param name="Reason"><c>atWar</c>, <c>fightingTogether</c>, <c>revolter</c>, <c>overlord</c>, <c>sameOverlord</c>, <c>overlordAtWar</c>, <c>truce</c>,
+/// or the type of a treaty or international organization that forbids the war.</param>
 public sealed record Eu5BlockedNeighbor(string Tag, string? Name, string Reason, Eu5Truce? Truce);
 
 public static class Eu5Enemies
 {
     private const int MaxTargets = 12;
+
+    /// <summary>Stands for an enemy that has no treaties and belongs to no organization.</summary>
+    private const int Outsider = -1;
 
     /// <exception cref="Eu5InstallException">The installed game is missing or does not match the save.</exception>
     public static Eu5EnemyReport Compute(Eu5SaveWorld loaded, Eu5GameFiles files)
@@ -86,104 +103,118 @@ public static class Eu5Enemies
         return new Calculation(loaded.Save.Snapshot, world, files.GetWarRules(install), files.GetCountryNames(install)).Report(files.GetBorders(install), sameBuild);
     }
 
+    private readonly record struct Troops(double Regulars, double Raised, double Available, double Maximum);
+
+    private enum Join { No, Always, Probably, Called, Maybe }
+
     private sealed class Calculation
     {
         private readonly Eu5Snapshot snapshot;
         private readonly Eu5World world;
         private readonly Eu5WarRules rules;
+        private readonly Eu5WarWorld facts;
         private readonly IReadOnlyDictionary<string, string> names;
         private readonly int player;
+        private readonly Eu5Date today;
         private readonly Dictionary<int, Eu5WorldCountry> countries;
-        private readonly Dictionary<int, (int OverlordId, string Type)> overlords;
         private readonly ILookup<int, int> subjects;
-        private readonly Dictionary<int, (double Regulars, double Levies)> troops;
-        private readonly HashSet<int> yourAllies;
+        private readonly Dictionary<int, int> locationCounts;
+        private readonly Dictionary<int, Troops> troops;
+        private readonly Dictionary<Eu5WorldOrganization, Eu5WarType> organizationRules = new(ReferenceEqualityComparer.Instance);
+        private readonly ILookup<int, (int Helper, string Type, bool Defensive)> calls;
+        private readonly Dictionary<int, string> lastWars;
         private readonly SortedSet<string> unknownTypes = new(StringComparer.Ordinal);
+        private readonly SortedSet<string> landless = new(StringComparer.Ordinal);
 
         public Calculation(Eu5Snapshot snapshot, Eu5World world, Eu5WarRules rules, IReadOnlyDictionary<string, string> names)
         {
             (this.snapshot, this.world, this.rules, this.names) = (snapshot, world, rules, names);
             player = snapshot.Player.CountryId;
+            today = Eu5Date.Parse(snapshot.Metadata.Date);
+            facts = new(world, rules, player);
             countries = world.Countries.ToDictionary(country => country.Id);
-            overlords = world.Dependencies.ToDictionary(link => link.SubjectId, link => (link.OverlordId, link.Type));
             subjects = world.Dependencies.ToLookup(link => link.OverlordId, link => link.SubjectId);
-            troops = snapshot.OtherCountries.ToDictionary(country => country.CountryId, country => Troops(country.Army, country.Levies));
-            troops[player] = Troops(snapshot.Player.Military.Army, snapshot.Player.Military.Levies);
-            yourAllies = Called(player, rules.OffensiveCalls).ToHashSet();
+            locationCounts = world.Locations.Where(location => location.OwnerId is not null).CountBy(location => location.OwnerId!.Value).ToDictionary();
+            lastWars = world.Diplomacy.PlayerLastWars.ToDictionary(war => war.CountryId, war => war.Date);
+            troops = snapshot.OtherCountries.ToDictionary(country => country.CountryId, country => Count(country.Army, country.Levies));
+            troops[player] = Count(snapshot.Player.Military.Army, snapshot.Player.Military.Levies);
+
+            foreach (var organization in facts.Organizations)
+                if (Known(rules.Organizations, organization.Type) is { } type)
+                    organizationRules[organization] = type.With(organization.Policies.Select(policy => Known(rules.Policies, policy)).OfType<Eu5WarType>());
+
+            var found = new List<(int Caller, (int, string, bool) Call)>();
+            foreach (var relation in world.Diplomacy.Relations)
+            {
+                if (Known(rules.Relations, relation.Type) is not { } type)
+                    continue;
+                foreach (var (direction, defensive) in new[] { (type.Defensive, true), (type.Offensive, false) })
+                {
+                    if (direction is Eu5CallDirection.Mutual or Eu5CallDirection.Giving)
+                        found.Add((relation.SecondId, (relation.FirstId, relation.Type, defensive)));
+                    if (direction is Eu5CallDirection.Mutual or Eu5CallDirection.Receiving)
+                        found.Add((relation.FirstId, (relation.SecondId, relation.Type, defensive)));
+                }
+            }
+
+            calls = found.ToLookup(call => call.Caller, call => call.Call);
         }
 
         public Eu5EnemyReport Report(Eu5MapBorders borders, bool sameBuild)
         {
-            var attackers = new Side(this, defensive: false, enemy: 0);
-            attackers.Add(player, "self", true);
-            var you = attackers.Total();
+            var attackers = Attackers(Outsider);
+            var you = attackers.Expected;
             var targets = new List<Eu5EnemyTarget>();
             var blocked = new List<Eu5BlockedNeighbor>();
-            foreach (var (id, contact) in Neighbors(borders, attackers.Members))
+            foreach (var (id, contact) in Neighbors(borders, attackers.ExpectedMembers))
             {
                 var truce = Truce(id);
-                if (Obstacle(id, truce) is { } reason)
+                var possiblyBlocked = new SortedSet<string>(StringComparer.Ordinal);
+                if (Obstacle(id, truce, possiblyBlocked) is { } reason)
                     blocked.Add(new(countries[id].Tag, Name(id), reason, reason == "truce" ? truce : null));
                 else
-                    targets.Add(Target(id, contact, truce, you.Total));
+                    targets.Add(Target(id, contact, truce, possiblyBlocked, you));
             }
 
-            var ranked = targets.GroupBy(target => string.Join(' ', target.WorstCase.Parties.Select(party => party.Tag).Order(StringComparer.Ordinal))
-                    + "|" + string.Join(' ', target.Expected.Parties.Select(party => party.Tag).Order(StringComparer.Ordinal)))
+            var ranked = targets.GroupBy(target => $"{Tags(target.WorstCase)}|{Tags(target.Expected)}|{Tags(target.YourSide ?? you)}")
                 .Select(war => (Main: war.OrderBy(target => target.OverlordTag is not null).ThenByDescending(target => target.Locations).First(), War: war))
-                .Select(group => group.Main with { SameWar = group.War.Where(target => target != group.Main).Select(target => new Eu5CountryName(target.Tag, target.Name)).ToArray() })
-                .OrderBy(target => target.WorstCase.Total).ThenBy(target => target.Expected.Total)
+                .Select(group => group.Main with
+                {
+                    SameWar = group.War.Where(target => target != group.Main)
+                        .Select(target => new Eu5SameWar(target.Tag, target.Name, target.Contact, target.CasusBelli, target.Unresolved, target.PossiblyBlocked, target.PossibleTruce)).ToArray()
+                })
+                .OrderBy(target => Share(target.WorstCase, target.YourSide ?? you)).ThenBy(target => Share(target.Expected, target.YourSide ?? you))
                 .ThenBy(target => target.Tag, StringComparer.Ordinal).ToArray();
-            return new(you, yourAllies.Select(id => Party(id, "ally", false)).ToArray(),
-                CoalitionAgainstPlayer().SelectMany(coalition => coalition.MemberIds).Distinct().Select(Named).ToArray(), Warnings(sameBuild),
-                ranked.Take(MaxTargets).ToArray(), Math.Max(0, ranked.Length - MaxTargets), blocked.OrderBy(neighbor => neighbor.Reason, StringComparer.Ordinal).ToArray());
+            return new(you, attackers.Helpers,
+                facts.Organizations.Where(organization => organization.TargetId == player).SelectMany(organization => organization.MemberIds).Distinct().Select(Named).ToArray(),
+                Warnings(sameBuild), ranked.Take(MaxTargets).ToArray(), Math.Max(0, ranked.Length - MaxTargets),
+                blocked.OrderBy(neighbor => neighbor.Reason, StringComparer.Ordinal).ToArray());
+
+            static string Tags(Eu5WarSide side) => string.Join(' ', side.Parties.Select(party => party.Tag).Order(StringComparer.Ordinal));
+            static double Share(Eu5WarSide theirs, Eu5WarSide yours) => theirs.Total / Math.Max(1, yours.Total);
         }
 
-        private Eu5EnemyTarget Target(int id, Eu5Contact contact, Eu5Truce? truce, double yourTroops)
+        private Side Attackers(int enemy) => new(this, player, enemy, defensive: false, enemy == Outsider ? [] : [enemy, .. AllSubjects(enemy)]);
+
+        private Eu5EnemyTarget Target(int id, Eu5Contact contact, Eu5Truce? truce, IEnumerable<string> possiblyBlocked, Eu5WarSide you)
         {
-            var defenders = new Side(this, defensive: true, enemy: player);
-            defenders.Add(id, "self", true);
-            var unresolved = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var organization in world.Diplomacy.Organizations.Where(organization => organization.MemberIds.Contains(id)))
-                AddOrganization(defenders, organization, id, unresolved);
-            var expected = defenders.Total();
-            foreach (var caller in defenders.Members.Where(member => member == id || defenders.Role(member) == "overlord").ToArray())
-            foreach (var helper in Called(caller, rules.DefensiveCalls))
-                defenders.Add(helper, world.Diplomacy.Relations.Any(relation => relation.Type == "alliance" && Links(relation, caller, helper)) ? "ally" : "guarantor", false);
-            var worst = defenders.Total();
-            return new(countries[id].Tag, Name(id), world.Locations.Count(location => location.OwnerId == id), contact, Math.Round(countries[id].Manpower ?? 0),
-                expected, worst, Ratio(yourTroops, expected.Total), Ratio(yourTroops, worst.Total), unresolved.ToArray(),
-                world.Diplomacy.Wars.SelectMany(war => Opponents(war, id)).Distinct().Select(Named).ToArray(),
+            var attackers = Attackers(id);
+            var yours = attackers.Expected;
+            var defenders = new Side(this, id, player, defensive: true, [.. attackers.ExpectedMembers, .. AllSubjects(player)]);
+            var (expected, worst) = (defenders.Expected, defenders.WorstCase);
+            return new(countries[id].Tag, Name(id), locationCounts.GetValueOrDefault(id), contact,
+                countries[id].Manpower is { } manpower ? Math.Round(manpower) : null,
+                expected, worst, Ratio(yours.Total, expected.Total), Ratio(yours.Total, worst.Total), defenders.Unresolved, possiblyBlocked.ToArray(),
+                facts.WarsOf(id).SelectMany(war => war.AttackerIds.Contains(id) ? war.DefenderIds : war.AttackerIds).Distinct().Select(Named).ToArray(),
                 world.Diplomacy.CasusBelli.Where(reason => reason.HolderId == player && reason.TargetId == id).Select(reason => new Eu5StoredCasusBelli(reason.Type, reason.Expires)).ToArray(),
                 snapshot.Diplomacy.Rivals.Any(rival => rival.CountryId == id),
-                overlords.TryGetValue(id, out var link) ? countries[link.OverlordId].Tag : null, truce, []);
+                facts.Overlords.TryGetValue(id, out var link) ? countries[link.OverlordId].Tag : null, truce, [],
+                yours.Parties.SequenceEqual(you.Parties) ? null : yours);
         }
 
-        private void AddOrganization(Side defenders, Eu5WorldOrganization organization, int id, SortedSet<string> unresolved)
+        private Dictionary<int, Eu5Contact> Neighbors(Eu5MapBorders borders, IReadOnlySet<int> yourSide)
         {
-            if (organization.Type == CoalitionType)
-            {
-                if (organization.TargetId == player)
-                    foreach (var member in organization.MemberIds)
-                        defenders.Add(member, CoalitionType, true);
-                return;
-            }
-
-            if (Rules(rules.Organizations, organization.Type) is not { } joins)
-                return;
-            foreach (var member in organization.MemberIds.Where(member => member != id))
-            {
-                var (join, certain) = Join(joins.Defensive, id, member, player);
-                if (join)
-                    defenders.Add(member, organization.Type, certain);
-                else if (!certain || joins.Callable)
-                    unresolved.Add(organization.Type);
-            }
-        }
-
-        private Dictionary<int, Eu5Contact> Neighbors(Eu5MapBorders borders, IReadOnlyCollection<int> yourSide)
-        {
-            var yours = yourSide.Concat(AllSubjects(player)).ToHashSet();
+            var yours = yourSide.Except(OverlordsOf(player)).Concat(AllSubjects(player)).ToHashSet();
             var owners = world.Locations.Where(location => location.OwnerId is not null).ToDictionary(location => location.Id, location => location.OwnerId!.Value);
             var contacts = new Dictionary<int, Eu5Contact>();
             Count(borders.Land, (contact, own) => contact with { LandBorders = contact.LandBorders + 1, ThroughSubjects = contact.ThroughSubjects && !own });
@@ -203,36 +234,58 @@ public static class Eu5Enemies
             }
         }
 
-        private string? Obstacle(int id, Eu5Truce? truce)
+        private string? Obstacle(int id, Eu5Truce? truce, SortedSet<string> possiblyBlocked)
         {
-            if (world.Diplomacy.Wars.Any(war => Opponents(war, player).Contains(id)))
+            if (facts.AtWar(player, id))
                 return "atWar";
-            if (world.Diplomacy.Relations.Any(relation => relation.Type == "alliance" && Links(relation, player, id)))
-                return "ally";
-            if (overlords.TryGetValue(player, out var own))
-            {
-                if (own.OverlordId == id)
-                    return "overlord";
-                if (overlords.TryGetValue(id, out var other) && other.OverlordId == own.OverlordId)
-                    return "sameOverlord";
-            }
+            if (facts.Together(player, id))
+                return "fightingTogether";
+            if (facts.WarsOf(id).Any(war => war.RevolterId == id))
+                return "revolter";
+            var treaty = world.Diplomacy.Relations.FirstOrDefault(relation =>
+                ((relation.FirstId == player && relation.SecondId == id) || (relation.FirstId == id && relation.SecondId == player))
+                && rules.Relations.GetValueOrDefault(relation.Type)?.DisallowsWar == true);
+            if (treaty is not null)
+                return treaty.Type;
+            if (OverlordsOf(player).Contains(id))
+                return "overlord";
+            if (facts.Overlords.TryGetValue(player, out var own) && facts.Overlords.TryGetValue(id, out var other) && other.OverlordId == own.OverlordId)
+                return "sameOverlord";
 
-            var shared = world.Diplomacy.Organizations.FirstOrDefault(organization => organization.Type != CoalitionType
-                && organization.MemberIds.Contains(player) && organization.MemberIds.Contains(id)
-                && Rules(rules.Organizations, organization.Type) is { } joins && Join(joins.Defensive, id, player, player).Joins);
-            if (shared is not null)
-                return shared.Type;
-            return truce is not null && Eu5Date.Parse(snapshot.Metadata.Date).CompareTo(Eu5Date.Parse(truce.EndsNotBefore)) < 0 ? "truce" : null;
+            var overlords = OverlordsOf(id).ToArray();
+            if (overlords.Any(overlord => facts.AtWar(player, overlord)))
+                return "overlordAtWar";
+            var direct = facts.Memberships[player].Concat(facts.Memberships[id]).ToHashSet<Eu5WorldOrganization>(ReferenceEqualityComparer.Instance);
+            foreach (var organization in direct)
+                switch (MayDeclare(organization, id))
+                {
+                    case false:
+                        return organization.Type;
+                    case null:
+                        possiblyBlocked.Add(organization.Type);
+                        break;
+                }
+
+            // The rules of a union forbid wars on subjects of its members, yet the saves have such wars.
+            foreach (var organization in overlords.SelectMany(overlord => facts.Memberships[overlord]).Where(organization => !direct.Contains(organization)))
+                if (MayDeclare(organization, id) != true)
+                    possiblyBlocked.Add(organization.Type);
+
+            return truce is not null && today.CompareTo(Eu5Date.Parse(truce.EndsNotBefore)) < 0 ? "truce" : null;
         }
 
+        private bool? MayDeclare(Eu5WorldOrganization organization, int id) =>
+            organizationRules.GetValueOrDefault(organization)?.Triggers.GetValueOrDefault("can_declare_war") is { } trigger
+                ? Eu5JoinCheck.Declaration(facts, player, id, organization).Evaluate(trigger) : true;
+
+        /// <summary>The latest truce with the target or one of its overlords.</summary>
         private Eu5Truce? Truce(int id)
         {
-            if (world.Diplomacy.PlayerLastWars.FirstOrDefault(war => war.CountryId == id) is not { } last)
+            var last = OverlordsOf(id).Prepend(id).Where(lastWars.ContainsKey)
+                .Select(holder => (Holder: holder, Date: lastWars[holder], Ended: Eu5Date.Parse(lastWars[holder]))).OrderByDescending(war => war.Ended).Take(1).ToArray();
+            if (last is not [var (holder, date, ended)] || ended.AddYears(rules.MaximumTruceYears).CompareTo(today) <= 0)
                 return null;
-            var ended = Eu5Date.Parse(last.Date);
-            var latest = ended.AddYears(rules.MaximumTruceYears);
-            return latest.CompareTo(Eu5Date.Parse(snapshot.Metadata.Date)) <= 0 ? null
-                : new(last.Date, ended.AddYears(rules.MinimumTruceYears).ToString(), latest.ToString());
+            return new(date, ended.AddYears(rules.MinimumTruceYears).ToString(), ended.AddYears(rules.MaximumTruceYears).ToString(), holder == id ? null : countries[holder].Tag);
         }
 
         private List<string> Warnings(bool sameBuild)
@@ -240,100 +293,218 @@ public static class Eu5Enemies
             var warnings = new List<string> { "Levies that are not raised yet are an estimate." };
             if (!sameBuild)
                 warnings.Add($"The installed game is not known to be the build that wrote this save ({snapshot.Metadata.GameVersion}). The map is compatible, but the war rules come from the installed build.");
-            if (overlords.TryGetValue(player, out var own))
-                warnings.Add($"The country is a subject of {countries[own.OverlordId].Tag} ({own.Type}); it may not be allowed to declare wars.");
+            if (facts.Overlords.TryGetValue(player, out var own))
+            {
+                bool? allowed = Known(rules.Subjects, own.Type) is not { } type ? null
+                    : type.Triggers.TryGetValue("allow_declaring_wars", out var trigger) ? Eu5JoinCheck.Declaration(facts, player, null, null).Evaluate(trigger) : false;
+                warnings.Add($"The country is a subject of {countries[own.OverlordId].Tag} ({own.Type}); " + allowed switch
+                {
+                    true => "it may declare wars of its own, possibly only against some targets.",
+                    false => "by the rules of the game it is not allowed to declare wars.",
+                    null => "it may not be allowed to declare wars."
+                });
+            }
+
+            if (facts.Modifier(player, Eu5WarRules.CannotDeclareWar) == true)
+                warnings.Add("A modifier blocks the country from declaring war.");
             if (unknownTypes.Count > 0)
-                warnings.Add($"The installed game has no rules for {string.Join(", ", unknownTypes)}, so nobody joins because of them here.");
+                warnings.Add($"The installed game has no rules for {string.Join(", ", unknownTypes)}, so they are ignored here.");
+            if (landless.Count > 0)
+                warnings.Add($"Left out because they own no locations and their armies are not known: {string.Join(", ", landless)}.");
             return warnings;
         }
 
-        private IEnumerable<Eu5WorldOrganization> CoalitionAgainstPlayer() =>
-            world.Diplomacy.Organizations.Where(organization => organization.Type == CoalitionType && organization.TargetId == player);
-
         private IEnumerable<int> AllSubjects(int id) => subjects[id].SelectMany(subject => AllSubjects(subject).Prepend(subject));
 
-        /// <summary>Countries that get a call to arms from <paramref name="id"/>.</summary>
-        private IEnumerable<int> Called(int id, IReadOnlyDictionary<string, Eu5CallDirection> calls) => world.Diplomacy.Relations
-            .Select(relation => !calls.TryGetValue(relation.Type, out var direction) ? (int?)null
-                : relation.SecondId == id && direction != Eu5CallDirection.Receiving ? relation.FirstId
-                : relation.FirstId == id && direction != Eu5CallDirection.Giving ? relation.SecondId : null)
-            .OfType<int>().Distinct();
-
-        private static bool Links(Eu5WorldRelation relation, int first, int second) =>
-            (relation.FirstId == first && relation.SecondId == second) || (relation.FirstId == second && relation.SecondId == first);
-
-        private static IReadOnlyList<int> Opponents(Eu5WorldWar war, int id) =>
-            war.AttackerIds.Contains(id) ? war.DefenderIds : war.DefenderIds.Contains(id) ? war.AttackerIds : [];
-
-        private Eu5JoinRules? Rules(IReadOnlyDictionary<string, Eu5JoinRules> types, string type)
+        private IEnumerable<int> OverlordsOf(int id)
         {
-            if (!types.TryGetValue(type, out var joins))
+            while (facts.Overlords.TryGetValue(id, out var link))
+                yield return id = link.OverlordId;
+        }
+
+        private T? Known<T>(IReadOnlyDictionary<string, T> types, string type) where T : class
+        {
+            if (!types.TryGetValue(type, out var known))
                 unknownTypes.Add(type);
-            return joins;
+            return known;
         }
 
-        /// <summary>Conditions that the save does not answer, such as event modifiers, are exceptions and count as absent, but the result is not certain then.</summary>
-        private (bool Joins, bool Certain) Join(ClausewitzNode? trigger, int actor, int recipient, int enemy)
+        /// <summary>Conditions that the save does not answer are mostly exceptions, so they are assumed absent first.</summary>
+        private Join Check(Eu5JoinRules joins, int actor, int recipient, int enemy, Eu5WorldOrganization? organization = null)
         {
-            if (trigger is null)
-                return (false, true);
-            var check = new Eu5JoinCheck(actor, recipient, enemy, overlords);
-            return check.Evaluate(trigger) is { } known ? (known, true) : ((check with { Unknown = false }).Evaluate(trigger) == true, false);
+            var result = Join.No;
+            if (joins.Always is { } always)
+            {
+                result = Evaluate(always) switch { true => Join.Always, false => Join.No, null => Assume(always) ? Join.Probably : Join.Maybe };
+                if (result is Join.Always or Join.Probably)
+                    return result;
+            }
+
+            foreach (var call in joins.Calls)
+                switch (Evaluate(call))
+                {
+                    case true:
+                        return Join.Called;
+                    case null when Assume(call):
+                        return Join.Called;
+                    case null:
+                        result = Join.Maybe;
+                        break;
+                }
+
+            return result;
+
+            bool? Evaluate(ClausewitzNode trigger) => Eu5JoinCheck.Join(facts, actor, recipient, enemy, organization).Evaluate(trigger);
+            bool Assume(ClausewitzNode trigger) => Eu5JoinCheck.Join(facts, actor, recipient, enemy, organization, unknown: false).Evaluate(trigger) == true;
         }
 
-        private static (double Regulars, double Levies) Troops(Eu5Army? army, Eu5LevyEstimate? levies)
+        private static Troops Count(Eu5Army? army, Eu5LevyEstimate? levies)
         {
             if (army is null)
                 throw new InvalidDataException("The save has no regiments, so armies cannot be compared.");
-            return levies?.Available is { } available ? (army.Regulars + army.Mercenaries, army.RaisedLevies + available)
+            return levies is { Available: { } available, Maximum: { } maximum }
+                ? new(Math.Round(army.Regulars + army.Mercenaries), Math.Round(army.RaisedLevies), Math.Round(available), Math.Round(maximum))
                 : throw new Eu5InstallException($"Levies cannot be estimated: {levies?.Unavailable ?? "no data"}");
         }
 
         private static double? Ratio(double yours, double theirs) => theirs > 0 ? Math.Round(yours / theirs, 2) : null;
 
-        private Eu5WarParty Party(int id, string role, bool certain)
+        private Eu5WarParty Party(int id, string role, bool certain, bool defensive)
         {
-            var (regulars, levies) = troops.GetValueOrDefault(id);
-            return new(countries[id].Tag, Name(id), role, certain, Math.Round(regulars), Math.Round(levies), role != "self" && id != player && yourAllies.Contains(id));
+            var (regulars, raised, available, maximum) = troops[id];
+            return new(countries[id].Tag, Name(id), role, certain, regulars, raised, available, maximum, defensive && facts.Allied(player, id));
         }
 
         private string? Name(int id) => countries[id].NameKey is { } key ? names.GetValueOrDefault(key, key) : null;
 
         private Eu5CountryName Named(int id) => new(countries[id].Tag, Name(id));
 
-        /// <summary>Countries that fight together, with the subjects and overlords that follow them.</summary>
-        private sealed class Side(Calculation world, bool defensive, int enemy)
+        /// <summary>Countries that fight together. Everyone who joins by rule is found before anyone who has to be called.</summary>
+        private sealed class Side
         {
-            private readonly Dictionary<int, Eu5WarParty> parties = [];
+            private readonly Calculation world;
+            private readonly int enemy;
+            private readonly bool defensive;
+            private readonly HashSet<int> excluded;
+            private readonly HashSet<int> members = [];
+            private readonly List<Eu5WarParty> parties = [];
+            private readonly Queue<(int Id, bool Certain, bool Caller)> pending = [];
+            private readonly List<(int Id, string Role, bool Caller)> later = [];
+            private readonly List<(int Id, string Type)> open = [];
 
-            public IReadOnlyCollection<int> Members => parties.Keys;
-
-            public string Role(int id) => parties[id].Role;
-
-            public void Add(int id, string role, bool certain)
+            public Side(Calculation world, int leader, int enemy, bool defensive, HashSet<int> excluded)
             {
-                if (id == enemy || (enemy != 0 && world.AllSubjects(enemy).Contains(id)) || !parties.TryAdd(id, world.Party(id, role, certain)))
-                    return;
-                foreach (var subject in world.subjects[id])
-                    Follow(subject, "subject", world.overlords[subject].Type);
-                if (defensive && world.overlords.TryGetValue(id, out var link))
-                    Follow(link.OverlordId, "overlord", link.Type);
-
-                void Follow(int other, string otherRole, string type)
+                (this.world, this.enemy, this.defensive, this.excluded) = (world, enemy, defensive, excluded);
+                Add(leader, "self", true, true);
+                Expand();
+                ExpectedMembers = members.ToHashSet();
+                Expected = Total();
+                var helpers = new List<Eu5WarParty>();
+                for (var next = 0; next < later.Count; next++)
                 {
-                    var joins = world.Rules(world.rules.Subjects, type);
-                    var (join, known) = world.Join(defensive ? joins?.Defensive : joins?.Offensive, id, other, enemy);
-                    if (join)
-                        Add(other, otherRole, certain && known);
+                    var first = parties.Count;
+                    Add(later[next].Id, later[next].Role, false, later[next].Caller);
+                    Expand();
+                    if (parties.Count > first)
+                        helpers.Add(parties.Skip(first).Aggregate((sum, party) => sum with
+                        {
+                            Regulars = sum.Regulars + party.Regulars, RaisedLevies = sum.RaisedLevies + party.RaisedLevies,
+                            AvailableLevies = sum.AvailableLevies + party.AvailableLevies, MaximumLevies = sum.MaximumLevies + party.MaximumLevies
+                        }));
+                }
+
+                Helpers = helpers;
+                WorstCase = Total();
+                Unresolved = open.Where(entry => !members.Contains(entry.Id)).Select(entry => entry.Type).Distinct().Order(StringComparer.Ordinal).ToArray();
+            }
+
+            public IReadOnlySet<int> ExpectedMembers { get; }
+            public Eu5WarSide Expected { get; }
+            public Eu5WarSide WorstCase { get; }
+            public IReadOnlyList<Eu5WarParty> Helpers { get; }
+            public IReadOnlyList<string> Unresolved { get; }
+
+            private bool Free(int id) => !members.Contains(id) && !excluded.Contains(id);
+
+            private void Add(int id, string role, bool certain, bool caller)
+            {
+                if (!Free(id))
+                    return;
+                members.Add(id);
+                pending.Enqueue((id, certain, caller));
+                if (world.troops.ContainsKey(id))
+                    parties.Add(world.Party(id, role, certain, defensive));
+                else
+                    world.landless.Add(world.countries[id].Tag);
+            }
+
+            private void Expand()
+            {
+                while (pending.TryDequeue(out var member))
+                {
+                    var (id, certain, caller) = member;
+                    foreach (var subject in world.subjects[id])
+                        if (defensive || world.facts.Modifier(subject, Eu5WarRules.ExemptSubject) != true)
+                            Follow(id, subject, "subject", world.facts.Overlords[subject].Type, certain, false);
+                    if (world.facts.Overlords.TryGetValue(id, out var link))
+                        Follow(id, link.OverlordId, "overlord", link.Type, certain, caller);
+                    if (!caller)
+                        continue;
+                    foreach (var organization in world.facts.Memberships[id])
+                        Call(organization, id, certain);
+                    foreach (var call in world.calls[id].Where(call => call.Defensive == defensive))
+                        later.Add((call.Helper, call.Type, false));
                 }
             }
 
-            public Eu5WarSide Total() => new(parties.Values.Sum(party => party.Regulars), parties.Values.Sum(party => party.Levies),
-                parties.Values.Sum(party => party.Regulars + party.Levies), parties.Values.ToArray());
+            private void Follow(int id, int other, string role, string type, bool certain, bool caller)
+            {
+                if (!Free(other) || world.Known(world.rules.Subjects, type) is not { } known)
+                    return;
+                switch (world.Check(known.Joins(defensive), id, other, enemy))
+                {
+                    case Join.Always:
+                        Add(other, role, certain, caller);
+                        break;
+                    case Join.Probably:
+                        Add(other, role, false, caller);
+                        break;
+                    case Join.Called or Join.Maybe:
+                        later.Add((other, role, caller));
+                        break;
+                }
+            }
+
+            private void Call(Eu5WorldOrganization organization, int id, bool certain)
+            {
+                if (!world.organizationRules.TryGetValue(organization, out var type) || type.Joins(defensive) is not { Any: true } joins)
+                    return;
+                IEnumerable<int> candidates = !joins.LeaderOnly ? organization.MemberIds : organization.LeaderId is { } leader ? [leader] : [];
+                foreach (var member in candidates.Where(Free))
+                    switch (world.Check(joins, id, member, enemy, organization))
+                    {
+                        case Join.Always:
+                            Add(member, organization.Type, certain, joins.CoBelligerent);
+                            break;
+                        case Join.Probably:
+                            Add(member, organization.Type, false, joins.CoBelligerent);
+                            break;
+                        case Join.Maybe when defensive:
+                            open.Add((member, organization.Type));
+                            break;
+                        case Join.Called or Join.Maybe:
+                            later.Add((member, organization.Type, joins.CoBelligerent));
+                            break;
+                    }
+            }
+
+            private Eu5WarSide Total()
+            {
+                var (regulars, raised, available) = (parties.Sum(party => party.Regulars), parties.Sum(party => party.RaisedLevies), parties.Sum(party => party.AvailableLevies));
+                return new(regulars, raised, available, parties.Sum(party => party.MaximumLevies), regulars + raised + available, parties.ToArray());
+            }
         }
     }
-
-    private const string CoalitionType = "coalition";
 
     private readonly record struct Eu5Date(int Year, int Month, int Day) : IComparable<Eu5Date>
     {

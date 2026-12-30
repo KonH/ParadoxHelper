@@ -28,25 +28,43 @@ public sealed record Eu5WorldCountry(int Id, string Tag, bool GreatPower, bool R
 public sealed record Eu5Dependency(int OverlordId, int SubjectId, string Type);
 
 /// <param name="PlayerLastWars">Ended wars of the player, the last one per opponent.</param>
+/// <param name="Countries">Only countries that have such facts.</param>
 public sealed record Eu5WorldDiplomacy(
     IReadOnlyList<Eu5WorldRelation> Relations,
     IReadOnlyList<Eu5WorldOrganization> Organizations,
     IReadOnlyList<Eu5CasusBelli> CasusBelli,
     IReadOnlyList<Eu5WorldWar> Wars,
-    IReadOnlyList<Eu5LastWar> PlayerLastWars);
+    IReadOnlyList<Eu5LastWar> PlayerLastWars,
+    IReadOnlyList<Eu5CountryFacts> Countries);
+
+/// <summary>What the war rules of the game can ask about a country.</summary>
+/// <param name="Modifiers">Names of timed modifiers.</param>
+public sealed record Eu5CountryFacts(int CountryId, IReadOnlyList<string> Variables, IReadOnlyList<string> Modifiers, IReadOnlyList<string> Reforms);
 
 /// <summary>A scripted relation such as <c>alliance</c>; in a one-way relation the first country is the giver.</summary>
 public sealed record Eu5WorldRelation(string Type, int FirstId, int SecondId);
 
+/// <param name="Policies">Active policies of its laws, the oldest first.</param>
+/// <param name="Statuses">Members by special status, such as <c>free_city</c>.</param>
 /// <param name="TargetId">The country a coalition is against.</param>
-public sealed record Eu5WorldOrganization(string Type, IReadOnlyList<int> MemberIds, int? TargetId = null);
+/// <param name="LeaderId">Null when the organization has no leader now.</param>
+public sealed record Eu5WorldOrganization(
+    string Type,
+    IReadOnlyList<int> MemberIds,
+    IReadOnlyList<string> Policies,
+    IReadOnlyDictionary<string, IReadOnlyList<int>> Statuses,
+    IReadOnlyList<string> Variables,
+    IReadOnlyList<string> Modifiers,
+    int? TargetId = null,
+    int? LeaderId = null);
 
 public sealed record Eu5CasusBelli(string Type, int HolderId, int TargetId, string? Expires = null);
 
 /// <summary>Active participants of a running war.</summary>
-public sealed record Eu5WorldWar(IReadOnlyList<int> AttackerIds, IReadOnlyList<int> DefenderIds);
+/// <param name="RevolterId">The active instigator of a civil war.</param>
+public sealed record Eu5WorldWar(IReadOnlyList<int> AttackerIds, IReadOnlyList<int> DefenderIds, int? RevolterId = null);
 
-public sealed record Eu5LastWar(int CountryId, string Date, double? Score = null);
+public sealed record Eu5LastWar(int CountryId, string Date);
 
 /// <summary>What the save says about army levies; the rules to turn it into troops come from the installed game.</summary>
 /// <param name="SourceNames">Things that can modify levies, as <c>game folder/name</c>.</param>

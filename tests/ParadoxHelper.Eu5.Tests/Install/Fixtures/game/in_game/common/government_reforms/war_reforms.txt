@@ -1,0 +1,3 @@
+autonomous_reform = {
+	country_modifier = { prevented_from_call_to_war = yes }
+}

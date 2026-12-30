@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using ParadoxHelper.Eu5.Tests.Install;
 using Xunit.Abstractions;
 
 namespace ParadoxHelper.Mcp.Tests;
@@ -127,6 +128,25 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.Equal(5529, military.GetProperty("levies").GetProperty("maximum").GetDouble());
             Assert.True(military.GetProperty("army").TryGetProperty("regulars", out _));
             File.Delete(Path.Combine(saves, "levies.eu5"));
+
+            var map = Path.Combine(install, "game", "in_game", "map_data");
+            var greatPower = File.ReadAllText(Path.Combine(fixtures, "GreatPower", "great_power.eu5"));
+            var locations = Regex.Match(greatPower, @"locations=\{\s*([^}]*?)\s*\}").Groups[1].Value.Split(' ');
+            Directory.CreateDirectory(Path.Combine(map, "named_locations"));
+            File.WriteAllLines(Path.Combine(map, "named_locations", "00_default.txt"), locations.Select((name, index) => $"{name} = {index + 1:x6}"));
+            File.WriteAllText(Path.Combine(map, "adjacencies.csv"), "From;To;Type;Through\n");
+            // home_3 (PLR) touches home_5 (FOE), and home_4 (SUB) touches rich_1 (ALY).
+            MapImage.Write(Path.Combine(map, "locations.png"), [[3, 6], [5, 14]]);
+            AddSave("enemies.eu5", greatPower.Replace("diplomacy_manager={", "population={ database={ 1={ type=peasants size=1 } } }\n"
+                + "subunit_manager={ database={ 1={ type=a_infantry owner=1 strength=2 } 2={ type=a_infantry owner=3 strength=0.5 } } }\ndiplomacy_manager={"), 6);
+            var report = (await Call("eu5_weakest_enemies")).GetProperty("data");
+            Assert.Equal(2000, report.GetProperty("you").GetProperty("total").GetDouble());
+            Assert.Equal("ALY", report.GetProperty("yourAllies")[0].GetProperty("tag").GetString());
+            var target = Assert.Single(report.GetProperty("targets").EnumerateArray());
+            Assert.Equal(("FOE", 500d, 4d), (target.GetProperty("tag").GetString(), target.GetProperty("worstCase").GetProperty("total").GetDouble(), target.GetProperty("strengthRatio").GetDouble()));
+            Assert.False(target.TryGetProperty("manpower", out _));
+            Assert.Equal("alliance", report.GetProperty("blocked")[0].GetProperty("reason").GetString());
+            File.Delete(Path.Combine(saves, "enemies.eu5"));
 
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());

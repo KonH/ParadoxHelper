@@ -1,0 +1,32 @@
+mutual_defense_law = {
+	type = international_organization
+	no_defense_policy = { }
+	assured_defense_policy = {
+		join_defensive_wars_always = {
+			custom_tooltip = {
+				text = JOIN_WARS_DEFAULT_REASON
+				scope:target ?= { NOT = { is_member_of_international_organization = root } }
+			}
+		}
+	}
+}
+peace_law = {
+	type = international_organization
+	internal_peace_policy = {
+		international_organization_modifier = { internal_peace = yes }
+	}
+}
+mutual_offense_law = {
+	type = international_organization
+	assured_offense_policy = {
+		join_offensive_wars_always = {
+			custom_tooltip = {
+				text = JOIN_WARS_DEFAULT_REASON
+				scope:target ?= { NOT = { is_member_of_international_organization = root } }
+			}
+		}
+	}
+	possible_offense_policy = {
+		join_offensive_wars_can_call = { always = yes }
+	}
+}

@@ -16,6 +16,8 @@ internal sealed class SaveShape
         "countries/database/#/researched_advances",
         "countries/database/#/government/implemented_laws",
         "countries/database/#/last_month_maintenance",
+        "international_organization_manager/database/#/implemented_laws",
+        "international_organization_manager/database/#/countries_with_special_status_v2",
         "market_manager/database/#/goods",
         "war_manager/database/#/all/[]/all_history/[]/joined/score",
     };
