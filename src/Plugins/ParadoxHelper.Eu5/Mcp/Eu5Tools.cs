@@ -67,6 +67,13 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         };
     });
 
+    [McpServerTool(Name = "eu5_great_power_gap"), Description("Get great power status, points and the weakest great power from the latest save, plus projected area gains and risks from the installed game files. Use for 'how do I become or stay a great power'.")]
+    public string GetGreatPowerGap() => Run(() =>
+    {
+        var loaded = plugin.Snapshots.LoadLatestWorld();
+        return new { dataAge = Age(loaded.Save), data = Eu5GreatPower.Compute(loaded, plugin.GameFiles) };
+    });
+
     [McpServerTool(Name = "eu5_get_recent_events"), Description("Get newest game.log world events (war declarations, colonisation, revolts...) from the current session, optionally by category.")]
     public string GetRecentEvents(
         [Description("Optional category name, case-insensitive: General, WarDeclared, Colonisation, Exploration, NewYear, Religion, CivilWar, Revolt.")] string? category = null,

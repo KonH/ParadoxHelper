@@ -1,0 +1,41 @@
+using System.Text;
+
+namespace ParadoxHelper.Eu5.Install;
+
+/// <summary>Paths of an installed game. The app only reads these files.</summary>
+public sealed record Eu5Install(string Root)
+{
+    private const int ChunkSize = 1 << 20;
+
+    public string ExecutablePath => Path.Combine(Root, "binaries", "eu5.exe");
+    public string DefinitionsPath => Path.Combine(MapData, "definitions.txt");
+    public string DefaultMapPath => Path.Combine(MapData, "default.map");
+    public string DefinesPath => Path.Combine(Root, "game", "loading_screen", "common", "defines", "00_defines.txt");
+
+    private string MapData => Path.Combine(Root, "game", "in_game", "map_data");
+
+    /// <summary>
+    /// Whether this install is the build that wrote a save. The version number is not in any readable game file,
+    /// but the executable contains the commit hash that saves record in <c>code_version_info</c>.
+    /// </summary>
+    public bool IsBuild(string codeHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codeHash);
+        if (!File.Exists(ExecutablePath))
+            throw new Eu5InstallException($"The EU5 executable was not found: '{ExecutablePath}'.");
+        var needle = Encoding.ASCII.GetBytes(codeHash);
+        var buffer = new byte[ChunkSize + needle.Length];
+        using var stream = new FileStream(ExecutablePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        var kept = 0;
+        while (stream.Read(buffer, kept, ChunkSize) is > 0 and var read)
+        {
+            var window = buffer.AsSpan(0, kept + read);
+            if (window.IndexOf(needle) >= 0)
+                return true;
+            kept = Math.Min(needle.Length - 1, window.Length);
+            window[^kept..].CopyTo(buffer);
+        }
+
+        return false;
+    }
+}

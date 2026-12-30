@@ -9,6 +9,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 public sealed class Eu5SnapshotCache
 {
     public const int MaxEntries = 20;
+    private const string WorldExtension = ".world";
 
     public Eu5SnapshotCache(string? cacheDirectory = null)
     {
@@ -42,12 +43,24 @@ public sealed class Eu5SnapshotCache
     public Eu5Snapshot GetOrCreate(string savePath, Func<TextReader> openMeltedText)
     {
         ArgumentNullException.ThrowIfNull(openMeltedText);
+        return Load(savePath, openMeltedText, Read, extracted => extracted.Snapshot);
+    }
+
+    /// <summary>The snapshot together with the world data of the same save.</summary>
+    public (Eu5Snapshot Snapshot, Eu5World World) GetOrCreateWithWorld(string savePath, Func<TextReader> openMeltedText)
+    {
+        ArgumentNullException.ThrowIfNull(openMeltedText);
+        return Load(savePath, openMeltedText, path => (Read(path), ReadWorld(path)), extracted => extracted);
+    }
+
+    private T Load<T>(string savePath, Func<TextReader> openMeltedText, Func<string, T> read, Func<(Eu5Snapshot Snapshot, Eu5World World), T> select)
+    {
         var cachePath = GetCacheFilePath(savePath);
         if (File.Exists(cachePath))
         {
             try
             {
-                var cached = Read(cachePath);
+                var cached = read(cachePath);
                 TestHookAfterRead?.Invoke();
                 EnsureUnchanged(savePath, cachePath);
                 return cached;
@@ -58,19 +71,38 @@ public sealed class Eu5SnapshotCache
             }
         }
 
-        Eu5Snapshot snapshot;
+        (Eu5Snapshot Snapshot, Eu5World World) extracted;
         using (var melted = openMeltedText())
         {
-            snapshot = new Eu5SnapshotExtractor().Extract(melted);
+            extracted = new Eu5SnapshotExtractor().ExtractAll(melted);
         }
 
         EnsureUnchanged(savePath, cachePath);
-        WriteAtomic(cachePath, snapshot);
+        // The snapshot goes last: an entry without its world data is only a miss for callers that need it.
+        WriteAtomic<Eu5World>(WorldPath(cachePath), extracted.World);
+        WriteAtomic(cachePath, extracted.Snapshot);
         Prune();
-        return snapshot;
+        return select(extracted);
     }
 
-    public Eu5Snapshot Read(string cachePath)
+    private static string WorldPath(string cachePath) => Path.ChangeExtension(cachePath, WorldExtension);
+
+    public Eu5Snapshot Read(string cachePath) => Read<Eu5Snapshot>(cachePath, snapshot => snapshot.SchemaVersion);
+
+    private static Eu5World ReadWorld(string cachePath)
+    {
+        var path = WorldPath(cachePath);
+        try
+        {
+            return Read<Eu5World>(path, world => world.SchemaVersion);
+        }
+        catch (FileNotFoundException exception)
+        {
+            throw new Eu5SnapshotCacheException(path, exception);
+        }
+    }
+
+    private static T Read<T>(string cachePath, Func<T, int> schemaVersion) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cachePath);
         try
@@ -80,17 +112,17 @@ public sealed class Eu5SnapshotCache
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
-            var snapshot = JsonSerializer.Deserialize<Eu5Snapshot>(stream, Eu5SnapshotJson.Options);
+            var snapshot = JsonSerializer.Deserialize<T>(stream, Eu5SnapshotJson.Options);
             if (snapshot is null)
             {
                 throw new Eu5SnapshotCacheException(cachePath, new JsonException("Cache JSON deserialized to null."));
             }
 
-            if (snapshot.SchemaVersion != Eu5SnapshotExtractor.SchemaVersion)
+            if (schemaVersion(snapshot) != Eu5SnapshotExtractor.SchemaVersion)
             {
                 throw new Eu5SnapshotCacheException(
                     cachePath,
-                    new InvalidDataException($"Cache schema {snapshot.SchemaVersion} does not match {Eu5SnapshotExtractor.SchemaVersion}."));
+                    new InvalidDataException($"Cache schema {schemaVersion(snapshot)} does not match {Eu5SnapshotExtractor.SchemaVersion}."));
             }
 
             return snapshot;
@@ -105,7 +137,9 @@ public sealed class Eu5SnapshotCache
         }
     }
 
-    public void WriteAtomic(string cachePath, Eu5Snapshot snapshot)
+    public void WriteAtomic(string cachePath, Eu5Snapshot snapshot) => WriteAtomic<Eu5Snapshot>(cachePath, snapshot);
+
+    private void WriteAtomic<T>(string cachePath, T snapshot) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cachePath);
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -154,6 +188,13 @@ public sealed class Eu5SnapshotCache
         foreach (var info in extras)
         {
             info.Delete();
+        }
+
+        // A fresh one can belong to an entry that another process is still writing.
+        foreach (var world in Directory.GetFiles(CacheDirectory, "*" + WorldExtension)
+                     .Where(path => !File.Exists(Path.ChangeExtension(path, ".json")) && File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddHours(-1)))
+        {
+            File.Delete(world);
         }
     }
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ParadoxHelper.App.Overlay;
+using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App.ViewModels;
 
@@ -48,8 +49,24 @@ public sealed partial class PluginSettingRow : ObservableObject
             ? original.ToString()
             : original.GetRawText();
         boolValue = original.ValueKind == JsonValueKind.True;
+        Label = key;
     }
 
+    /// <summary>A setting the plugin declares: optional, so a blank value removes it.</summary>
+    public PluginSettingRow(string pluginId, PluginSettingDefinition definition, JsonElement? stored)
+        : this(pluginId, definition.Key, stored ?? JsonSerializer.SerializeToElement(""))
+    {
+        Label = definition.Label;
+        Description = definition.Description;
+        optional = IsText;
+    }
+
+    private readonly bool optional;
+
+    public string Label { get; }
+    public string? Description { get; }
+    public bool HasDescription => Description is not null;
+    public bool IsUnset => optional && string.IsNullOrWhiteSpace(TextValue);
     public string PluginId { get; }
     public string Key { get; }
     public PluginSettingKind Kind { get; }
@@ -74,6 +91,7 @@ public sealed partial class PluginSettingRow : ObservableObject
 
     public string? Validate()
     {
+        if (IsUnset) return null;
         if (Kind == PluginSettingKind.Number)
         {
             if (string.IsNullOrWhiteSpace(TextValue) ||

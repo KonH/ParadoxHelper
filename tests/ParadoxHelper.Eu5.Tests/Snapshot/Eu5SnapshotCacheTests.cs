@@ -147,6 +147,70 @@ public sealed class Eu5SnapshotCacheTests
     }
 
     [Fact]
+    public void Save_without_a_loan_database_is_read_from_the_cache()
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        using var fixture = OpenFixture();
+        var text = fixture.ReadToEnd();
+        Assert.Contains("loan_manager=", text);
+        cache.GetOrCreate(save, () => new StringReader(text.Replace("loan_manager=", "unused=")));
+
+        Assert.Null(cache.Read(cache.GetCacheFilePath(save)).Player.Finances.LoanCount);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("corrupt")]
+    [InlineData("old schema")]
+    public void World_data_is_cached_with_the_snapshot_and_extracted_again_when_damaged(string damage)
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        var opened = 0;
+        TextReader Open()
+        {
+            opened++;
+            return File.OpenText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "great_power.eu5"));
+        }
+        cache.GetOrCreate(save, Open);
+        var (_, world) = cache.GetOrCreateWithWorld(save, Open);
+        Assert.Equal(1, opened);
+        Assert.Equal(("0123456789abcdef0123456789abcdef01234567", false), (world.GameCodeHash, world.HasPlayset));
+        Assert.Equal((36, "home_1"), (world.LocationNames.Count, world.LocationNames[0]));
+        Assert.Equal([new(1, 2, 1), new(4, 0), new(5, 2, 2)], world.Locations.Where(location => location.Id is 1 or 4 or 5));
+        Assert.Equal(new Eu5WorldCountry(4, "ALY", true, false, 20, 2), world.Countries.Single(country => country.Tag == "ALY"));
+        Assert.Equal([new Eu5Dependency(1, 2)], world.Dependencies);
+
+        var path = Assert.Single(Directory.GetFiles(dir.Cache, "*.world"));
+        if (damage == "missing") File.Delete(path);
+        else File.WriteAllText(path, damage == "corrupt" ? "{" : File.ReadAllText(path).Replace($"\"schemaVersion\":{Eu5SnapshotExtractor.SchemaVersion}", "\"schemaVersion\":1"));
+        cache.GetOrCreate(save, Open);
+        Assert.Equal(1, opened);
+        Assert.Equal(36, cache.GetOrCreateWithWorld(save, Open).World.LocationNames.Count);
+        Assert.Equal(2, opened);
+        cache.GetOrCreateWithWorld(save, Open);
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void Prune_removes_old_world_data_without_a_snapshot()
+    {
+        using var dir = new TempDir();
+        Directory.CreateDirectory(dir.Cache);
+        foreach (var name in new[] { "kept.json", "kept.world", "orphan.world", "fresh.world" })
+            File.WriteAllText(Path.Combine(dir.Cache, name), "{}");
+        foreach (var name in new[] { "kept.world", "orphan.world" })
+            File.SetLastWriteTimeUtc(Path.Combine(dir.Cache, name), DateTime.UtcNow.AddHours(-2));
+
+        new Eu5SnapshotCache(dir.Cache).Prune();
+
+        Assert.Equal(["fresh.world", "kept.json", "kept.world"], Directory.GetFiles(dir.Cache).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
     public void Prune_keeps_newest_max_entries()
     {
         using var dir = new TempDir();

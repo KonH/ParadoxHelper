@@ -23,7 +23,7 @@
 <body>
   <header>
     <h1>ParadoxHelper</h1>
-    <p class="lede">A Windows desktop assistant for Paradox strategy games. Europa Universalis V first: it reads your saves and logs, shows country and goal progress, and lets an AI advisor use game-aware tools. It never writes into the game or your save folder.</p>
+    <p class="lede">A Windows desktop assistant for Paradox strategy games. Europa Universalis V first: it reads your saves, logs and installed game files, shows country and goal progress, and lets an AI advisor use game-aware tools. It never writes into the game or your save folder.</p>
     <nav>
       <a href="#setup">Setup</a>
       <a href="#reads">What it reads</a>
@@ -44,11 +44,12 @@
     </section>
     <section id="reads">
       <h2>What the app reads</h2>
-      <p>Only files the game already writes:</p>
+      <p>Files of the game, never changed:</p>
       <ul>
         <li>Saves under <code>Documents\Paradox Interactive\Europa Universalis V\save games</code> (<code>*.eu5</code>). Binary and ironman saves are decoded with bundled <a href="https://github.com/rakaly/cli">rakaly</a> (MIT).</li>
         <li><code>logs\game.log</code> for the global event feed (wars, colonization, and similar).</li>
         <li><code>logs\debug.log</code> for whether you are in the menu, loading, or in game.</li>
+        <li>Data files of the installed game, for advice that needs its map and rules. The Steam install is found automatically; set another folder in Settings.</li>
       </ul>
       <p>Data is only as fresh as your last autosave or manual save. The UI shows that age. Cache, plugins, and ParadoxHelper diagnostic logs live under <code>%LOCALAPPDATA%\ParadoxHelper</code>, not in the game directories. Diagnostic logs are in <code>%LOCALAPPDATA%\ParadoxHelper\logs\</code> (<code>paradoxhelper.log</code> plus rotated copies). Set <code>PARADOX_HELPER_DATA_DIR</code> to move that data folder. These files are not EU5 <code>game.log</code> or <code>debug.log</code>.</p>
     </section>

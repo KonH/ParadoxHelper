@@ -1,13 +1,14 @@
 using ParadoxHelper.Core;
 using ParadoxHelper.Core.Diagnostics;
 using ParadoxHelper.Eu5.Diagnostics;
+using ParadoxHelper.Eu5.Install;
 using ParadoxHelper.Eu5.Logs;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
 
 namespace ParadoxHelper.Eu5;
 
-public sealed class Eu5Plugin : IGamePlugin
+public sealed class Eu5Plugin : IGamePlugin, IConfigurablePlugin
 {
     private readonly object gate = new();
     private readonly string logsDirectory;
@@ -19,10 +20,11 @@ public sealed class Eu5Plugin : IGamePlugin
     private Eu5Plugin(RakalyRunner rakaly) : this(new Eu5SnapshotService(melt: rakaly.Melt), rakaly: rakaly) { }
 
     public Eu5Plugin(Eu5SnapshotService snapshots, string? logsDirectory = null,
-        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null)
+        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null, Eu5GameFiles? gameFiles = null)
     {
         Snapshots = snapshots;
         Rakaly = rakaly ?? new RakalyRunner();
+        GameFiles = gameFiles ?? new Eu5GameFiles();
         this.logsDirectory = logsDirectory ?? Eu5LogsPaths.LogsDirectory;
         this.processDetector = processDetector ?? new Eu5ProcessDetector();
         gameState = new Eu5GameStateReader(this.processDetector, Path.Combine(this.logsDirectory, "debug.log"));
@@ -30,6 +32,11 @@ public sealed class Eu5Plugin : IGamePlugin
             new Eu5RakalyConnectionCheck(Rakaly), new RuntimeCheck("EU5 logs folder", () =>
                 Directory.Exists(this.logsDirectory) ? new(CheckStatus.Ok, this.logsDirectory)
                     : new(CheckStatus.Failed, $"Logs folder not found: {this.logsDirectory}")),
+            new RuntimeCheck("EU5 game files", () =>
+            {
+                try { return new(CheckStatus.Ok, GameFiles.Locate().Root); }
+                catch (Eu5InstallException exception) { return new(CheckStatus.Warning, exception.Message); }
+            }),
             new RuntimeCheck("EU5 game state", () =>
             {
                 var state = GetGameState();
@@ -42,6 +49,12 @@ public sealed class Eu5Plugin : IGamePlugin
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     public Eu5SnapshotService Snapshots { get; }
     public RakalyRunner Rakaly { get; }
+    public Eu5GameFiles GameFiles { get; }
+    public IReadOnlyList<PluginSettingDefinition> Settings { get; } =
+    [
+        new(Eu5InstallLocator.SettingKey, "EU5 install folder",
+            "Leave empty to find the Steam install. The app only reads game files; some advice needs them.")
+    ];
 
     public (bool Running, Eu5GamePhase Phase) GetGameState()
     {

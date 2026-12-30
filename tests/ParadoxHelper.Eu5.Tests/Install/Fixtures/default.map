@@ -1,0 +1,5 @@
+definitions = "definitions.txt"
+sea_zones = { sea_1 }
+lakes = { home_lake }
+impassable_mountains = { other_waste }
+non_ownable = { }

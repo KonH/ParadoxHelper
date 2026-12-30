@@ -9,8 +9,9 @@ using ParadoxHelper.Ui;
 
 namespace AppPlugin;
 
-public sealed class ShellTestGame : IGamePlugin
+public sealed class ShellTestGame : IGamePlugin, IConfigurablePlugin
 {
+    public IReadOnlyList<PluginSettingDefinition> Settings { get; } = [new("testPath", "Test folder", "Declared by the plugin.")];
     public string Id => "shell-game";
     public string DisplayName => "Test game";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks => File.Exists(Path.Combine(Path.GetDirectoryName(typeof(ShellTestGame).Assembly.Location)!, "slow-checks"))

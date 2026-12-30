@@ -6,6 +6,8 @@ namespace ParadoxHelper.Eu5.Runtime;
 
 public sealed record Eu5SaveSnapshot(Eu5SaveInfo Save, Eu5Snapshot Snapshot);
 
+public sealed record Eu5SaveWorld(Eu5SaveSnapshot Save, Eu5World World);
+
 public sealed class Eu5SnapshotService
 {
     private readonly Eu5SaveLocator locator;
@@ -24,8 +26,13 @@ public sealed class Eu5SnapshotService
     public IReadOnlyList<Eu5SaveInfo> ListRecentSaves() => locator.ListSaves()
         .OrderByDescending(save => save.LastWriteTimeUtc).ThenBy(save => save.FileName, StringComparer.Ordinal).ToArray();
 
-    public Eu5SaveSnapshot LoadLatest() => Load(() => ListRecentSaves().FirstOrDefault()
-        ?? throw new InvalidOperationException("No EU5 saves found. Create a manual save or enable autosaves in EU5."));
+    public Eu5SaveSnapshot LoadLatest() => Load(Latest, cache.GetOrCreate, (save, snapshot) => new Eu5SaveSnapshot(save, snapshot));
+
+    public Eu5SaveWorld LoadLatestWorld() => Load(Latest, cache.GetOrCreateWithWorld,
+        (save, loaded) => new Eu5SaveWorld(new(save, loaded.Snapshot), loaded.World));
+
+    private Eu5SaveInfo Latest() => ListRecentSaves().FirstOrDefault()
+        ?? throw new InvalidOperationException("No EU5 saves found. Create a manual save or enable autosaves in EU5.");
 
     public Eu5SaveSnapshot LoadSave(string fileName)
     {
@@ -33,10 +40,11 @@ public sealed class Eu5SnapshotService
             || fileName.IndexOfAny(['/', '\\', ':']) >= 0 || fileName is "." or "..")
             throw new ArgumentException("Provide a save file name only, without a path.", nameof(fileName));
         return Load(() => ListRecentSaves().FirstOrDefault(save => string.Equals(save.FileName, fileName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new FileNotFoundException($"EU5 save '{fileName}' was not found in the save folder."));
+            ?? throw new FileNotFoundException($"EU5 save '{fileName}' was not found in the save folder."),
+            cache.GetOrCreate, (save, snapshot) => new Eu5SaveSnapshot(save, snapshot));
     }
 
-    private Eu5SaveSnapshot Load(Func<Eu5SaveInfo> findSave)
+    private TResult Load<T, TResult>(Func<Eu5SaveInfo> findSave, Func<string, Func<TextReader>, T> read, Func<Eu5SaveInfo, T, TResult> select)
     {
         lock (gate)
         {
@@ -44,10 +52,10 @@ public sealed class Eu5SnapshotService
             var save = findSave();
             if ((File.GetAttributes(save.FilePath) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException($"Save '{save.FileName}' is a link; use a regular file inside the save folder.");
-            Eu5Snapshot snapshot;
+            T loaded;
             try
             {
-                snapshot = cache.GetOrCreate(save.FilePath, () =>
+                loaded = read(save.FilePath, () =>
                 {
                     try
                     {
@@ -68,7 +76,7 @@ public sealed class Eu5SnapshotService
                 throw new InvalidDataException($"Could not extract EU5 save '{save.FileName}': {exception.Message}", exception);
             }
 
-            return new(save, snapshot);
+            return select(save, loaded);
         }
     }
 

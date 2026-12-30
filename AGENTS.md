@@ -17,7 +17,7 @@ Desktop assistant for Paradox strategy games (EU5 first). Architecture, contract
 - Code, comments, docs and commit messages in English. Commit messages: one imperative sentence-case line.
 - Comments only for non-obvious constraints; public API XML docs where useful.
 - Fail loudly: no silent fallbacks, no swallowed exceptions, no partial data presented as complete.
-- No game interference: read saves and logs only. Never write into the game or user save folders.
+- No game interference: read saves, logs and installed game files only. Never write into the game or user save folders.
 - Each behavior gets a test through the real boundary (real files, real subprocess). Mock only paid or networked services (agent model calls).
 - Tests outside `Category=Developer` must not depend on local machine data (game saves, game logs, personal paths, installed CLIs beyond `dotnet`). Use committed fixtures in a temp folder.
 - Integration tests are marked `[Trait("Category", "Integration")]` and use the committed reference save (`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5`, Git LFS) and bundled rakaly; they fail with a clear message when either is missing.

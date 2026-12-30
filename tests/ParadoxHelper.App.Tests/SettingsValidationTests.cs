@@ -6,6 +6,7 @@ using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.Settings;
 using ParadoxHelper.App.ViewModels;
 using ParadoxHelper.App.Views;
+using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App.Tests;
 
@@ -101,6 +102,31 @@ public sealed class SettingsValidationTests : IDisposable
         Assert.Equal("Ctrl+F2", loaded.OverlayHotkeys["Extra"]);
         Assert.Equal("FRA", loaded.PluginSettings["eu5"]["country"].GetString());
         Assert.True(loaded.PluginSettings["eu5"]["extra"].GetProperty("nested").GetBoolean());
+    }
+
+    [AvaloniaFact]
+    public void Declared_plugin_setting_is_shown_empty_saved_when_set_and_removed_when_cleared()
+    {
+        var model = new SettingsViewModel(Store, [new("eu5", "Europa Universalis V", [new PluginSettingDefinition("installPath", "EU5 install folder", "Leave empty to find it.")])]);
+        var view = new SettingsView { DataContext = model };
+        var window = new Window { Width = 800, Height = 700, Content = view };
+        window.Show();
+        window.UpdateLayout();
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "EU5 install folder");
+        window.Close();
+
+        void Save(string value)
+        {
+            model.PluginGroups.Single().Settings.Single().TextValue = value;
+            model.SaveCommand.Execute(null);
+            Assert.Null(model.Error);
+        }
+        Save("");
+        Assert.Empty(Store.Load().PluginSettings["eu5"]);
+        Save(@"D:\Games\EU5");
+        Assert.Equal(@"D:\Games\EU5", PluginSettingsFile.ReadText("eu5", "installPath", root));
+        Save(" ");
+        Assert.Empty(Store.Load().PluginSettings["eu5"]);
     }
 
     [AvaloniaFact]

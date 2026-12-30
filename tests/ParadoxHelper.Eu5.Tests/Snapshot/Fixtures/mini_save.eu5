@@ -137,6 +137,7 @@ countries={
 				ArmyMaintenance=75.2
 			}
 			great_power=yes
+			great_power_points=47
 			great_power_rank=15
 			units={
 				1 2

@@ -23,7 +23,7 @@ Supported games: Europa Universalis V. Status: in development.
 
 ## What it reads and sends
 
-ParadoxHelper only reads saves and logs. It never writes to the game or save folders, never touches the game's memory and never sends it input. Ironman and binary saves are decoded locally with the bundled rakaly.
+ParadoxHelper only reads saves, logs and, for some advice, the data files of the installed game (for example, which locations form an area). It finds the Steam install itself; set another folder in **Settings > EU5 install folder**. It never writes to the game or save folders, never touches the game's memory and never sends it input. Ironman and binary saves are decoded locally with the bundled rakaly.
 
 The dashboard works offline. When you use the agent chat, your messages and the campaign data the agent asks for go to that agent's provider, under your own account.
 
