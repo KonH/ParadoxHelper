@@ -125,12 +125,6 @@ internal sealed class Eu5SnapshotParse
             var ids = new HashSet<int>();
             _reader.ReadObject(idText =>
             {
-                if (IsNone())
-                {
-                    Skip();
-                    return;
-                }
-
                 if (!TryParseInt(idText, out var id))
                 {
                     throw Error($"{manager} entry id '{idText}' is not an integer");
@@ -141,10 +135,25 @@ internal sealed class Eu5SnapshotParse
                     throw Error($"{manager} entry {id} appears more than once");
                 }
 
+                if (IsNone())
+                {
+                    Skip();
+                    return;
+                }
+
                 var node = Value();
                 if (node.Kind != ClausewitzNodeKind.Object)
                 {
                     throw Error($"{manager} entry {idText} is not an object");
+                }
+
+                var fields = new HashSet<string?>();
+                foreach (var pair in node.Pairs)
+                {
+                    if (pair.Key is null || !fields.Add(pair.Key))
+                    {
+                        throw Error($"{manager} entry {id} has an unkeyed or duplicate field '{pair.Key}'");
+                    }
                 }
 
                 onEntry(node);
