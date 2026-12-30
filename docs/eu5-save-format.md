@@ -260,6 +260,7 @@ Many of these stored values are old, and the larger misses are mostly estimates 
 | `Markets[].OwnerId` | `owner` of the `center` location | |
 | `Markets[].Food`, `Dialect` | `market_manager.database.<id>.food` / `dialect` | `food` is the food in stock. |
 | `Markets[].Discovered` | `terra_incognita.countries.<id>` | Pairs of a first location and the distance to the last one that the country knows. |
+| `Markets[].EventDemands` | `market_manager.database.<id>.temporary[]`: `type`, `months` | `type` is an entry of `in_game/common/goods_demand`. `months` is the time left; negative means no end date (`months = -1` or `years = -1` in scripts). Every `Temporary` demand in 17 saves belongs to such an entry. |
 | `Merchants` | repeated `merchant` blocks: `country`, `power`, `capacity`, `used` | `used` equals the summed `size` of the country's trades there (845 of 845 on 1530.4.1). |
 | `Goods` | `goods.<good>`: `price`, `supplied`, `demanded`, `possible`, `allowed_export_amount` | A missing `price` means the base price. Empty goods are skipped. |
 | `Trades` | `trade_manager.database.<id>` | `trade_owner`; `capacity` = the market whose capacity is used; `size` = capacity assigned; `effect` = goods moved; `cached` = capacity used; `which` = good; `trade_path` → `trade_path_manager.database.<id>.from` / `to`. |
@@ -297,7 +298,7 @@ Countries with F > 0.2 on the first day of a month, when the recorded income mat
 - Single losing trades: 21 of 23 within 0.02. Single trades through a toll: 15 of 16 within 1%.
 - Tariffs: within 2% of `last_month_tariffs_paid_by_country` for 83% of 782 payer and market pairs on 1530.4.1. A country pays no tariff in its own markets: none of 3,237 such trades has a payment, and for 91 affected countries the median ratio is 1.0 without and 0.45 with it.
 - Maintenance on used instead of assigned capacity fits better for 112 of 163 countries where the two differ.
-- Import tariffs and subventions (negative rates) occur in no checked save. `goods_import_tariffs` is known only from `eu5.exe`. Both are left out of the profit and named as a risk.
+- Import tariffs and subventions (negative rates) occur in no checked save. `goods_import_tariffs` is known only from `eu5.exe`, and the price that an import tariff applies to is unknown. Both are left out of the profit. A route with an import tariff is therefore unverified, a warning names current trades that pay one, and subventions are named as a risk.
 
 ### Trade capacity
 
@@ -306,7 +307,7 @@ Capacity per unit = `transport_cost` of the good (1 when absent) × (1 + max(0, 
 - distance = 5 (`MERCHANT_ROUTE_COST_MULTIPLIER`) × (sea / (1 + `trade_sea_efficiency`) + land / (1 + `trade_land_efficiency`) + port + mixed).
 - range = `trade_range` × (1 + `trade_range_modifier`).
 
-The factor is within 0.01 of `cached` / (`effect` × transport cost) for 2,098 of 2,098 trades in 1.4.10 and for 96–99% of 2,127–7,560 trades per Novgorod save. The range is no hard limit: the game text says longer routes "remain possible", and 69 of 1,309 trades created or grown in the last two months on 1530.4.1 are longer than three times the range. The smallest new trade is 0.1 capacity (`TRADE_ORDER_MIN_TRADE_CAPACITY`). The largest trade seen used 55 capacity; the model has no upper limit and names more than 50 as a risk.
+The factor is within 0.01 of `cached` / (`effect` × transport cost) for 2,098 of 2,098 trades in 1.4.10 and for 96–99% of 2,127–7,560 trades per Novgorod save. The range is no hard limit: the game text says longer routes "remain possible", and 69 of 1,309 trades created or grown in the last two months on 1530.4.1 are longer than three times the range. The smallest new trade is 0.1 capacity (`TRADE_ORDER_MIN_TRADE_CAPACITY`). The largest trade seen in 17 saves was assigned 57 capacity. The model considers new trades up to 50 capacity.
 
 ### Trade access
 
@@ -322,30 +323,35 @@ A trade uses the capacity of one of its two markets. The trader needs no presenc
 | Owner is an enemy in a war, or may be in isolation by an unknown condition | unverified | The game refuses such paths (`TRADE_PATH_ENEMY`, `TRADE_PATH_ISOLATION`), yet some trades exist |
 | The usual path crosses an enemy, an embargoing or isolated country, or undiscovered locations | unverified | Same `TRADE_PATH_*` texts; trades exist, possibly on another path |
 | Food good from a market without food in stock | unverified | `TRADE_CANCELLED_NO_FOOD`; 2 such trades on 1530.4.1 |
+| Import tariff of a foreign owner of the target | unverified | Cost unknown, see above |
 
 ### Available goods and prices
 
-`possible` = supply − demand, both without burgher trades and without trade demand (8,643 of 8,643 on 1530.4.1). `allowed_export_amount` can add goods from the stockpile. The available volume is max(0, min(`allowed_export_amount`, `possible` − trade demand)). Of about 5,200 goods with at least 1 available, 80–82% still had half of it 11–12 months later.
+`possible` = supply − demand, both without burgher trades and without trade demand (8,643 of 8,643 on 1530.4.1). `allowed_export_amount` can add goods from the stockpile. The available volume is max(0, min(`allowed_export_amount`, `possible` − trade demand)). Of about 5,200 goods with at least 1 available, 77–79% still had half of it 11–12 months later, counting the trade demand of the later date.
 
-Target price = base price × clamp((D + p·S) / (S + p·D), p, max), where p and max are `price_stability` and `max_price` of the age. S and D are supply and demand plus 1 (`SUPPLY_AND_DEMAND_STABILITY_OFFSET_CONSTANT`); trade counts 0.75 and burgher trade 0.25 (`TRADE_IMPACT_ON_*`, `BURGHER_TRADE_IMPACT_ON_*`), and export demand is multiplied by 1 + `export_impact_on_demand` of the market owner. Each month the price covers 5% of the way (`MONTHLY_PRICE_CHANGE`). The target implied by the last step of the price `history` is within 1% for 8,815 of 9,201 goods on 1530.4.1.
+Target price = base price × clamp((D + p·S) / (S + p·D), p, max), where p and max are `price_stability` and `max_price` of the age. S and D are supply and demand plus 1 (`SUPPLY_AND_DEMAND_STABILITY_OFFSET_CONSTANT`); demand below 0, which events can cause, counts as 0 before that (Paris cotton on 1453.7.22 with demand −3: implied target 2.4605, computed 2.4603); trade counts 0.75 and burgher trade 0.25 (`TRADE_IMPACT_ON_*`, `BURGHER_TRADE_IMPACT_ON_*`), and export demand is multiplied by 1 + `export_impact_on_demand` of the market owner. Each month the price covers 5% of the way (`MONTHLY_PRICE_CHANGE`). The target implied by the last step of the price `history` is within 1% for 8,815 of 9,201 goods on 1530.4.1.
 
 Price after a new trade = saved price × target with the trade / target without it. The trade adds to the demand of the source and the supply of the target.
 
-This is the full effect when nothing else changes. Observed effects are much smaller: after 12 months prices had moved 0.02–0.13 of the predicted shift, depending on the measure, where 0.46 was expected. Across 4,574 traded goods on one date, about half of the shift that existing trade causes shows in prices. The model keeps the full effect, which favors deep markets and errs on the low side of profit.
+This is the full effect when nothing else changes, and the output presents it as a worst case of that effect. Observed effects are much smaller: after 11–12 months prices had moved 0.02–0.13 of the full shift, depending on the measure, where 0.43–0.46 was expected, and about 0.03–0.04 after 23 months, where 0.69 was expected. After 845 fresh trades the response was 0.06 at 3 months and 0.055 at 12. Across 4,574 traded goods on one date, about half of the shift that existing trade causes shows in prices. The model keeps the full effect, which favors deep markets and errs on the low side of profit. Most chosen volumes (about 80% in 16 saves) stop where this effect makes more volume gain less.
+
+On the start date prices are far from their targets: the median absolute log ratio is 0.17 against 0.05–0.06 in later saves. No save between 1337 and 1370 was available; the warning lasts for the first 12 months, in which the game closes about half of a fixed gap.
 
 ### Choosing trades
 
-For every route from or to a market with capacity, and every good that is dearer at the target, the model tries 40 geometrically spaced volumes between the smallest trade and the maximum, plus the volume that uses exactly the free capacity, and refines around the best. Capacity comes first from what is free, then from current trades of that market in order of profit per assigned capacity. Trades that moved nothing and slave trades are not replaced. The gain deducts their profit (losses count as 0) and the loss of remaining own trades of the same good in the same markets.
+For every route from or to a market with capacity, and every good that is dearer at the target, the model tries 40 geometrically spaced volumes between the smallest trade and the maximum (supply, usable capacity or 50 capacity), plus the volume that uses exactly the free capacity, and refines around the best. Capacity comes first from what is free, then from current trades of that market in order of profit per assigned capacity. Trades that moved nothing and slave trades are not replaced. In the middle of a month most trades without movement have not run yet (464 of 465 on 1453.7.22), so their capacity is shown as idle. The gain deducts their profit (losses count as 0) and the loss of remaining own trades of the same good in the same markets.
 
-**Backtest.** The best route per good for Novgorod, chosen on one date and valued at the prices 11, 12 and 23 months later (1528.5 → 1529.5 → 1530.4), with the same volume and price effect and without deducting replaced trades:
+Risks name construction and timed event demand that make up at least a quarter of the demand at the target, with the months left, and negative event demand that frees at least a quarter of the available goods at the source. Event demand without an end date is no risk: nothing removes `tea_and_sugar_for_britain` or `coke_smelting`, although three others end with their situation (`procure_remedies`, `procure_remedies_no_liquor`, `italian_wars_militarization`). A target without any supply or demand of the good is a risk too; the 5 trades found into markets with an empty record of the good had moved nothing.
 
-| Capacity limit per route | Predicted, top 10 | Later, top 10 | Later without price effect | Still profitable | Rank correlation over 69 goods |
-|---|---|---|---|---|---|
-| 10 | 62–69 | 46–53 | 67–75 | 30 of 30 | 0.88–0.92 |
-| 40 | 116–131 | 109–116 | 154–161 | 30 of 30 | 0.87–0.93 |
-| none | 239–264 | 236–250 | 296–302 | 30 of 30 | 0.88–0.93 |
+**Backtest.** The 8 best routes for Novgorod, one per good, chosen on one date by an approximation of this ranking (same net gain and limit of 50 capacity, without the effect on own trades) and valued at the prices 11, 12 and 23 months later. Volume and the profit given up stay the same. "Later" applies the same assumed price effect to the later prices.
 
-Without any price effect, routes chosen with a limit of 10 kept 64–84% of their predicted profit and would lose heavily under the full effect. The backtest covers one campaign and cannot show how other countries react to the new trade itself.
+| Dates | Predicted | Later | Later without price effect | Later, volume cut to later supply | Still gaining (same three) | Rank correlation, top 8 | Rank correlation, 69 goods |
+|---|---|---|---|---|---|---|---|
+| 1528.5 → 1529.5 | 71.6 | 68.4 | 78.5 | 60.2 | 8 / 8 / 8 | 0.55 | 0.87 |
+| 1529.5 → 1530.4 | 73.4 | 57.4 | 67.3 | 48.1 | 8 / 8 / 7 | 0.81 | 0.88 |
+| 1528.5 → 1530.4 | 71.6 | 65.5 | 75.4 | 61.1 | 7 / 8 / 6 | 0.50 | 0.81 |
+
+One tea route gives about two thirds of these sums. Without it the later gain is 21–61% below the prediction (23.7 → 18.8, 27.2 → 10.7, 23.7 → 15.3), and 1.4–10.9 with the volume cut to the later supply. In an earlier backtest of profit alone, routes chosen without any price effect and with a limit of 10 capacity kept 64–84% of their predicted profit. The backtest covers one campaign and cannot show how other countries react to the new trade itself.
 
 `RealTradeTests` (developer) ranks trades in the latest save of each playthrough and checks the capacity model.
 

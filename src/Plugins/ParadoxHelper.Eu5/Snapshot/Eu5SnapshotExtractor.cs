@@ -562,6 +562,9 @@ public sealed partial class Eu5SnapshotExtractor
                     case "merchant":
                         ReadMerchant(parse, market);
                         break;
+                    case "temporary":
+                        ReadEventDemands(parse, market);
+                        break;
                     case "goods":
                         parse.ReadObject(good =>
                         {

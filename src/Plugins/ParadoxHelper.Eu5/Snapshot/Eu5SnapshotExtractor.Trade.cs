@@ -21,6 +21,13 @@ public sealed partial class Eu5SnapshotExtractor
             node.NonZeroDouble("power", parse), node.NonZeroDouble("capacity", parse), node.NonZeroDouble("used", parse)));
     }
 
+    private static void ReadEventDemands(Eu5SnapshotParse parse, MarketDraft market) => parse.ReadObject(_ => throw parse.Error($"Unexpected key in temporary of market {market.Id}"), onUnkeyedObject: () =>
+    {
+        var node = parse.Value();
+        (market.EventDemands ??= []).Add(new(node.OptScalar("type", parse) ?? throw parse.Error($"temporary demand in market {market.Id} is missing type"),
+            node.OptInt("months", parse) ?? 0));
+    });
+
     private static void ReadTrades(Eu5SnapshotParse parse, State state) => parse.ReadLargeDatabaseEntries(id =>
     {
         int? owner = null, market = null;
@@ -152,7 +159,7 @@ public sealed partial class Eu5SnapshotExtractor
         {
             var center = market.Center ?? throw parse.Error($"market {market.Id} is missing center");
             return new Eu5TradeMarket(market.Id, center, OwnerOf(center) ?? throw parse.Error($"center {center} of market {market.Id} has no owner"),
-                market.Food, Known(center), market.Merchants, market.TradeGoods, market.Dialect);
+                market.Food, Known(center), market.Merchants, market.TradeGoods, market.Dialect, market.EventDemands);
         }).ToDictionary(market => market.Id);
 
         var trades = state.Trades.Select(trade => state.TradePaths.TryGetValue(trade.Path, out var path)
@@ -252,5 +259,6 @@ public sealed partial class Eu5SnapshotExtractor
         public string? Dialect { get; set; }
         public List<Eu5Merchant> Merchants { get; } = [];
         public List<Eu5MarketGood> TradeGoods { get; } = [];
+        public List<Eu5EventDemand>? EventDemands { get; set; }
     }
 }

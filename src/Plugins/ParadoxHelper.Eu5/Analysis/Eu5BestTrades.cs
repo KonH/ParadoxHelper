@@ -8,7 +8,7 @@ namespace ParadoxHelper.Eu5.Analysis;
 /// <summary>New trades between markets, ranked by the monthly profit they add for the whole country.</summary>
 /// <param name="NoTrade">Why there is no route to suggest; null when there are routes.</param>
 /// <param name="Routes">Alternatives, the largest <see cref="Eu5TradeOption.Gain"/> first, one per good. Each assumes that it is the only new trade.</param>
-/// <param name="UnverifiedRoutes">Routes that may be closed to the player and would gain more than the best of <paramref name="Routes"/>, or the best ones when it is empty.</param>
+/// <param name="UnverifiedRoutes">Routes that may be closed to the player or cost an unknown tariff, and would gain more than the best of <paramref name="Routes"/>, or the best ones when it is empty.</param>
 /// <param name="Excluded">Count of otherwise profitable routes that the player cannot use, by reason.</param>
 public sealed record Eu5TradeReport(
     string? NoTrade,
@@ -27,7 +27,8 @@ public sealed record Eu5TradeReport(
 public sealed record Eu5CurrentTrade(int Trades, double EstimatedProfit, double? CrownIncome, double? CapacityCheck, IReadOnlyList<Eu5ExistingTrade> Losing);
 
 /// <summary>A market where the player has trade capacity.</summary>
-public sealed record Eu5TradeCapacity(string Market, double Capacity, double Free, int Trades, double EstimatedProfit);
+/// <param name="Idle">Capacity of trades that moved nothing. It is neither free nor taken for new trades.</param>
+public sealed record Eu5TradeCapacity(string Market, double Capacity, double Free, double Idle, int Trades, double EstimatedProfit);
 
 /// <param name="Capacity">Capacity taken from the trade, or assigned to it in <see cref="Eu5CurrentTrade.Losing"/>.</param>
 /// <param name="Profit">Monthly profit of that capacity at current prices.</param>
@@ -35,18 +36,17 @@ public sealed record Eu5ExistingTrade(string Good, string From, string To, doubl
 
 /// <summary>Current trades of one market that give up capacity, the least profitable first.</summary>
 /// <param name="ProfitGivenUp">Monthly profit of that capacity. Losing trades count as 0: cancelling them needs no new trade.</param>
-/// <param name="Trades">The first ones; <paramref name="More"/> others are only in the totals.</param>
-public sealed record Eu5ReplacedTrades(int Count, double Capacity, double ProfitGivenUp, IReadOnlyList<Eu5ExistingTrade> Trades, int More);
+public sealed record Eu5ReplacedTrades(double Capacity, double ProfitGivenUp, IReadOnlyList<Eu5ExistingTrade> Trades);
 
-/// <param name="Access"><c>open</c>, or <c>unverified</c> when <paramref name="Unverified"/> names what may close the route.</param>
+/// <param name="Access"><c>open</c>, or <c>unverified</c> when <paramref name="Unverified"/> names what may close the route or a tariff of unknown cost.</param>
 /// <param name="Direction"><c>export</c> when the capacity comes from <paramref name="From"/>, <c>import</c> when from <paramref name="To"/>.</param>
 /// <param name="Volume">Goods per month that give the largest gain.</param>
 /// <param name="Available">Goods per month that <paramref name="From"/> can still export.</param>
-/// <param name="LimitedBy"><c>supply</c>, <c>capacity</c>, or <c>diminishingReturns</c> when a larger volume gains less because prices move or replaced trades earn more.</param>
+/// <param name="LimitedBy"><c>supply</c>, <c>capacity</c>, <c>tradeSize</c> at the largest size that the model considers, or <c>diminishingReturns</c> when a larger volume gains less because prices move or replaced trades earn more.</param>
 /// <param name="CapacityPerUnit">Capacity that one unit needs; above the transport cost of the good beyond the trade range.</param>
 /// <param name="Gain"><paramref name="Profit"/> minus the profit given up in <paramref name="Replaces"/>, plus <paramref name="EffectOnOwnTrades"/>.</param>
-/// <param name="Profit">Monthly profit after prices have moved.</param>
-/// <param name="ProfitAtCurrentPrices">Monthly profit of the same volume before prices move.</param>
+/// <param name="Profit">Monthly profit at the <see cref="Eu5TradePrice.After"/> prices: the worst case of the price effect when nothing else changes.</param>
+/// <param name="ProfitAtCurrentPrices">Monthly profit of the same volume when prices do not move.</param>
 /// <param name="EffectOnOwnTrades">Profit that current trades of this good in the same two markets lose through the price effect; 0 or negative.</param>
 /// <param name="Replaces">Null when free capacity is enough.</param>
 /// <param name="Volumes">The same route at other volumes.</param>
@@ -74,18 +74,17 @@ public sealed record Eu5TradeOption(
     IReadOnlyList<Eu5TradeVolume> Volumes,
     IReadOnlyList<string> Risks);
 
-/// <summary>Parts of the profit after prices have moved. Costs are positive numbers.</summary>
+/// <summary>Parts of <see cref="Eu5TradeOption.Profit"/>. Costs are positive numbers.</summary>
 public sealed record Eu5TradeBreakdown(double Buy, double Sell, double Maintenance, double Toll, double Tariff);
 
-/// <param name="After">Price once the market has fully adjusted to this trade and nothing else changes.</param>
+/// <param name="After">Price with the full effect of this trade when nothing else changes: a worst case, not a forecast.</param>
 public sealed record Eu5TradePrice(double Now, double After);
 
 public sealed record Eu5TradeVolume(double Volume, double Capacity, double Profit, double Gain);
 
 /// <param name="TradeRange">Distance without extra capacity cost.</param>
-/// <param name="MonthlyPriceChange">Share of the way to the new price that the game covers per month.</param>
 /// <param name="NotModeled">Modifiers of the player that depend on conditions the model does not evaluate.</param>
-public sealed record Eu5TradeModel(double TradeRange, double MonthlyPriceChange, IReadOnlyList<string> NotModeled, IReadOnlyList<string> Limits);
+public sealed record Eu5TradeModel(double TradeRange, IReadOnlyList<string> NotModeled, IReadOnlyList<string> Limits);
 
 /// <summary>Finds the best new trades. Formulas, evidence and accuracy: docs/eu5-save-format.md, "Trade".</summary>
 public static class Eu5BestTrades
@@ -93,16 +92,19 @@ public static class Eu5BestTrades
     private const int MaxRoutes = 8;
     private const int MaxUnverified = 3;
     private const int MaxLosing = 5;
-    private const int MaxReplaced = 5;
     private const int Steps = 40;
     // About the largest single trade seen in real saves.
-    private const int LargeTrade = 50;
+    private const int MaxCapacity = 50;
+    // Capacity below this rounds to 0 in the output.
+    private const double Negligible = 0.005;
+    private const int SettlingMonths = 12;
 
     private static readonly string[] Limits =
     [
         "Profit is for the whole country. The split between treasury and estates is not predicted.",
-        "The price effect assumes that nothing else in the markets changes. In real saves prices moved much less within a year, so the effect on profit is likely overstated.",
-        "In a backtest over one to two years the best routes kept their order well, but their total profit came out up to a quarter lower than predicted.",
+        "The 'after' prices and the profit computed from them are a worst case of the price effect: the full effect of this trade when nothing else in the markets changes. In real saves prices moved far less, even after two years, so this effect alone is likely to cost less than shown.",
+        "A backtest in one late Novgorod campaign valued the 8 best routes at the prices 11 to 23 months later, with the same volume and the same assumed price effect. 23 of 24 still gained, and their summed gain was 4-22% lower, or 21-61% lower without the single dominant route. The order among those 8 held only in part. The backtest cannot show how other countries react to the new trade.",
+        "No trade larger than 50 capacity is considered, about the largest seen in saves.",
         "Modifiers from buildings, bureaucracies, parliament, town rights, ruler traits and gods are left out.",
         "Each route is an alternative: routes that share capacity, a good or a market lower each other's profit.",
         "Other countries may take the same goods first, especially where they have more merchant power.",
@@ -131,11 +133,11 @@ public static class Eu5BestTrades
     }
 
     /// <summary>Supply and demand weighted as in the price formula.</summary>
-    private sealed record Stock(Eu5Good Good, double Price, double Supply, double Demand, double ExportWeight, double Target, double Available, double TemporaryShare);
+    private sealed record Stock(Eu5Good Good, double Price, double Supply, double Demand, double ExportWeight, double Target, double Available, double TemporaryShare = 0, string? TemporaryCause = null, double EventSupplyShare = 0, string? EventCause = null);
 
     private sealed record Market(Eu5TradeMarket Data, string Name, Country Owner, Dictionary<string, Stock> Goods);
 
-    private sealed record Terms(Market From, Market To, Stock Source, Stock Target, bool Export, double CapacityPerUnit, double Discount, double Tariff, bool Toll)
+    private sealed record Terms(Market From, Market To, Stock Source, Stock Target, bool Export, double CapacityPerUnit, double Discount, double Tariff, double ImportTariff, bool Toll)
     {
         public Existing[] Affected { get; init; } = [];
     }
@@ -159,6 +161,7 @@ public static class Eu5BestTrades
         public double Free => free;
         public Existing[] Trades => trades;
         public double Total { get; } = free + replaceable.Sum(trade => trade.Trade.Assigned);
+        public double Idle { get; } = trades.Where(trade => trade.Trade.Moved <= 0).Sum(trade => trade.Trade.Assigned);
 
         public double Cost(double needed)
         {
@@ -166,7 +169,7 @@ public static class Eu5BestTrades
             var cost = 0d;
             foreach (var trade in replaceable)
             {
-                if (rest <= 0)
+                if (rest < Negligible)
                     break;
                 var taken = Math.Min(rest, trade.Trade.Assigned);
                 cost += taken * trade.GivenUp;
@@ -181,7 +184,7 @@ public static class Eu5BestTrades
             var rest = needed - free;
             foreach (var trade in replaceable)
             {
-                if (rest <= 1e-9)
+                if (rest < Negligible)
                     yield break;
                 var taken = Math.Min(rest, trade.Trade.Assigned);
                 yield return (trade, taken);
@@ -190,7 +193,7 @@ public static class Eu5BestTrades
         }
     }
 
-    private sealed record Candidate(Budget Budget, Terms Terms, double Volume, double Maximum, bool SupplyBound, double Gain, List<string> Unverified, List<string> Risks);
+    private sealed record Candidate(Budget Budget, Terms Terms, double Volume, string LimitedBy, double Maximum, double Gain, List<string> Unverified, List<string> Risks);
 
     private sealed class Calculation
     {
@@ -211,6 +214,7 @@ public static class Eu5BestTrades
         private readonly HashSet<(string Flag, int Giver)> granted = [];
         private readonly HashSet<int> enemies = [];
         private readonly Country player;
+        private bool outbid;
 
         public Calculation(Eu5Snapshot snapshot, Eu5World world, Eu5TradeData data, Eu5TradeRules rules, IReadOnlyDictionary<string, string> names)
         {
@@ -248,8 +252,8 @@ public static class Eu5BestTrades
             var warnings = new List<string>();
             if (!sameBuild)
                 warnings.Add($"The installed game is not known to be the build that wrote this save ({snapshot.Metadata.GameVersion}). The map is compatible, but the trade rules come from the installed build.");
-            if (snapshot.Metadata.Date == data.StartDate)
-                warnings.Add("The game has just started: prices have not settled and no trade income is recorded yet. Check again after a few months.");
+            if (MonthOf(snapshot.Metadata.Date) - MonthOf(data.StartDate) < SettlingMonths)
+                warnings.Add("The game is in its first year: prices can be far from where supply and demand lead them, so these routes are unreliable. Check again later before replacing trades.");
             if (data.Automated)
                 warnings.Add("Trade is automated, so the game may change these trades by itself.");
 
@@ -258,6 +262,8 @@ public static class Eu5BestTrades
             var existing = own.Select(trade => ExistingOf(trade, routes.GetValueOrDefault((trade.FromId, trade.ToId)))).ToArray();
             if (own.Any(trade => !routes.ContainsKey((trade.FromId, trade.ToId))))
                 warnings.Add("The save has no path for some current trades, so their estimated profit leaves out tolls.");
+            if (existing.Any(trade => trade.Trade.Moved > 0 && trade.Terms.ImportTariff > 0))
+                warnings.Add("Some current trades pay an import tariff whose cost is unknown, so their estimated profit is too high.");
             var byGood = existing.Where(trade => trade.Trade.Moved > 0 && trade.Trade.Assigned > 0).ToLookup(trade => trade.Trade.Good);
             var measured = own.Where(trade => trade.Moved > 0.1 && routes.ContainsKey((trade.FromId, trade.ToId))).ToArray();
             double? check = measured.Length == 0 ? null : Math.Round(measured.Count(trade =>
@@ -281,9 +287,11 @@ public static class Eu5BestTrades
                 snapshot.Player.Finances.IncomeBreakdown.FirstOrDefault(income => income.Name == "monthly_trade_balance") is { } crown ? Round(crown.Amount) : null,
                 check, existing.Where(trade => trade.Trade.Moved > 0 && trade.Profit < 0).OrderBy(trade => trade.Profit).Take(MaxLosing)
                     .Select(trade => Describe(trade, trade.Trade.Assigned)).ToArray());
+            if (Round(budgets.Sum(budget => budget.Idle)) is > 0 and var idle && idle >= 0.1 * budgets.Sum(budget => budget.Capacity))
+                warnings.Add(string.Create(CultureInfo.InvariantCulture, $"{idle} capacity is assigned to trades that moved nothing, often because they were set up this month. It is not used for new trades; check again after the turn of the month."));
             var capacity = budgets.OrderByDescending(budget => budget.Capacity)
-                .Select(budget => new Eu5TradeCapacity(budget.Market.Name, Round(budget.Capacity), Round(budget.Free), budget.Trades.Length, Round(budget.Trades.Sum(trade => trade.Profit)))).ToArray();
-            var model = new Eu5TradeModel(Math.Round(player.Range), defines.MonthlyPriceChange, player.Unknown, Limits);
+                .Select(budget => new Eu5TradeCapacity(budget.Market.Name, Round(budget.Capacity), Round(budget.Free), Round(budget.Idle), budget.Trades.Length, Round(budget.Trades.Sum(trade => trade.Profit)))).ToArray();
+            var model = new Eu5TradeModel(Math.Round(player.Range), player.Unknown, Limits);
 
             var excluded = new SortedDictionary<string, int>(StringComparer.Ordinal);
             var traded = own.Select(trade => (trade.FromId, trade.ToId, trade.Good)).ToHashSet();
@@ -320,6 +328,8 @@ public static class Eu5BestTrades
                     var unverified = doubts;
                     if (good.Food > 0 && from.Data.Food <= 0)
                         unverified = [.. doubts, $"{from.Name} has no food in stock, which can stop exports of food."];
+                    if (terms.ImportTariff > 0)
+                        unverified = [.. unverified, $"{NameOf(to.Owner.Id)} charges an import tariff of {Percent(terms.ImportTariff)} on this good, whose cost is unknown and left out of the profit."];
                     var affected = byGood[good.Key].Where(trade => Touches(trade.Trade, route.FromId) || Touches(trade.Trade, route.ToId)).ToArray();
                     if (Choose(budget, affected.Length > 0 ? terms with { Affected = affected } : terms, unverified) is not { } candidate)
                         continue;
@@ -334,15 +344,17 @@ public static class Eu5BestTrades
             var doubtful = ranked.Where(candidate => candidate.Unverified.Count > 0 && (open.Length == 0 || candidate.Gain > open[0].Gain)).Take(MaxUnverified).ToArray();
             var none = open.Length + doubtful.Length > 0 ? null
                 : budgets.Length == 0 ? "The country has no trade capacity in any market, so it cannot set up trades."
-                : budgets.All(budget => budget.Total < defines.MinimumCapacity) ? "There is too little trade capacity to set up a new trade."
-                : existing.Length > 0 ? "No new trade would earn more than the trades that already use the capacity."
+                : budgets.All(budget => budget.Total < defines.MinimumCapacity)
+                    ? budgets.Any(budget => budget.Idle >= defines.MinimumCapacity) ? "The trade capacity is assigned to trades that moved nothing, so it is unknown what they earn. Check again after the turn of the month."
+                    : "There is too little trade capacity to set up a new trade."
+                : outbid ? "No new trade would earn more than the trades that already use the capacity."
                 : "No reachable market offers a profitable trade now.";
             return new(none, current, capacity, warnings, open.Select(Describe).ToArray(), doubtful.Select(Describe).ToArray(), excluded, model);
         }
 
         private Candidate? Choose(Budget budget, Terms terms, List<string> unverified)
         {
-            var byCapacity = budget.Total / terms.CapacityPerUnit;
+            var byCapacity = Math.Min(budget.Total, MaxCapacity) / terms.CapacityPerUnit;
             var maximum = Math.Min(terms.Source.Available, byCapacity);
             var minimum = defines.MinimumCapacity / terms.CapacityPerUnit;
             var (volume, gain) = (0d, 0d);
@@ -361,7 +373,10 @@ public static class Eu5BestTrades
                 Try(step == Steps ? maximum : minimum * Math.Pow(ratio, step));
             Try(budget.Free / terms.CapacityPerUnit);
             if (volume == 0)
+            {
+                outbid = outbid || budget.Cost(defines.MinimumCapacity) > 0 && After(terms, minimum).Profit > 0;
                 return null;
+            }
             for (var width = volume * (ratio - 1); width > volume * 0.005; width /= 2)
             {
                 var center = volume;
@@ -370,17 +385,19 @@ public static class Eu5BestTrades
             }
 
             var risks = new List<string>();
-            if (volume * terms.CapacityPerUnit > LargeTrade)
-                risks.Add($"This trade needs more than {LargeTrade} capacity, about the largest single trade seen in saves.");
             if (terms.Target.TemporaryShare >= 0.25)
-                risks.Add($"{Percent(terms.Target.TemporaryShare)} of the demand in {terms.To.Name} comes from events or construction, which can end.");
+                risks.Add($"{Percent(terms.Target.TemporaryShare)} of the demand in {terms.To.Name} comes from {terms.Target.TemporaryCause}.");
+            if (terms.Source.EventSupplyShare >= 0.25)
+                risks.Add($"{Percent(terms.Source.EventSupplyShare)} of the goods available in {terms.From.Name} come from {terms.Source.EventCause}, which lowers the demand there.");
+            if (terms.Target is { Supply: 0, Demand: 0 })
+                risks.Add($"This good has no supply or demand in {terms.To.Name} now.");
             if (terms.From.Owner != player && terms.To.Owner != terms.From.Owner && !granted.Contains((Eu5TradeRules.TariffExemption, terms.From.Owner.Id))
                 && terms.From.Owner.Data.ExportTariffs?.GetValueOrDefault(terms.Source.Good.Key) < 0)
                 risks.Add($"{NameOf(terms.From.Owner.Id)} pays a subvention on this export; it is left out of the profit.");
-            if (terms.To.Owner != player && terms.To.Owner != terms.From.Owner && !granted.Contains((Eu5TradeRules.TariffExemption, terms.To.Owner.Id))
-                && terms.To.Owner.Data.ImportTariffs?.GetValueOrDefault(terms.Source.Good.Key) is { } import && import != 0)
-                risks.Add($"{NameOf(terms.To.Owner.Id)} has an import tariff of {Percent(import)} on this good; it is left out of the profit.");
-            return new(budget, terms, volume, maximum, terms.Source.Available <= byCapacity, gain, unverified, risks);
+            if (terms.ImportTariff < 0)
+                risks.Add($"{NameOf(terms.To.Owner.Id)} pays a subvention of {Percent(-terms.ImportTariff)} on this import; it is left out of the profit.");
+            var limit = volume < maximum * 0.99 ? "diminishingReturns" : terms.Source.Available <= byCapacity ? "supply" : budget.Total > MaxCapacity ? "tradeSize" : "capacity";
+            return new(budget, terms, volume, limit, maximum, gain, unverified, risks);
         }
 
         private double Gain(Budget budget, Terms terms, double volume)
@@ -417,7 +434,8 @@ public static class Eu5BestTrades
 
         private double Target(Eu5Good good, double supply, double demand)
         {
-            (supply, demand) = (supply + defines.PriceOffset, demand + defines.PriceOffset);
+            // Events can push demand below 0; the game then prices as if there were none.
+            (supply, demand) = (supply + defines.PriceOffset, Math.Max(0, demand) + defines.PriceOffset);
             return good.BasePrice * Math.Clamp((demand + age.Stability * supply) / (supply + age.Stability * demand), age.Stability, age.Maximum);
         }
 
@@ -444,8 +462,10 @@ public static class Eu5BestTrades
             var discount = player[export ? "export_efficiency" : "import_efficiency"] + (foreign ? from.Owner["foreign_export_from_market_efficiency"] : 0);
             var tariff = foreign && from.Owner != to.Owner && !granted.Contains((Eu5TradeRules.TariffExemption, from.Owner.Id))
                 ? Math.Max(0, from.Owner.Data.ExportTariffs?.GetValueOrDefault(source.Good.Key) ?? 0) : 0;
+            var importTariff = to.Owner != player && from.Owner != to.Owner && !granted.Contains((Eu5TradeRules.TariffExemption, to.Owner.Id))
+                ? to.Owner.Data.ImportTariffs?.GetValueOrDefault(source.Good.Key) ?? 0 : 0;
             var toll = route?.TollOwnerId is { } owner && owner != player.Id && !granted.Contains((Eu5TradeRules.TollExemption, owner));
-            return new(from, to, source, target, export, capacityPerUnit, discount, tariff, toll);
+            return new(from, to, source, target, export, capacityPerUnit, discount, tariff, importTariff, toll);
         }
 
         private Existing ExistingOf(Eu5Trade trade, Eu5TradeRoute? route)
@@ -502,21 +522,20 @@ public static class Eu5BestTrades
             var capacity = volume * terms.CapacityPerUnit;
             var money = After(terms, volume);
             var (buy, sell) = Prices(terms, volume);
-            var limit = volume < candidate.Maximum * 0.99 ? "diminishingReturns" : candidate.SupplyBound ? "supply" : "capacity";
             var minimum = defines.MinimumCapacity / terms.CapacityPerUnit;
             var volumes = new[] { volume / 2, volume, volume * 1.5, candidate.Maximum }.Where(other => other >= minimum - 1e-9 && other <= candidate.Maximum + 1e-9)
                 .DistinctBy(Round).Order().Select(other => new Eu5TradeVolume(Round(other), Round(other * terms.CapacityPerUnit), Round(After(terms, other).Profit), Round(Gain(budget, terms, other)))).ToArray();
             return new(terms.Source.Good.Name, terms.From.Name, terms.To.Name, candidate.Unverified.Count > 0 ? "unverified" : "open", candidate.Unverified,
-                terms.Export ? "export" : "import", Round(volume), Round(terms.Source.Available), limit, Round(capacity), Round(terms.CapacityPerUnit),
+                terms.Export ? "export" : "import", Round(volume), Round(terms.Source.Available), candidate.LimitedBy, Round(capacity), Round(terms.CapacityPerUnit),
                 Round(candidate.Gain), Round(money.Profit), Round(MoneyOf(terms, volume, capacity, terms.Source.Price, terms.Target.Price).Profit), Round(EffectOnOwnTrades(budget, terms, volume)),
                 new(Round(money.Buy), Round(money.Sell), Round(money.Maintenance), Round(money.Toll), Round(money.Tariff)),
                 new(Round(terms.Source.Price), Round(buy)), new(Round(terms.Target.Price), Round(sell)),
                 Replaced(budget.Taken(capacity).ToArray()), volumes, candidate.Risks);
         }
 
-        private Eu5ReplacedTrades? Replaced((Existing Trade, double Taken)[] taken) => taken.Length == 0 ? null : new(taken.Length,
+        private Eu5ReplacedTrades? Replaced((Existing Trade, double Taken)[] taken) => taken.Length == 0 ? null : new(
             Round(taken.Sum(entry => entry.Taken)), Round(taken.Sum(entry => entry.Taken * entry.Trade.GivenUp)),
-            taken.Take(MaxReplaced).Select(entry => Describe(entry.Trade, entry.Taken)).ToArray(), Math.Max(0, taken.Length - MaxReplaced));
+            taken.Select(entry => Describe(entry.Trade, entry.Taken)).ToArray());
 
         private Eu5ExistingTrade Describe(Existing trade, double capacity) => new(GoodOf(trade.Trade.Good).Name,
             markets[trade.Trade.FromId].Name, markets[trade.Trade.ToId].Name, Round(capacity), Round(trade.Trade.Assigned > 0 ? capacity * trade.PerCapacity : trade.Profit));
@@ -558,6 +577,8 @@ public static class Eu5BestTrades
             var owner = CountryOf(market.OwnerId);
             var impact = 1 + owner["export_impact_on_demand"];
             var location = world.LocationNames[market.CenterId - 1];
+            var events = (market.EventDemands ?? []).SelectMany(added => (rules.Demands.GetValueOrDefault(added.Type)
+                ?? throw new Eu5InstallException($"The installed game has no goods demand '{added.Type}'.")).Keys.Select(good => (Good: good, added.Months))).ToLookup(added => added.Good, added => added.Months);
             return new(market, names.GetValueOrDefault(location, location), owner, market.Goods.ToDictionary(stock => stock.Good, stock =>
             {
                 var good = GoodOf(stock.Good);
@@ -575,16 +596,31 @@ public static class Eu5BestTrades
                     _ => 1
                 });
                 var total = demands.Values.Sum();
-                return new Stock(good, stock.Price ?? good.BasePrice, supply, demand, defines.TradeDemandWeight * impact, Target(good, supply, demand),
-                    Math.Max(0, Math.Min(stock.AllowedExport, stock.Possible - demands.GetValueOrDefault("Trade"))),
-                    total > 0 ? (demands.GetValueOrDefault("Temporary") + demands.GetValueOrDefault("Construction")) / total : 0);
+                var available = Math.Max(0, Math.Min(stock.AllowedExport, stock.Possible - demands.GetValueOrDefault("Trade")));
+                var (added, built) = (demands.GetValueOrDefault("Temporary"), demands.GetValueOrDefault("Construction"));
+                string? origin = null;
+                if (added != 0)
+                {
+                    var left = events[good.Key].Where(months => months >= 0).ToArray();
+                    if (left.Length > 0)
+                        origin = $"an event with {Months(left.Min())} left";
+                    else if (events.Contains(good.Key))
+                        added = 0;
+                    else
+                        origin = "an event of unknown length";
+                }
+
+                var cause = added > 0 ? built > 0 ? $"construction and {origin}" : origin : "construction, which can end";
+
+                return new Stock(good, stock.Price ?? good.BasePrice, supply, demand, defines.TradeDemandWeight * impact, Target(good, supply, demand), available,
+                    total > 0 ? (Math.Max(0, added) + built) / total : 0, cause, available > 0 && added < 0 ? Math.Min(1, -added / available) : 0, origin);
             }));
         }
 
         private Stock StockOf(Market market, Eu5Good good)
         {
             if (!market.Goods.TryGetValue(good.Key, out var stock))
-                market.Goods[good.Key] = stock = new(good, good.BasePrice, 0, 0, defines.TradeDemandWeight * (1 + market.Owner["export_impact_on_demand"]), Target(good, 0, 0), 0, 0);
+                market.Goods[good.Key] = stock = new(good, good.BasePrice, 0, 0, defines.TradeDemandWeight * (1 + market.Owner["export_impact_on_demand"]), Target(good, 0, 0), 0);
             return stock;
         }
 
@@ -599,7 +635,13 @@ public static class Eu5BestTrades
 
     private static bool Touches(Eu5Trade trade, int market) => trade.FromId == market || trade.ToId == market;
 
+    private static int MonthOf(string date) => date.Split('.') is [var year, var month, _, ..]
+        ? int.Parse(year, CultureInfo.InvariantCulture) * 12 + int.Parse(month, CultureInfo.InvariantCulture)
+        : throw new InvalidDataException($"Expected a date, got '{date}'.");
+
+    private static string Months(int months) => months == 1 ? "1 month" : string.Create(CultureInfo.InvariantCulture, $"{months} months");
+
     private static string Percent(double share) => string.Create(CultureInfo.InvariantCulture, $"{share * 100:0}%");
 
-    private static double Round(double value) => Math.Round(value, 2);
+    private static double Round(double value) => Math.Round(value, 2) + 0d;
 }

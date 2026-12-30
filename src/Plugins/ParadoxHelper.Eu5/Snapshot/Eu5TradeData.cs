@@ -23,6 +23,7 @@ public sealed record Eu5TradeData(
 /// <param name="Food">Food in stock.</param>
 /// <param name="Discovered">The player knows the center location.</param>
 /// <param name="Goods">Goods that have a price, supply, demand or an exportable amount; the others are at their base price.</param>
+/// <param name="EventDemands">Demand that events added to the market; its amounts are the <c>Temporary</c> demand of the goods.</param>
 public sealed record Eu5TradeMarket(
     int Id,
     int CenterId,
@@ -31,7 +32,12 @@ public sealed record Eu5TradeMarket(
     bool Discovered,
     IReadOnlyList<Eu5Merchant> Merchants,
     IReadOnlyList<Eu5MarketGood> Goods,
-    string? Dialect = null);
+    string? Dialect = null,
+    IReadOnlyList<Eu5EventDemand>? EventDemands = null);
+
+/// <param name="Type">Entry of the game's <c>goods_demand</c> folder, which names the goods.</param>
+/// <param name="Months">Months left; negative when there is no end date.</param>
+public sealed record Eu5EventDemand(string Type, int Months);
 
 /// <param name="Capacity">Trade capacity of the country in the market; <paramref name="Used"/> is assigned to trades.</param>
 public sealed record Eu5Merchant(

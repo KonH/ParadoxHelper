@@ -46,7 +46,7 @@ public sealed class Eu5BestTradesTests : IDisposable
         Assert.Equal(0.25, silk.Breakdown.Maintenance);
         Assert.Null(silk.Replaces);
         Assert.Empty(silk.Risks);
-        Assert.Equal(new Eu5TradeCapacity("home_1", 10, 10, 0, 0), Assert.Single(report.Markets));
+        Assert.Equal(new Eu5TradeCapacity("home_1", 10, 10, 0, 0, 0), Assert.Single(report.Markets));
     }
 
     [Fact]
@@ -80,6 +80,50 @@ public sealed class Eu5BestTradesTests : IDisposable
         static double Target(double s, double d) => (d + 1 + 0.1 * (s + 1)) / (s + 1 + 0.1 * (d + 1));
         Assert.Equal(2 * Target(20, 10 + 0.75 * route.Volume) / Target(20, 10), route.BuyPrice.After, 0.02);
         Assert.Equal(3 * Target(5 + 0.75 * route.Volume, 10) / Target(5, 10), route.SellPrice.After, 0.02);
+    }
+
+    [Fact]
+    public void Negative_demand_counts_as_none_and_supply_from_an_event_is_a_risk()
+    {
+        goods[0].Add("iron={ price=2 demanded={ Temporary=-20 Pops=2 } possible=18 allowed_export_amount=18 }");
+        goods[1].Add(Stock("iron", 6, 0));
+
+        var route = Assert.Single(Compute().Routes);
+
+        // Demand -18 counts as 0 until exports exceed it.
+        Assert.Equal((10, 2), (route.Volume, route.BuyPrice.After));
+        goods[0][0] = "iron={ price=2 demanded={ Temporary=-5 Pops=2 } possible=6 allowed_export_amount=6 }";
+        route = Assert.Single(Compute().Routes);
+        static double Target(double d) => (Math.Max(0, d) + 1.1) / (1 + 0.1 * (Math.Max(0, d) + 1));
+        Assert.True(route.BuyPrice.After > 2);
+        Assert.Equal(2 * Target(-3 + 0.75 * route.Volume) / Target(0), route.BuyPrice.After, 0.02);
+        Assert.Contains("83% of the goods available in home_1", Assert.Single(route.Risks));
+    }
+
+    [Fact]
+    public void A_trade_stops_at_the_largest_size_seen_and_names_every_replaced_trade()
+    {
+        merchants[0] = Merchant(100, 100);
+        routes.Add(Route(0, 2));
+        Offer("iron", 2, 6, 100);
+        Offer("wheat", 1, 1.5, 0, to: 2);
+        for (var i = 0; i < 20; i++)
+            trades.Add(Trade(0, 0, 2, "wheat", 5));
+
+        var route = Assert.Single(Compute().Routes);
+
+        Assert.Equal((50, "tradeSize"), (route.Capacity, route.LimitedBy));
+        Assert.Equal(10, route.Replaces!.Trades.Count);
+        Assert.Equal(50, route.Replaces.Trades.Sum(trade => trade.Capacity));
+    }
+
+    [Fact]
+    public void The_price_effect_is_presented_as_a_worst_case()
+    {
+        var limits = Compute().Model!.Limits;
+
+        Assert.Contains(limits, limit => limit.Contains("worst case"));
+        Assert.Contains(limits, limit => limit.Contains("backtest") && limit.Contains("Novgorod"));
     }
 
     [Fact]
@@ -131,7 +175,7 @@ public sealed class Eu5BestTradesTests : IDisposable
     public void Harm_to_own_trades_of_the_same_good_lowers_the_gain()
     {
         routes.Add(Route(0, 2));
-        goods[0].Add("iron={ price=2 supplied={ Production=40 } demanded={ Pops=20 Trade=10 } possible=20 allowed_export_amount=10 }");
+        goods[0].Add("iron={ price=2 supplied={ Production=40 } demanded={ Pops=20 Trade=10 } possible=20 allowed_export_amount=20 }");
         goods[1].Add(Stock("iron", 4, 0));
         goods[2].Add(Stock("iron", 4, 0));
         trades.Add(Trade(0, 0, 2, "iron", 10));
@@ -139,6 +183,7 @@ public sealed class Eu5BestTradesTests : IDisposable
 
         var route = Assert.Single(Compute().Routes);
 
+        Assert.Equal(10, route.Available);
         Assert.True(route.EffectOnOwnTrades < -0.5);
         Assert.Equal(route.Profit + route.EffectOnOwnTrades, route.Gain, 0.02);
 
@@ -259,6 +304,16 @@ public sealed class Eu5BestTradesTests : IDisposable
         Assert.Equal(("Nearburg", "unverified"), (doubtful.To, doubtful.Access));
         Assert.Contains("Foeland, an enemy", Assert.Single(doubtful.Unverified));
 
+        wars = $"1={{ war_name=\"War\" all={{ {Participant(Foe, "Attacker")} {Participant(Plr, "Defender")} }} }}";
+        Assert.Contains("Foeland, an enemy", Assert.Single(Assert.Single(Compute().UnverifiedRoutes).Unverified));
+        goods[2][0] = Stock("iron", 7, 0);
+        Assert.Empty(Compute().UnverifiedRoutes);
+        goods[2][0] = Stock("iron", 3, 0);
+
+        routes[0] = Route(0, 1, through: Far);
+        wars = $"1={{ war_name=\"War\" all={{ {Participant(Plr, "Attacker")} {Participant(Oth, "Defender")} }} }}";
+        Assert.Contains("usual path crosses OTH, an enemy", Assert.Single(Assert.Single(Compute().UnverifiedRoutes).Unverified));
+
         wars = "";
         routes[0] = Route(0, 1, through: Far);
         diplomacy.Add(Link("scripted_oneway", Oth, Plr, "embargo_nation"));
@@ -283,28 +338,137 @@ public sealed class Eu5BestTradesTests : IDisposable
         Assert.Empty(report.Routes);
         Assert.Null(report.NoTrade);
         var route = Assert.Single(report.UnverifiedRoutes);
-        Assert.Contains("no food in stock", Assert.Single(route.Unverified));
+        Assert.Contains("no food in stock", route.Unverified[0]);
         Assert.Contains(route.Risks, risk => risk.StartsWith("60% of the demand", StringComparison.Ordinal));
-        Assert.Contains(route.Risks, risk => risk.Contains("import tariff of 10%"));
+        Assert.Contains(route.Unverified.Skip(1), doubt => doubt.Contains("import tariff of 10%"));
+    }
 
-        merchants[0] = Merchant(100);
-        Offer("iron", 2, 4, 80);
-        Assert.Contains("more than 50 capacity", Assert.Single(Assert.Single(Compute().Routes).Risks));
+    [Fact]
+    public void Event_demand_is_a_risk_only_while_it_has_an_end()
+    {
+        goods[0].Add(Stock("iron", 2, 2));
+        goods[1].Add("iron={ price=4 supplied={ Production=100000 } demanded={ Temporary=60000 Pops=40000 } }");
+        food[1] = "food=100 temporary={ { type=boom scale_with_pop=0.01 months=15 } }";
+        Assert.Equal("60% of the demand in Nearburg comes from an event with 15 months left.", Assert.Single(Assert.Single(Compute().Routes).Risks));
+
+        food[1] = "food=100 temporary={ { type=boom months=-1 } }";
+        Assert.Empty(Assert.Single(Compute().Routes).Risks);
+
+        goods[1][0] = "iron={ price=4 supplied={ Production=100000 } demanded={ Construction=30000 Pops=70000 } }";
+        Assert.Contains("30% of the demand in Nearburg comes from construction", Assert.Single(Assert.Single(Compute().Routes).Risks));
+
+        goods[1].Clear();
+        goods[0][0] = Stock("iron", 1, 2);
+        Assert.Contains("no supply or demand in Nearburg", Assert.Single(Assert.Single(Compute().Routes).Risks));
+
+        food[1] = "temporary={ { type=gone months=3 } }";
+        Assert.Contains("gone", Assert.Throws<Eu5InstallException>(() => Compute()).Message);
+    }
+
+    [Fact]
+    public void Import_tariffs_of_unknown_cost_make_a_route_unverified()
+    {
+        routes.Add(Route(0, 2));
+        Offer("iron", 2, 6, 2);
+        goods[2].Add(Stock("iron", 4, 0));
+        countries[Foe] = "goods_import_tariffs={ iron=0.2 }";
+
+        var report = Compute();
+
+        Assert.Equal("Midtown", Assert.Single(report.Routes).To);
+        Assert.Contains("import tariff of 20%", Assert.Single(Assert.Single(report.UnverifiedRoutes).Unverified));
+
+        countries[Foe] = "goods_import_tariffs={ iron=-0.2 }";
+        Assert.Contains("subvention of 20%", Assert.Single(Assert.Single(Compute().Routes).Risks));
+
+        countries[Foe] = "goods_import_tariffs={ iron=0.2 }";
+        trades.Add(Trade(0, 0, 1, "iron", 1));
+        report = Compute();
+        Assert.Contains(report.Warnings, warning => warning.Contains("import tariff"));
+        Assert.Empty(report.UnverifiedRoutes);
+        Assert.Equal("Midtown", Assert.Single(report.Routes).To);
+    }
+
+    [Fact]
+    public void Own_tariffs_and_tolls_cost_nothing_and_bans_spare_domestic_trade()
+    {
+        routes[0] = Route(0, 1, toll: Home);
+        countries[Plr] = "goods_export_tariffs={ iron=0.5 } " + Law("quota_policy");
+        Offer("iron", 2, 4, 2);
+        Offer("silk", 4, 6, 2);
+
+        var report = Compute();
+
+        var route = Assert.Single(report.Routes);
+        Assert.Equal((0, 0), (route.Breakdown.Toll, route.Breakdown.Tariff));
+        Assert.Equal(1, report.Excluded["exportBan"]);
+        Assert.Equal(2, Compute(save => save.Replace($"{Near}={{ owner={Foe} }}", $"{Near}={{ owner={Plr} }}")).Routes.Count);
+    }
+
+    [Fact]
+    public void Current_imports_are_priced_as_imports()
+    {
+        routes[0] = Route(1, 0);
+        countries[Plr] = "researched_advances={ merchant_advance=yes }";
+        Offer("iron", 2, 4, 2, from: 1, to: 0);
+        trades.Add(Trade(0, 1, 0, "iron", 2));
+
+        var report = Compute();
+
+        Assert.Empty(report.Routes);
+        // 8 - 4 * 0.8 - 0.5.
+        Assert.Equal(4.3, report.Current!.EstimatedProfit);
+        Assert.Contains("No reachable market", report.NoTrade);
+    }
+
+    [Fact]
+    public void Prices_stay_within_their_limits_and_traded_goods_weigh_less()
+    {
+        goods[0].Add(Stock("iron", 2, 2));
+        goods[1].Add("iron={ price=6 demanded={ Pops=100 } }");
+        Assert.Equal(6, Assert.Single(Compute().Routes).SellPrice.After);
+
+        goods[1][0] = "iron={ price=4 supplied={ Trade=8 } demanded={ Pops=10 } }";
+        static double Target(double s, double d) => (d + 1 + 0.1 * (s + 1)) / (s + 1 + 0.1 * (d + 1));
+        Assert.Equal(4 * Target(0.75 * 10, 10) / Target(0.75 * 8, 10), Assert.Single(Compute().Routes).SellPrice.After, 0.01);
+    }
+
+    [Fact]
+    public void Idle_trades_are_shown_and_negligible_replacements_are_left_out()
+    {
+        merchants[0] = Merchant(2, 2);
+        routes.Add(Route(0, 2));
+        Offer("iron", 2, 4, 2);
+        Offer("wheat", 1, 2, 0, to: 2);
+        trades.Add(Trade(0, 0, 2, "wheat", 2, moved: 0, used: 0));
+
+        var report = Compute();
+
+        Assert.Equal(2, Assert.Single(report.Markets).Idle);
+        Assert.Contains(report.Warnings, warning => warning.Contains("moved nothing"));
+        Assert.Contains("moved nothing", report.NoTrade);
+
+        merchants[0] = Merchant(3, 1.001);
+        trades[0] = Trade(0, 0, 2, "wheat", 1.001);
+        Assert.Null(Assert.Single(Compute().Routes).Replaces);
     }
 
     [Fact]
     public void A_country_without_capacity_gets_a_clear_answer()
     {
         merchants.Clear();
-        date = "1337.4.1";
+        date = "1337.9.1";
         countries[Plr] = "automated_systems={ Trade }";
 
         var report = Compute();
 
         Assert.Contains("no trade capacity", report.NoTrade);
         Assert.Null(report.Current!.CrownIncome);
-        Assert.Contains(report.Warnings, warning => warning.Contains("just started"));
+        Assert.Contains(report.Warnings, warning => warning.Contains("first year"));
         Assert.Contains(report.Warnings, warning => warning.Contains("automated"));
+
+        date = "1338.4.1";
+        Assert.DoesNotContain(Compute().Warnings, warning => warning.Contains("first year"));
     }
 
     [Fact]

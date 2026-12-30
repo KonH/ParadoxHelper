@@ -50,8 +50,11 @@ public sealed class RealTradeTests(ITestOutputHelper output) : IDisposable
             Assert.NotEmpty(world.Trade.Markets);
             Assert.NotNull(report.Current);
             Assert.True(report.Current.CapacityCheck is null or >= 0.9);
-            Assert.True(report.Routes.Count + report.UnverifiedRoutes.Count > 0 || report.NoTrade is not null);
-            Assert.All(report.Routes, route => Assert.True(route is { Gain: > 0, Profit: > 0, Access: "open" } && route.Volume <= route.Available));
+            Assert.Equal(report.Routes.Count + report.UnverifiedRoutes.Count == 0, report.NoTrade is not null);
+            if (report.Current.Trades >= 5)
+                Assert.NotEmpty(report.Routes);
+            Assert.All(report.Routes, route => Assert.True(route is { Gain: > 0, Profit: > 0, Access: "open", Capacity: <= 50 } && route.Volume <= route.Available
+                && route.BuyPrice.After >= route.BuyPrice.Now && route.SellPrice.After <= route.SellPrice.Now));
             Assert.All(report.UnverifiedRoutes, route => Assert.True(route is { Access: "unverified", Unverified.Count: > 0 }));
             if (report.Current.CrownIncome > 0)
                 Assert.InRange(report.Current.EstimatedProfit, report.Current.CrownIncome.Value * 0.8, report.Current.CrownIncome.Value * 10);

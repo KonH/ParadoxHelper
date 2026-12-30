@@ -15,7 +15,6 @@ public sealed record Eu5TradeDefines(
     double RouteCostMultiplier,
     double Maintenance,
     double TollFactor,
-    double MonthlyPriceChange,
     double TradeSupplyWeight,
     double TradeDemandWeight,
     double BurgherSupplyWeight,
@@ -33,13 +32,15 @@ public sealed record Eu5TradeModifier(string Key, double Value, string? LeaderOf
 /// <param name="Modifiers">By source, named as in <c>Eu5TradeData.SourceNames</c>.</param>
 /// <param name="RuleModifiers">Static modifiers that a game rule setting applies, with their audience: <c>player</c>, <c>ai</c> or <c>all</c>.</param>
 /// <param name="Flags">Yes/no rules of scripted relations, organizations and subject types, such as <c>embargo</c>, by type.</param>
+/// <param name="Demands">Amounts by good of each <c>goods_demand</c> entry, such as the demand that an event adds to a market.</param>
 public sealed record Eu5TradeRules(
     Eu5TradeDefines Defines,
     IReadOnlyDictionary<string, Eu5Good> Goods,
     IReadOnlyDictionary<string, Eu5AgePrices> Ages,
     IReadOnlyDictionary<string, IReadOnlyList<Eu5TradeModifier>> Modifiers,
     IReadOnlyDictionary<string, IReadOnlyList<(string Audience, string Modifier)>> RuleModifiers,
-    IReadOnlyDictionary<string, IReadOnlySet<string>> Flags)
+    IReadOnlyDictionary<string, IReadOnlySet<string>> Flags,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Demands)
 {
     public const string Embargo = "embargo";
     public const string TariffExemption = "is_exempt_from_import_tariff";
@@ -51,6 +52,7 @@ public sealed record Eu5TradeRules(
     public const string ImportBan = "ban_imports_of_";
 
     private const string GoodsFolder = "in_game/common/goods";
+    private const string DemandsFolder = "in_game/common/goods_demand";
     private const string AgeFolder = "in_game/common/age";
     private const string LawsFolder = "in_game/common/laws";
     private const string RulesFolder = "main_menu/common/game_rules";
@@ -84,7 +86,7 @@ public sealed record Eu5TradeRules(
     ];
 
     private static IEnumerable<string> Folders => Sources.Select(source => source.Folder)
-        .Concat([GoodsFolder, LawsFolder, RulesFolder, RelationsFolder, OrganizationsFolder]).Distinct();
+        .Concat([GoodsFolder, DemandsFolder, LawsFolder, RulesFolder, RelationsFolder, OrganizationsFolder]).Distinct();
 
     internal static IEnumerable<FileInfo> Files(Eu5Install install) => Folders.SelectMany(install.ScriptFiles);
 
@@ -140,15 +142,20 @@ public sealed record Eu5TradeRules(
             if (FlagKeys.Where(flag => Scalar(entry.Value, flag) == "yes").ToHashSet() is { Count: > 0 } set)
                 flags[entry.Key!] = set;
 
+        var demands = new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.Ordinal);
+        foreach (var (key, demand) in folders[DemandsFolder].Select(pair => (pair.Key!, pair.Value)))
+            demands[key] = demand.Pairs.Where(pair => pair.Key is { } good && goods.ContainsKey(good))
+                .ToDictionary(pair => pair.Key!, pair => Number(Text(pair.Value, pair.Key!), $"{key} {pair.Key}"));
+
         var defines = Eu5ScriptFile.Read(install.DefinesPath).SelectMany(section => section.Value.Pairs).ToLookup(pair => pair.Key);
         double Define(string key) => defines[key].ToArray() is [{ Value.Kind: ClausewitzNodeKind.Scalar } pair]
             && double.TryParse(pair.Value.Scalar, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0
                 ? value : throw new Eu5InstallException($"'{key}' is not a single positive number in '{install.DefinesPath}'.");
         return new(new(Define("MERCHANT_DISTANCE_COST_DIVISOR"), Define("MERCHANT_ROUTE_COST_MULTIPLIER"), Define("MERCHANT_MAINTENANCE_COST"),
-                Define("SOUND_TOLL_FACTOR"), Define("MONTHLY_PRICE_CHANGE"), Define("TRADE_IMPACT_ON_SUPPLY_SCALE"), Define("TRADE_IMPACT_ON_DEMAND_SCALE"),
+                Define("SOUND_TOLL_FACTOR"), Define("TRADE_IMPACT_ON_SUPPLY_SCALE"), Define("TRADE_IMPACT_ON_DEMAND_SCALE"),
                 Define("BURGHER_TRADE_IMPACT_ON_SUPPLY_SCALE"), Define("BURGHER_TRADE_IMPACT_ON_DEMAND_SCALE"),
                 Define("SUPPLY_AND_DEMAND_STABILITY_OFFSET_CONSTANT"), Define("TRADE_ORDER_MIN_TRADE_CAPACITY")),
-            goods, ages, modifiers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Eu5TradeModifier>)pair.Value, StringComparer.Ordinal), ruleModifiers, flags);
+            goods, ages, modifiers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Eu5TradeModifier>)pair.Value, StringComparer.Ordinal), ruleModifiers, flags, demands);
 
         double? Value(ClausewitzNode node, string key) => Scalar(node, key) is { } text ? Number(text, key) : null;
 
