@@ -33,7 +33,7 @@ tests/
 
 App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin output ship in one folder (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
 
-The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build; fix it by referencing the MCP version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
+The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build, and so does a plugin library newer than the App copy it would load; fix it by referencing the newer version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
 

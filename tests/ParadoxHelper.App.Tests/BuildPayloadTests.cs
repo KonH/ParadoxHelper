@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security;
@@ -52,6 +53,38 @@ public sealed class BuildPayloadTests : IDisposable
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("MCP payload collision", result.Log);
         Assert.Equal("payload", File.ReadAllText(Path.Combine(output, name)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PluginMayNotNeedANewerSharedLibraryThanTheAppShips(bool pluginIsNewer)
+    {
+        Directory.CreateDirectory(Path.Combine(scratch, "host"));
+        Directory.CreateDirectory(Path.Combine(scratch, "plugin"));
+        var older = typeof(object).Assembly.Location;
+        var newer = typeof(JsonSerializer).Assembly.Location;
+        Assert.True(FileVersionInfo.GetVersionInfo(newer).FileMajorPart > FileVersionInfo.GetVersionInfo(older).FileMajorPart);
+        File.Copy(pluginIsNewer ? older : newer, Path.Combine(scratch, "host", "Shared.dll"));
+        File.Copy(pluginIsNewer ? newer : older, Path.Combine(scratch, "plugin", "Shared.dll"));
+        var task = SecurityElement.Escape(Path.Combine(Repository, "src", "ParadoxHelper.App", "ShellPayloadTask.targets"));
+        var project = Path.Combine(scratch, "plugin.proj");
+        File.WriteAllText(project, $"""
+            <Project DefaultTargets="Build">
+              <Import Project="{task}" />
+              <ItemGroup>
+                <Host Include="host/Shared.dll"><RelativePath>Shared.dll</RelativePath></Host>
+                <Payload Include="plugin/Shared.dll"><RelativePath>plugins/eu5/Shared.dll</RelativePath></Payload>
+              </ItemGroup>
+              <Target Name="Build">
+                <CopyShellPayload Files="@(Payload)" HostFiles="@(Host)" DestinationDirectory="output" ManifestDirectory="manifests" />
+              </Target>
+            </Project>
+            """);
+        var result = await RunAsync(scratch, "dotnet", "msbuild", project, "-nologo", "-v:quiet");
+        Assert.Equal(pluginIsNewer, result.ExitCode != 0);
+        Assert.Equal(pluginIsNewer, result.Log.Contains("newer than the App copy", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(scratch, "output", "plugins", "eu5", "Shared.dll")));
     }
 
     [Fact]
@@ -147,12 +180,12 @@ public sealed class BuildPayloadTests : IDisposable
         ZipFile.ExtractToDirectory(Path.Combine(artifacts, "ParadoxHelper-win-x64.zip"), app);
         Assert.DoesNotContain(FilesUnder(app), path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase));
 
-        var environment = EnvironmentWithoutDotnet();
+        var environment = EnvironmentWithoutInstalledTools();
         await AssertMcpServerReadsReferenceSave(Path.Combine(app, "ParadoxHelper.Mcp.exe"), environment);
         await AssertAppShowsWindowWithPlugins(app, environment);
     }
 
-    private Dictionary<string, string?> EnvironmentWithoutDotnet()
+    private Dictionary<string, string?> EnvironmentWithoutInstalledTools()
     {
         var emptyDotnet = Path.Combine(scratch, "empty-dotnet");
         var game = Path.Combine(scratch, "eu5");
@@ -161,12 +194,16 @@ public sealed class BuildPayloadTests : IDisposable
         var save = Path.Combine(Repository, "tests", "ParadoxHelper.Eu5.Tests", "Saves", "Fixtures", "reference.eu5");
         Assert.True(new FileInfo(save).Length > 1024, "Reference save is a Git LFS pointer. Run 'git lfs pull'.");
         File.Copy(save, Path.Combine(game, "save games", "reference.eu5"));
+        // Diagnostics looks for claude.exe on PATH first; an empty file there keeps it away from an installed Claude Code.
+        var noClaude = Path.Combine(scratch, "no-claude");
+        Directory.CreateDirectory(noClaude);
+        File.WriteAllBytes(Path.Combine(noClaude, "claude.exe"), []);
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         return new()
         {
             ["DOTNET_ROOT"] = emptyDotnet,
             ["DOTNET_ROOT_X64"] = emptyDotnet,
-            ["PATH"] = $"{system};{Path.GetDirectoryName(system)}",
+            ["PATH"] = $"{noClaude};{system};{Path.GetDirectoryName(system)}",
             ["PARADOX_HELPER_DATA_DIR"] = Path.Combine(scratch, "data"),
             ["PARADOX_HELPER_EU5_DIR"] = game
         };
@@ -211,9 +248,18 @@ public sealed class BuildPayloadTests : IDisposable
             {
                 Assert.False(process.HasExited, "ParadoxHelper.exe exited during startup.");
                 process.Refresh();
-                var modules = process.Modules.Cast<ProcessModule>().Select(module => module.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var missing = expected.Where(path => !modules.Contains(path)).ToArray();
-                if (process.MainWindowHandle != 0 && missing.Length == 0) return;
+                var missing = expected;
+                if (process.MainWindowHandle != 0)
+                {
+                    try
+                    {
+                        var modules = process.Modules.Cast<ProcessModule>().Select(module => module.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        missing = expected.Where(path => !modules.Contains(path)).ToArray();
+                    }
+                    // Windows fails the enumeration while the process is still loading modules.
+                    catch (Win32Exception) when (DateTime.UtcNow < deadline) { }
+                    if (missing.Length == 0) return;
+                }
                 Assert.True(DateTime.UtcNow < deadline, $"No window or modules not loaded: {string.Join(", ", missing)}");
                 await Task.Delay(200);
             }
