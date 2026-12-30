@@ -169,7 +169,7 @@ public sealed class PluginTests : IDisposable
             {"type":"system","subtype":"notice"}
             {"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"default","resolvedModel":"claude-b","displayName":"Default (recommended)","supportedEffortLevels":["low","high"]},{"value":"a","resolvedModel":"claude-a","displayName":"A","supportedEffortLevels":["max"]},{"value":"b","resolvedModel":"claude-b","displayName":"B"}]}}}
             """);
-        File.WriteAllText(executable, "@echo off\r\nset /p request=\r\n> \"%~dp0request.txt\" echo %request%\r\ntype \"%~dp0response.jsonl\"\r\n");
+        File.WriteAllText(executable, "@echo off\r\nset /p request=\r\n> \"%~dp0request.txt\" echo %request%\r\n> \"%~dp0args.txt\" echo %*\r\ntype \"%~dp0response.jsonl\"\r\n");
         var catalog = await new ClaudeAgentPlugin(executable, null).ListModelsAsync(CancellationToken.None);
         Assert.Equal("B", catalog.Default.DisplayName);
         Assert.Equal(["low", "high"], catalog.Default.Efforts);
@@ -177,6 +177,8 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(["max"], catalog.Models[0].Efforts);
         Assert.Empty(catalog.Models[1].Efforts);
         Assert.Contains("\"subtype\":\"initialize\"", File.ReadAllText(Path.Combine(root, "request.txt")));
+        Assert.Equal("-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --tools \"\" " +
+            "--setting-sources project --no-session-persistence", File.ReadAllText(Path.Combine(root, "args.txt")).Trim());
         File.WriteAllText(response, "");
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
             new ClaudeAgentPlugin(executable, null).ListModelsAsync(CancellationToken.None));

@@ -28,7 +28,6 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? turnCancellation;
     private IAgentSession? session;
-    private string? sessionAgentId;
     private SessionSetup? sessionSetup;
     private TaskCompletionSource? turnCompleted;
     private bool disposed;
@@ -224,39 +223,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         IsBusy = true;
         try
         {
-            var agent = SelectedAgent ?? throw new InvalidOperationException(
-                directory.Entries.Count > 0 && directory.Entries.All(entry => entry.Availability == AgentAvailability.Unavailable)
-                    ? AgentNotice : "Choose an agent plugin first.");
-            if (sessionAgentId != agent.Id) await CloseSessionAsync();
-            if (session is null)
-            {
-                if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                    throw new InvalidDataException("Agent plugin id must be a directory name.");
-                var entry = directory.Find(agent.Id) ?? throw new InvalidOperationException($"{agent.DisplayName} is not installed.");
-                await entry.Checked.WaitAsync(cancellation.Token);
-                if (entry.Availability != AgentAvailability.Available) throw new InvalidOperationException(Unavailable(entry));
-                var choice = Choice;
-                if (choice.Model is not null || choice.Effort is not null)
-                {
-                    await entry.Loaded.WaitAsync(cancellation.Token);
-                    if (entry.Catalog is null)
-                        throw new InvalidOperationException($"Cannot verify the saved model and effort. " +
-                            (entry.CatalogError ?? $"{entry.DisplayName} offers no model choice.") + " Pick the defaults or check again.");
-                    if (ChoiceProblem(entry, choice) is { } problem) throw new InvalidOperationException(problem);
-                }
-                var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspace");
-                Directory.CreateDirectory(workspace);
-                var languageCode = settings.Current?.AgentLanguage;
-                var language = AgentLanguage.FromCode(languageCode);
-                session = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
-                    { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellation.Token);
-                sessionAgentId = agent.Id;
-                var model = choice.Model is null ? "default model" : ModelName(entry, choice.Model);
-                sessionSetup = new(agent.Id, choice, languageCode,
-                    $"{agent.DisplayName} · {model} · {(choice.Effort is null ? "default effort" : "effort " + choice.Effort)} · " +
-                    $"{(languageCode is null ? "language: auto" : language.DisplayName)}");
-                RefreshPickers();
-            }
+            // A running session keeps its agent; a changed choice waits for New session.
+            session ??= await StartSessionAsync(cancellation.Token);
             ChatLine? assistant = null;
             await foreach (var item in session.SendAsync(prompt, cancellation.Token))
             {
@@ -289,6 +257,40 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    private async Task<IAgentSession> StartSessionAsync(CancellationToken cancellationToken)
+    {
+        var agent = SelectedAgent ?? throw new InvalidOperationException(
+            directory.Entries.Count > 0 && directory.Entries.All(entry => entry.Availability == AgentAvailability.Unavailable)
+                ? AgentNotice : "Choose an agent plugin first.");
+        if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new InvalidDataException("Agent plugin id must be a directory name.");
+        // Read the whole choice before waiting: the pickers may change meanwhile.
+        var choice = Choice;
+        var languageCode = settings.Current?.AgentLanguage;
+        var language = AgentLanguage.FromCode(languageCode);
+        var entry = directory.Find(agent.Id) ?? throw new InvalidOperationException($"{agent.DisplayName} is not installed.");
+        await entry.Checked.WaitAsync(cancellationToken);
+        if (entry.Availability != AgentAvailability.Available) throw new InvalidOperationException(Unavailable(entry));
+        if (choice.Model is not null || choice.Effort is not null)
+        {
+            await entry.Loaded.WaitAsync(cancellationToken);
+            if (entry.Catalog is null)
+                throw new InvalidOperationException($"Cannot verify the saved model and effort. " +
+                    (entry.CatalogError ?? $"{entry.DisplayName} offers no model choice.") + " Pick the defaults or check again.");
+            if (ChoiceProblem(entry, choice) is { } problem) throw new InvalidOperationException(problem);
+        }
+        var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspace");
+        Directory.CreateDirectory(workspace);
+        var started = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
+            { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellationToken);
+        var model = choice.Model is null ? "default model" : ModelName(entry, choice.Model);
+        sessionSetup = new(agent.Id, choice, languageCode,
+            $"{agent.DisplayName} · {model} · {(choice.Effort is null ? "default effort" : "effort " + choice.Effort)} · " +
+            $"{(languageCode is null ? "language: auto" : language.DisplayName)}");
+        OnPropertyChanged(nameof(SessionText));
+        return started;
+    }
+
     [RelayCommand(CanExecute = nameof(CanStop))]
     private async Task StopAsync()
     {
@@ -319,7 +321,6 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     {
         var previous = session;
         session = null;
-        sessionAgentId = null;
         sessionSetup = null;
         OnPropertyChanged(nameof(SessionText));
         if (previous is not null) await previous.DisposeAsync();
