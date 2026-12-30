@@ -31,7 +31,7 @@ public sealed partial class Eu5SnapshotExtractor
         parse.ReadLargeDatabaseEntries(id =>
         {
             string? type = null, estate = null;
-            int? culture = null;
+            int? culture = null, owner = null;
             double size = 0;
             parse.ReadObject(field =>
             {
@@ -46,6 +46,9 @@ public sealed partial class Eu5SnapshotExtractor
                     case "culture":
                         culture = parse.ReadInt();
                         break;
+                    case "owner":
+                        owner = parse.ReadInt();
+                        break;
                     case "size":
                         size = parse.ReadDouble();
                         break;
@@ -54,7 +57,7 @@ public sealed partial class Eu5SnapshotExtractor
                         break;
                 }
             });
-            state.Pops[id] = new(type ?? throw parse.Error($"pop {id} is missing type"), estate, culture, size);
+            state.Pops[id] = new(type ?? throw parse.Error($"pop {id} is missing type"), estate, culture, owner, size);
         });
     }
 
@@ -134,12 +137,62 @@ public sealed partial class Eu5SnapshotExtractor
         }
 
         var army = state.Armies.GetValueOrDefault(countryId) ?? new(0, 0, 0);
-        return new(People(army.Regulars), People(army.RaisedLevies), People(army.Mercenaries));
+        return new(People(army.Regulars), People(army.RaisedLevies), People(army.Mercenaries),
+            People(state.LeviesBeingRaised.GetValueOrDefault(countryId)));
+    }
+
+    /// <summary>Raising levies takes days; until then their pops look free.</summary>
+    private static void ReadLeviesBeingRaised(Eu5SnapshotParse parse, State state)
+    {
+        parse.ReadLargeDatabaseEntries(id =>
+        {
+            int? country = null;
+            string? type = null;
+            var levy = false;
+            double? strength = null;
+            parse.ReadObject(field =>
+            {
+                switch (field)
+                {
+                    case "type":
+                        type = parse.ReadScalar();
+                        break;
+                    case "country":
+                        country = parse.ReadInt();
+                        break;
+                    case "levy":
+                        levy = parse.ReadYesNo();
+                        break;
+                    case "army":
+                        parse.ReadObject(member =>
+                        {
+                            if (member == "values")
+                            {
+                                strength = parse.Value().OptDouble("RawStrength", parse);
+                            }
+                            else
+                            {
+                                parse.Skip();
+                            }
+                        });
+                        break;
+                    default:
+                        parse.Skip();
+                        break;
+                }
+            });
+            if (levy && type == "ARMY")
+            {
+                var raiser = country ?? throw parse.Error($"levy construction {id} is missing country");
+                state.LeviesBeingRaised[raiser] = state.LeviesBeingRaised.GetValueOrDefault(raiser)
+                    + (strength ?? throw parse.Error($"levy construction {id} is missing army.values.RawStrength"));
+            }
+        });
     }
 
     private static void ReadLevyRecovery(Eu5SnapshotParse parse, State state)
     {
-        parse.ReadDatabaseEntries(province => parse.ReadObject(field =>
+        parse.ReadLargeDatabaseEntries(province => parse.ReadObject(field =>
         {
             if (field != "army_levies")
             {
@@ -179,11 +232,13 @@ public sealed partial class Eu5SnapshotExtractor
             var groups = new Dictionary<(string Type, string? Estate, int? Culture), (int Count, double Size, double Ready)>();
             foreach (var location in owned)
             {
+                // A pop without an owner belongs to the owner of the location. Pops of other countries give it no levies.
+                var pops = location.Pops.Where(id => state.Pops.TryGetValue(id, out var pop) && (pop.OwnerId ?? owned.Key) == owned.Key).ToArray();
                 // Without a record the province did not raise levies lately, so nothing has to recover.
                 var recovery = location.ProvinceId is { } province ? state.LevyRecovery.GetValueOrDefault((province, owned.Key), 1) : 1;
                 var blocked = recovery < RaiseThreshold || (location.ControllerId ?? owned.Key) != owned.Key
-                    || location.Pops.Any(state.RaisedPops.Contains);
-                foreach (var pop in location.Pops.Where(state.Pops.ContainsKey).Select(id => state.Pops[id]))
+                    || pops.Any(state.RaisedPops.Contains);
+                foreach (var pop in pops.Select(id => state.Pops[id]))
                 {
                     var size = pop.Size * Math.Max(location.Control, ControlFloor);
                     var key = (pop.Type, pop.Estate, pop.CultureId);
@@ -218,9 +273,9 @@ public sealed partial class Eu5SnapshotExtractor
         return new(state.EnabledDlcs, state.LevySourceNames, countries);
     }
 
-    private readonly record struct PopDraft(string Type, string? Estate, int? CultureId, double Size);
+    private readonly record struct PopDraft(string Type, string? Estate, int? CultureId, int? OwnerId, double Size);
 
-    private sealed record LevyLocationDraft(int OwnerId, int? ControllerId, int? ProvinceId, double Control, IReadOnlyList<uint> Pops);
+    private sealed record LevyLocationDraft(int OwnerId, int? ControllerId, uint? ProvinceId, double Control, IReadOnlyList<uint> Pops);
 
     private sealed partial class State
     {
@@ -231,7 +286,8 @@ public sealed partial class Eu5SnapshotExtractor
         public Dictionary<uint, PopDraft> Pops { get; } = [];
         public Dictionary<int, Eu5Army>? Armies { get; set; }
         public HashSet<uint> RaisedPops { get; } = [];
-        public Dictionary<(int ProvinceId, int CountryId), double> LevyRecovery { get; } = [];
+        public Dictionary<(uint ProvinceId, int CountryId), double> LevyRecovery { get; } = [];
+        public Dictionary<int, double> LeviesBeingRaised { get; } = [];
         public List<LevyLocationDraft> LevyLocations { get; } = [];
         public List<string> LevySourceNames { get; } = [];
 

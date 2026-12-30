@@ -144,14 +144,15 @@ public sealed class Eu5ToolsTests
         using var fixture = new RuntimeFixture();
         fixture.Save();
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"));
-        fixture.MeltOverride = _ => new StringReader(text);
+        fixture.MeltOverride = _ => new StringReader(text.Replace("provinces={",
+            "construction_manager={ database={ 1={ type=ARMY country=1 levy=yes army={ values={ RawStrength=0.5 } } } } }\nprovinces={"));
         var tools = new Eu5Tools(fixture.Plugin);
         using var military = JsonDocument.Parse(tools.GetMilitary());
         var player = military.RootElement.GetProperty("data");
         using var found = JsonDocument.Parse(tools.FindCountry(fixture.Service.LoadLatest().Snapshot.Player.Tag));
         using var other = JsonDocument.Parse(tools.FindCountry("HRD"));
 
-        const string army = "{\"regulars\":1250,\"raisedLevies\":600,\"mercenaries\":400}";
+        const string army = "{\"regulars\":1250,\"raisedLevies\":600,\"mercenaries\":400,\"leviesBeingRaised\":500}";
         Assert.Equal(army, player.GetProperty("army").GetRawText());
         Assert.Equal(army, found.RootElement.GetProperty("data")[0].GetProperty("army").GetRawText());
         foreach (var row in new[] { player, found.RootElement.GetProperty("data")[0], other.RootElement.GetProperty("data")[0] })

@@ -473,8 +473,9 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         foreach (var row in comparison.Metrics)
         {
             var metric = Eu5Metrics.Get(row.Metric);
-            var sign = row.Change >= 0 ? "+" : "";
-            ComparisonMetrics.Add(new MetricRow(metric.Title, $"{Format(metric, row.Before)} → {Format(metric, row.After)} ({sign}{Number(row.Change)})"));
+            var change = Shown(metric, row.After) - Shown(metric, row.Before);
+            var sign = change >= 0 ? "+" : "";
+            ComparisonMetrics.Add(new MetricRow(metric.Title, $"{Format(metric, row.Before)} → {Format(metric, row.After)} ({sign}{Number(change)})"));
         }
         ComparisonLists.Add(new("Wars", Join(comparison.Wars.Added), Join(comparison.Wars.Removed)));
         ComparisonLists.Add(new("Allies", Join(comparison.Allies.Added), Join(comparison.Allies.Removed)));
@@ -582,12 +583,14 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         _ => ""
     };
 
+    private static string Format(Eu5MetricDefinition metric, double value) => (metric.Approximate ? "≈ " : "") + Number(Shown(metric, value));
+
     /// <summary>An estimate is a few percent off, so it is shown with three significant digits.</summary>
-    private static string Format(Eu5MetricDefinition metric, double value)
+    private static double Shown(Eu5MetricDefinition metric, double value)
     {
-        if (!metric.Approximate || value == 0) return (metric.Approximate ? "≈ " : "") + Number(value);
+        if (!metric.Approximate || value == 0) return value;
         var step = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(Math.Abs(value))) - 2));
-        return "≈ " + Number(Math.Round(value / step) * step);
+        return Math.Round(value / step) * step;
     }
 
     private static string Number(double value) => value.ToString("#,0.##", CultureInfo.InvariantCulture);

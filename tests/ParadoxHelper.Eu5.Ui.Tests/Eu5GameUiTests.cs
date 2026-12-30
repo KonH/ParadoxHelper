@@ -73,9 +73,12 @@ public sealed class Eu5GameUiTests
         using var install = new GameInstallFixture();
         using var fixture = new UiFixture(installPath: () => install.Install.Root);
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "levies.eu5"));
-        fixture.Save("previous.eu5", 1);
+        var previous = fixture.Save("previous.eu5", 1);
         fixture.Save();
-        fixture.MeltOverride = _ => new StringReader(text);
+        // Three levies fewer in the older save, which rounds to the same number.
+        var older = text.Replace("culture=10 size=100 }", "culture=10 size=99.8 }");
+        Assert.NotEqual(text, older);
+        fixture.MeltOverride = path => new StringReader(path == previous ? older : text);
         var ui = new Eu5GameUi();
         using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
         {

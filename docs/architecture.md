@@ -63,7 +63,7 @@ NativeAOT is not used: it has no JIT and cannot load managed assemblies at run t
 
 World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points, subjects and levy inputs of every country, treaties, organizations and wars) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because its content is input for analysis and never shown. The snapshot file is written last; a missing or damaged world file is a cache miss.
 
-`Eu5SnapshotService` adds the levy estimate of every country to each snapshot it loads (`Eu5Levies`, rules from `Eu5GameFiles.GetLevyRules`). The estimate is not cached: it changes with the installed game. Without an install the snapshot carries the reason instead, and everything else works.
+`Eu5SnapshotService` adds the levy estimate of the player and of every country in `OtherCountries` to each snapshot it loads (`Eu5Levies`, rules from `Eu5GameFiles.GetLevyRules`). The estimate is not cached: it changes with the installed game. Without an install the snapshot carries the reason instead, and everything else works.
 
 ## MCP runtime
 

@@ -20,7 +20,7 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 | `governmentPower` | `Government.GovernmentPower` (meaning depends on government type) | missing |
 | `manpower` / `maxManpower` | `Military.Manpower` / `MaxManpower` (people) | missing. A maximum of 0 is a normal state: nothing in the country produces manpower now |
 | `regularTroops` | `Military.Army.Regulars`: current strength of the regular land regiments | the save has no regiment data |
-| `leviesAvailable` / `leviesMaximum` | `Military.Levies.Available` / `Maximum`, an [estimate](eu5-save-format.md#levies-that-can-still-be-raised) | it could not be calculated: no readable EU5 install, mods, or missing save data |
+| `leviesAvailable` / `leviesMaximum` | `Military.Levies.Available` / `Maximum`, an [estimate](eu5-save-format.md#levies-that-can-still-be-raised) | it could not be calculated: no readable EU5 install, mods, missing save data, no owned locations, or a much larger local levy that is not modeled |
 | `sailors` / `maxSailors` | `Military.Sailors` / `MaxSailors` | missing |
 | `expectedArmySize` / `expectedNavySize` | `Military.ExpectedArmySize` / `ExpectedNavySize` | missing |
 | `warExhaustion` | `Military.WarExhaustion` | missing |
@@ -30,7 +30,7 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 | `locationCount` | `LocationCount` (owned locations) | never |
 | `lowestEstateSatisfaction` | minimum `Satisfaction` (0–1) over existing estates | no estate has a satisfaction |
 
-The Dashboard shows population, levies available to raise (with the share of the maximum), regular army and manpower (with the maximum). A metric marked `Approximate` gets a "≈" and is rounded to three significant digits.
+The Dashboard shows population, levies available to raise (with the share of the maximum), regular army and manpower (with the maximum). A metric marked `Approximate` gets a "≈" and is rounded to three significant digits; in the Save diff view its change is the difference of the rounded values.
 
 Save comparison (`Eu5SaveComparison`, used by the Save diff view and `eu5_compare_saves`) uses a subset of these ids: treasury, income, expenses, debt, stability, prestige, manpower, sailors, population, regularTroops, leviesAvailable, locationCount, expectedArmySize, expectedNavySize, warExhaustion, inflation. A metric is omitted when either save lacks it.
 

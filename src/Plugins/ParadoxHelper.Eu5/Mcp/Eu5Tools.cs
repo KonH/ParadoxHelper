@@ -97,7 +97,7 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { events = plugin.GetRecentEvents(filter, limit) };
     });
 
-    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; dead tags are omitted.")]
+    [McpServerTool(Name = "eu5_find_country"), Description("Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; countries without owned locations are omitted.")]
     public string FindCountry([Description("Exact country tag, or a substring of the player's localized name. Case-insensitive.")] string query) => Run(() =>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
