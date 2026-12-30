@@ -10,6 +10,34 @@ Status: in development.
 
 See `docs/architecture.md`.
 
+## Version
+
+The project version lives in `Directory.Build.props` as the `<Version>` element. The client shows that value on the sidebar and the Diagnostics page.
+
+To release a version:
+
+1. Set the new `<Version>` (for example `0.1.1`) and commit it.
+2. Tag that commit `v0.1.1` and push the tag.
+
+The Release workflow checks that the tag matches `<Version>`, runs the tests, builds the Windows zip and creates a GitHub Release with `ParadoxHelper-win-x64.zip`. It never changes the repository.
+
+## Diagnostic logs
+
+ParadoxHelper writes its own diagnostic logs under the app data directory, not into the game folders:
+
+- Default: `%LOCALAPPDATA%\ParadoxHelper\logs\`
+- Override: set `PARADOX_HELPER_DATA_DIR` to an absolute path before start; logs then go to `<PARADOX_HELPER_DATA_DIR>\logs\`
+
+Each client start opens a new `paradoxhelper.log`. The previous current file is renamed to `paradoxhelper-yyyyMMdd-HHmmssfff.log`. Up to 10 rotated files are kept.
+
+These files are not EU5 logs. Europa Universalis V writes `game.log` and `debug.log` under `Documents\Paradox Interactive\Europa Universalis V\logs\`.
+
+The Diagnostics page has **Open logs folder**. If that folder cannot be opened, the page shows an error.
+
+## Builds
+
+- Self-contained Windows publish: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1` (output under `artifacts\`)
+
 ## License
 
 MIT. Bundles [rakaly](https://github.com/rakaly/cli) (MIT) for save decoding.

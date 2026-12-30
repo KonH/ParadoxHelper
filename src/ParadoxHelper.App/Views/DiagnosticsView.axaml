@@ -1,8 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels"
              x:Class="ParadoxHelper.App.Views.DiagnosticsView" x:DataType="vm:DiagnosticsViewModel">
-  <Grid RowDefinitions="Auto,*" RowSpacing="16">
-    <Button Content="Refresh checks" Command="{Binding RefreshCommand}" />
-    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+    <TextBlock Text="{Binding VersionText}" FontSize="14" />
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
+      <Button Content="Refresh checks" Command="{Binding RefreshCommand}" />
+      <Button Content="Open logs folder" Command="{Binding OpenLogsFolderCommand}" />
+    </StackPanel>
+    <TextBlock Grid.Row="2" Text="{Binding OpenLogsError}" Foreground="Crimson" TextWrapping="Wrap" />
+    <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
       <ItemsControl ItemsSource="{Binding Checks}">
         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiagnosticRow">
           <Border Padding="14" Margin="0,0,0,8" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="1" CornerRadius="6">

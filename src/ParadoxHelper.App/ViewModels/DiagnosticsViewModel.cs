@@ -1,19 +1,47 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ParadoxHelper.App.Diagnostics;
 using ParadoxHelper.App.Hosting;
+using ParadoxHelper.Core;
 using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.App.ViewModels;
 
 public sealed record DiagnosticRow(string Source, string Name, CheckStatus Status, string Message);
 
-public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, string skillsDirectory) : ObservableObject
+public partial class DiagnosticsViewModel : ObservableObject
 {
     private const string OverlayCheckName = "In-game overlay";
+    private readonly PluginHost host;
+    private readonly string mcpPath;
+    private readonly string skillsDirectory;
+    private readonly ILogsFolderOpener logsFolderOpener;
+    private readonly string logsDirectory;
     public ObservableCollection<DiagnosticRow> Checks { get; } = [];
+    public string VersionText { get; } = $"Version {ProjectVersion.Current}";
+    [ObservableProperty] private string? openLogsError;
     private string? overlayMessage;
     private bool overlayRunning;
+
+    public DiagnosticsViewModel(PluginHost host, string mcpPath, string skillsDirectory)
+        : this(host, mcpPath, skillsDirectory, new ExplorerLogsFolderOpener(), AppPaths.LogsDirectory)
+    {
+    }
+
+    internal DiagnosticsViewModel(
+        PluginHost host,
+        string mcpPath,
+        string skillsDirectory,
+        ILogsFolderOpener logsFolderOpener,
+        string logsDirectory)
+    {
+        this.host = host;
+        this.mcpPath = mcpPath;
+        this.skillsDirectory = skillsDirectory;
+        this.logsFolderOpener = logsFolderOpener;
+        this.logsDirectory = logsDirectory;
+    }
 
     public void SetOverlayStatus(string? message, bool running)
     {
@@ -26,6 +54,21 @@ public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, strin
     private DiagnosticRow OverlayRow() => new("Host", OverlayCheckName,
         overlayMessage is null ? CheckStatus.Ok : CheckStatus.Failed,
         overlayMessage ?? (overlayRunning ? "Overlay host running." : "Overlay disabled."));
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+    {
+        OpenLogsError = null;
+        try
+        {
+            Directory.CreateDirectory(logsDirectory);
+            logsFolderOpener.Open(logsDirectory);
+        }
+        catch (Exception exception)
+        {
+            OpenLogsError = $"Could not open the diagnostic logs folder: {exception.Message}";
+        }
+    }
 
     [RelayCommand]
     private async Task RefreshAsync()
