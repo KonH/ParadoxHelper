@@ -39,7 +39,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private readonly DispatcherTimer dataRefreshTimer;
     private Eu5SaveWatcher? watcher;
     private Task refreshTask = Task.CompletedTask;
-    private bool started, disposed, suppressGoalSave, suppressSavePick, refreshQueued;
+    private bool started, disposed, suppressGoalSave, suppressSavePick, pickedDuringLoad, refreshQueued;
     private DateTimeOffset? saveWriteTimeUtc;
     private string? saveName, inGameDate;
     private SavePair? pickedPair;
@@ -211,6 +211,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private void OnSavePicked()
     {
         if (suppressSavePick || CurrentPair is not { } pair) return;
+        pickedDuringLoad = true;
         // Picking the two latest saves goes back to following them.
         pickedPair = RecentSaves.Take(2).ToHashSet().SetEquals([pair.Older, pair.Newer]) ? null : pair;
         _ = CompareSelectedAsync();
@@ -285,8 +286,9 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         {
             // The save folder may appear only after the first start.
             StartWatcher();
-            var (shownPair, startPick) = (CurrentPair, pickedPair);
-            var loaded = await Task.Run(() => LoadAll(shownPair, startPick));
+            pickedDuringLoad = false;
+            var pick = pickedPair;
+            var loaded = await Task.Run(() => LoadAll(pick));
             await Dispatcher.UIThread.InvokeAsync(() => Apply(loaded));
         }
         catch (Exception exception)
@@ -308,7 +310,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         }
     }
 
-    private Loaded LoadAll(SavePair? shownPair, SavePair? pick)
+    private Loaded LoadAll(SavePair? pick)
     {
         var save = plugin.Snapshots.LoadLatest();
         var computed = Eu5Metrics.Compute(save.Snapshot);
@@ -341,7 +343,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             compareError = exception.Message;
         }
 
-        return new Loaded(save, computed, status, events, logError, recent, shownPair, pick, comparison, compareError);
+        return new Loaded(save, computed, status, events, logError, recent, pick, comparison, compareError);
     }
 
     private void Apply(Loaded loaded)
@@ -378,7 +380,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         EventsError = loaded.EventsError;
         BindEvents();
         // A pair picked while the load was running is compared by CompareSelectedAsync.
-        var pickedMeanwhile = CurrentPair != loaded.ShownPair && IsListed(CurrentPair, loaded.Recent) ? CurrentPair : null;
+        var pickedMeanwhile = pickedDuringLoad && IsListed(CurrentPair, loaded.Recent) ? CurrentPair : null;
         if (pickedMeanwhile is null) pickedPair = loaded.PickedPair;
         SetSaves(loaded.Recent.Select(save => save.FileName),
             pickedMeanwhile?.Older ?? loaded.Comparison?.Older.Save.FileName ?? loaded.PickedPair?.Older ?? loaded.Recent.ElementAtOrDefault(1)?.FileName,
@@ -581,7 +583,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         IReadOnlyList<GameLogEvent> Events,
         string? EventsError,
         IReadOnlyList<Eu5SaveInfo> Recent,
-        SavePair? ShownPair,
         SavePair? PickedPair,
         Eu5SaveComparisonResult? Comparison,
         string? ComparisonError);

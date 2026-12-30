@@ -525,6 +525,47 @@ public sealed class Eu5GameUiTests
         Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
     }
 
+    [AvaloniaFact]
+    public async Task ReturningToTheLatestPairDuringRefreshFollowsNewSaves()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("oldest.eu5", 5);
+        fixture.Save("older.eu5", 4);
+        var newer = fixture.Save("newer.eu5", 3);
+        var latest = fixture.Save("latest.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        session.NewerSave = "newer.eu5";
+        session.OlderSave = "older.eu5";
+        File.Delete(latest);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(("older.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new StringReader(fixture.Text);
+        };
+        File.WriteAllText(newer, "fixture save changed");
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow.AddDays(-3));
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.OlderSave = "oldest.eu5";
+        session.OlderSave = "older.eu5";
+        release.Set();
+        await refresh;
+        Assert.Equal(("older.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+
+        fixture.Save("next.eu5", 1);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(("newer.eu5", "next.eu5"), (session.OlderSave, session.NewerSave));
+    }
+
     private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()
     {
         Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
