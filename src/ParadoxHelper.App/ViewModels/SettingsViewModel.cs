@@ -22,11 +22,15 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string status = "";
     [ObservableProperty] private bool overlayEnabled;
     [ObservableProperty] private string? overlayError;
+    [ObservableProperty] private AgentLanguage selectedLanguage = AgentLanguage.All[0];
+    public IReadOnlyList<AgentLanguage> Languages => AgentLanguage.All;
     public event Action? Saved;
+    public AgentDirectory? Agents { get; }
 
     public SettingsViewModel(SettingsStore store, IReadOnlyList<PluginSettingsCatalogEntry>? plugins = null,
-        IReadOnlyList<ExternalAgentViewModel>? externalAgents = null)
+        IReadOnlyList<ExternalAgentViewModel>? externalAgents = null, AgentDirectory? agents = null)
     {
+        Agents = agents;
         this.store = store;
         this.plugins = plugins ?? [];
         ExternalAgents = externalAgents ?? [];
@@ -40,6 +44,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             Current = store.Load();
             OverlayEnabled = Current.OverlayEnabled;
+            SelectedLanguage = AgentLanguage.FromCode(Current.AgentLanguage);
             BindEditors(Current);
             Error = null;
             Status = "Settings loaded.";
@@ -62,6 +67,13 @@ public partial class SettingsViewModel : ObservableObject
         Persist(Current with { SelectedAgentPluginId = id });
     }
 
+    public void SelectModel(string agentId, AgentChoice choice)
+    {
+        if (Current is null) return;
+        var agents = new Dictionary<string, AgentChoice>(Current.Agents) { [agentId] = choice };
+        Persist(Current with { Agents = agents });
+    }
+
     private bool CanSave() => Current is not null;
 
     [RelayCommand(CanExecute = nameof(CanSave))]
@@ -73,6 +85,7 @@ public partial class SettingsViewModel : ObservableObject
             Persist(Current with
             {
                 OverlayEnabled = OverlayEnabled,
+                AgentLanguage = SelectedLanguage.Code,
                 OverlayHotkeys = ReadHotkeys(),
                 PluginSettings = ReadPluginSettings()
             });

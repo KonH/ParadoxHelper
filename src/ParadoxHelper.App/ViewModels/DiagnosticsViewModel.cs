@@ -13,7 +13,6 @@ public sealed record DiagnosticRow(string Source, string Name, CheckStatus Statu
 public partial class DiagnosticsViewModel : ObservableObject
 {
     private const string OverlayCheckName = "In-game overlay";
-    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
     private readonly PluginHost host;
     private readonly string mcpPath;
     private readonly string skillsDirectory;
@@ -84,22 +83,9 @@ public partial class DiagnosticsViewModel : ObservableObject
         {
             try
             {
-                using var listingTimeout = new CancellationTokenSource(CheckTimeout);
-                var checks = await Task.Run(() => plugin.ConnectionChecks.ToArray(), listingTimeout.Token)
-                    .WaitAsync(CheckTimeout);
-                foreach (var check in checks)
+                foreach (var check in await ConnectionCheckRunner.ListAsync(plugin))
                 {
-                    CheckResult result;
-                    using var timeout = new CancellationTokenSource(CheckTimeout);
-                    try
-                    {
-                        result = await Task.Run(() => check.RunAsync(timeout.Token), timeout.Token).WaitAsync(CheckTimeout);
-                    }
-                    catch (Exception exception) when (exception is TimeoutException || exception is OperationCanceledException && timeout.IsCancellationRequested)
-                    {
-                        result = new(CheckStatus.Failed, "Connection check timed out after 10 seconds.");
-                    }
-                    catch (Exception exception) { result = new(CheckStatus.Failed, exception.Message); }
+                    var result = await ConnectionCheckRunner.RunAsync(check);
                     Checks.Add(new(plugin.DisplayName, check.Name, result.Status, result.Message));
                 }
             }

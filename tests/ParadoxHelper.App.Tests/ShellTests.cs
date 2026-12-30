@@ -12,7 +12,7 @@ using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.App.Tests;
 
-public sealed class ShellTests : IDisposable
+public sealed partial class ShellTests : IDisposable
 {
     private static bool headlessFixturesInstalled;
     private readonly string root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.App.Tests", Guid.NewGuid().ToString("N"));
@@ -177,6 +177,7 @@ public sealed class ShellTests : IDisposable
     [InlineData("{\"overlayHotkeys\":null}")]
     [InlineData("{\"pluginSettings\":{\"eu5\":null}}")]
     [InlineData("{\"unknownSetting\":true}")]
+    [InlineData("{\"agentLanguage\":\"xx\"}")]
     [InlineData("{\"SelectedAgentPluginId\":\"shell-agent\"}")]
     [InlineData("{\"overlayHotkeys\":{\"ToggleVisibility\":null}}")]
     public void BrokenSettingsStayVisibleAndAreNeverOverwritten(string content)
@@ -262,10 +263,57 @@ public sealed class ShellTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task AgentLanguageChosenOnSettingsPageAppliesFromTheNextSession()
+    {
+        await using var shell = CreateShell();
+        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        await shell.Chat.PostAsync("hello");
+        var optionsPath = Path.Combine(root, "agents", "shell-agent", "workspace", "options.json");
+        string? SessionLanguage() => JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(optionsPath))!.ResponseLanguage;
+        Assert.Null(SessionLanguage());
+
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        window.UpdateLayout();
+        var box = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "AgentLanguageBox");
+        Assert.Equal("Auto", Assert.IsType<AgentLanguage>(box.SelectedItem).DisplayName);
+        box.SelectedItem = shell.Settings.Languages.Single(language => language.DisplayName == "Русский");
+        shell.Settings.SaveCommand.Execute(null);
+        Assert.Equal("ru", Store.Load().AgentLanguage);
+
+        await shell.Chat.PostAsync("/eu5-advisor");
+        Assert.Null(SessionLanguage());
+        Assert.Contains(shell.Chat.Lines, line => line.Text == "hello");
+        await shell.Chat.NewSessionCommand.ExecuteAsync(null);
+        await shell.Chat.PostAsync("Game prompt");
+        Assert.Equal("Russian", SessionLanguage());
+        Assert.Equal("Game prompt", shell.Chat.Lines[0].Text);
+        Assert.Equal("Game prompt", File.ReadAllLines(Path.Combine(Path.GetDirectoryName(optionsPath)!, "messages.txt"))[^1]);
+        window.Close();
+    }
+
+    [Fact]
+    public void SettingsWithoutAgentLanguageLoadAsAuto()
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Store.FilePath, "{\"overlayEnabled\":true}");
+        var model = new SettingsViewModel(Store);
+        Assert.Null(model.Error);
+        Assert.Null(model.Current!.AgentLanguage);
+        Assert.Equal("Auto", model.SelectedLanguage.DisplayName);
+        File.WriteAllText(Store.FilePath, "{\"agentLanguage\":\"xx\"}");
+        model.ReloadCommand.Execute(null);
+        Assert.Contains("Unknown agentLanguage 'xx'", model.Error);
+    }
+
+    [AvaloniaFact]
     public async Task ShutdownCancelsActiveTurnBeforeDisposingSession()
     {
         var shell = CreateShell();
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        await Ready(shell);
         var turn = shell.Chat.PostAsync("wait");
         Assert.True(shell.Chat.IsBusy);
         Assert.False(shell.Chat.NewSessionCommand.CanExecute(null));
@@ -295,7 +343,7 @@ public sealed class ShellTests : IDisposable
             Assert.Same(page.Content, window.GetVisualDescendants().OfType<ContentControl>().Single(control => ReferenceEquals(control.Content, page.Content)).Content);
         }
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
-        var expectedChecks = OperatingSystem.IsWindows() ? 7 : 6;
+        var expectedChecks = OperatingSystem.IsWindows() ? 8 : 7;
         Assert.Equal(expectedChecks, shell.Diagnostics.Checks.Count);
         Assert.Contains(shell.Diagnostics.Checks, check => check.Status == CheckStatus.Failed && check.Message == "Check failure evidence");
         Assert.Equal(2, shell.Diagnostics.Checks.Count(check => check.Name == "Temporary directory" && check.Status == CheckStatus.Ok));

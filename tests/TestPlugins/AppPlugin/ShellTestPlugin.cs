@@ -37,12 +37,21 @@ public sealed class ShellTestUi : IGameUi
     };
 }
 
-public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller
+public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller, IAgentModelProvider
 {
     public static void ReleaseHungTurns() => FakeModelSession.ReleaseHungTurns();
     public string Id => "shell-agent";
     public string DisplayName => "Test agent";
-    public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck()];
+    public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck(), new AgentCheck()];
+
+    public Task<AgentModelCatalog> ListModelsAsync(CancellationToken cancellationToken) =>
+        File.Exists(Marker("catalog-fails"))
+            ? throw new IOException("Catalog failure evidence")
+            : Task.FromResult(new AgentModelCatalog(new("default", "Test Default", ["low", "high"]),
+                [new("big", "Big", ["low", "high", "max"]), new("small", "Small", [])]));
+
+    internal static string Marker(string name) =>
+        Path.Combine(Path.GetDirectoryName(typeof(ShellTestAgent).Assembly.Location)!, name);
 
     public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
     {
@@ -56,6 +65,19 @@ public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller
         File.WriteAllText(Path.Combine(options.WorkingDirectory, "options.json"), JsonSerializer.Serialize(options));
         File.AppendAllText(Path.Combine(options.WorkingDirectory, "starts.txt"), "start\n");
         return Task.FromResult<IAgentSession>(new FakeModelSession(options.WorkingDirectory));
+    }
+}
+
+/// <summary>Stays pending while <c>agent-checking</c> exists and fails while <c>agent-unavailable</c> exists.</summary>
+internal sealed class AgentCheck : IConnectionCheck
+{
+    public string Name => "Login";
+    public async Task<CheckResult> RunAsync(CancellationToken cancellationToken)
+    {
+        while (File.Exists(ShellTestAgent.Marker("agent-checking"))) await Task.Delay(20, cancellationToken);
+        return File.Exists(ShellTestAgent.Marker("agent-unavailable"))
+            ? new(CheckStatus.Failed, "Not logged in evidence.")
+            : new(CheckStatus.Ok, "Logged in.");
     }
 }
 
