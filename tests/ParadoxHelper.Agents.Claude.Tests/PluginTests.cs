@@ -138,20 +138,7 @@ public sealed class PluginTests : IDisposable
     public async Task ResponseLanguageReachesTheStartedProcessAsASystemPrompt(string? language)
     {
         Skills();
-        var workspace = Directory.CreateDirectory(Path.Combine(root, "workspace")).FullName;
-        var executable = Path.Combine(root, "claude.cmd");
-        File.WriteAllText(executable, "@echo off\r\n> \"%~dp0args.txt\" echo %*\r\n");
-        var plugin = new ClaudeAgentPlugin(executable, null);
-        await using (var session = await plugin.StartSessionAsync(
-            new AgentSessionOptions(workspace, [], Source) { ResponseLanguage = language }, CancellationToken.None))
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            {
-                await foreach (var _ in session.SendAsync("hello", timeout.Token)) { }
-            });
-        }
-        var arguments = File.ReadAllText(Path.Combine(root, "args.txt")).Trim();
+        var arguments = await StartedArguments(new AgentSessionOptions(Workspace(), [], Source) { ResponseLanguage = language });
         var config = Regex.Match(arguments, "--mcp-config (\"[^\"]*\"|\\S+)").Groups[1].Value;
         var expected = "-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages " +
             "--mcp-config <config> --strict-mcp-config --tools Read,Glob,Grep,Skill --allowedTools mcp__paradox-helper Skill " +
@@ -160,6 +147,40 @@ public sealed class PluginTests : IDisposable
             expected += " --append-system-prompt \"Write every answer in Russian, even when the message, a skill or a tool result is in another language. " +
                 "If the user asks for another language in the chat, use that language instead.\"";
         Assert.Equal(expected, arguments.Replace(config, "<config>"));
+    }
+
+    [Theory]
+    [InlineData(null, null, "")]
+    [InlineData("opus", "high", " --model opus --effort high")]
+    [InlineData(null, "low", " --effort low")]
+    public async Task ModelAndEffortReachTheStartedProcess(string? model, string? effort, string expected)
+    {
+        Skills();
+        var arguments = await StartedArguments(new AgentSessionOptions(Workspace(), [], Source) { Model = model, Effort = effort });
+        Assert.EndsWith("--no-session-persistence" + expected, arguments);
+    }
+
+    [Fact]
+    public async Task ModelsAreReadFromTheInitializeResponse()
+    {
+        var executable = Path.Combine(root, "claude.cmd");
+        var response = Path.Combine(root, "response.jsonl");
+        File.WriteAllText(response, """
+            {"type":"system","subtype":"notice"}
+            {"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"default","resolvedModel":"claude-b","displayName":"Default (recommended)","supportedEffortLevels":["low","high"]},{"value":"a","resolvedModel":"claude-a","displayName":"A","supportedEffortLevels":["max"]},{"value":"b","resolvedModel":"claude-b","displayName":"B"}]}}}
+            """);
+        File.WriteAllText(executable, "@echo off\r\nset /p request=\r\n> \"%~dp0request.txt\" echo %request%\r\ntype \"%~dp0response.jsonl\"\r\n");
+        var catalog = await new ClaudeAgentPlugin(executable, null).ListModelsAsync(CancellationToken.None);
+        Assert.Equal("B", catalog.Default.DisplayName);
+        Assert.Equal(["low", "high"], catalog.Default.Efforts);
+        Assert.Equal(["a", "b"], catalog.Models.Select(model => model.Id));
+        Assert.Equal(["max"], catalog.Models[0].Efforts);
+        Assert.Empty(catalog.Models[1].Efforts);
+        Assert.Contains("\"subtype\":\"initialize\"", File.ReadAllText(Path.Combine(root, "request.txt")));
+        File.WriteAllText(response, "");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new ClaudeAgentPlugin(executable, null).ListModelsAsync(CancellationToken.None));
+        Assert.Contains("did not answer", error.Message);
     }
 
     [Theory]
@@ -228,6 +249,24 @@ public sealed class PluginTests : IDisposable
             Assert.Equal(1, turns[1].RootElement.GetProperty("result_index").GetInt32());
         }
         finally { foreach (var result in results) result.Dispose(); }
+    }
+
+    private string Workspace() => Directory.CreateDirectory(Path.Combine(root, "workspace")).FullName;
+
+    /// <summary>Starts a session against a script that records its command line.</summary>
+    private async Task<string> StartedArguments(AgentSessionOptions options)
+    {
+        var executable = Path.Combine(root, "claude.cmd");
+        File.WriteAllText(executable, "@echo off\r\n> \"%~dp0args.txt\" echo %*\r\n");
+        await using (var session = await new ClaudeAgentPlugin(executable, null).StartSessionAsync(options, CancellationToken.None))
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            {
+                await foreach (var _ in session.SendAsync("hello", timeout.Token)) { }
+            });
+        }
+        return File.ReadAllText(Path.Combine(root, "args.txt")).Trim();
     }
 
     public void Dispose() => Directory.Delete(root, true);

@@ -15,6 +15,9 @@ public partial class ChatLine(ChatRole role, string text) : ObservableObject
     [ObservableProperty] private string text = text;
 }
 
+/// <summary>A model or effort in the chat pickers; a null value is the agent's own default.</summary>
+public sealed record AgentOption(string? Value, string Label);
+
 public partial class ChatViewModel : ObservableObject, IAsyncDisposable
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
@@ -26,26 +29,166 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     private CancellationTokenSource? turnCancellation;
     private IAgentSession? session;
     private string? sessionAgentId;
+    private SessionSetup? sessionSetup;
     private TaskCompletionSource? turnCompleted;
     private bool disposed;
-    public IReadOnlyList<IAgentPlugin> Agents { get; }
+    private readonly AgentDirectory directory;
     public ObservableCollection<ChatLine> Lines { get; } = [];
     [ObservableProperty] private IAgentPlugin? selectedAgent;
     [ObservableProperty] private string input = "";
     [ObservableProperty] private bool isBusy;
 
-    public ChatViewModel(IReadOnlyList<IAgentPlugin> agents, SettingsViewModel settings, string dataDirectory, string mcpPath, string skillsDirectory)
+    public ChatViewModel(AgentDirectory directory, SettingsViewModel settings, string dataDirectory, string mcpPath, string skillsDirectory)
     {
-        Agents = agents;
+        this.directory = directory;
         this.settings = settings;
         this.dataDirectory = dataDirectory;
         this.mcpPath = mcpPath;
         this.skillsDirectory = skillsDirectory;
-        selectedAgent = agents.FirstOrDefault(agent => agent.Id == settings.Current?.SelectedAgentPluginId);
-        if (agents.Count == 0) Lines.Add(new(ChatRole.System, "No agent plugins are available. See Diagnostics."));
+        selectedAgent = directory.Find(settings.Current?.SelectedAgentPluginId)?.Plugin;
+        if (directory.Entries.Count == 0) Lines.Add(new(ChatRole.System, "No agent plugins are available. See Diagnostics."));
+        directory.Changed += RefreshPickers;
+        settings.Saved += RefreshPickers;
+        RefreshPickers();
     }
 
-    partial void OnSelectedAgentChanged(IAgentPlugin? value) => settings.SelectAgent(value?.Id);
+    // The lists keep their instances while unchanged: a ComboBox resets when its ItemsSource is replaced, even by its own pick.
+    public IReadOnlyList<AgentEntry> OfferedAgents { get; private set; } = [];
+    public IReadOnlyList<AgentOption> ModelOptions { get; private set; } = [];
+    public IReadOnlyList<AgentOption> EffortOptions { get; private set; } = [];
+
+    /// <summary>The picker entry of the selected agent. Null writes come from the control losing its item and are ignored.</summary>
+    public AgentEntry? PickedAgent
+    {
+        get => OfferedAgents.FirstOrDefault(entry => entry.Plugin == SelectedAgent);
+        set { if (value is not null) SelectedAgent = value.Plugin; }
+    }
+
+    private AgentEntry? SelectedEntry => directory.Find(SelectedAgent?.Id);
+    private AgentChoice Choice => SelectedAgent is { } agent && settings.Current?.Agents.GetValueOrDefault(agent.Id) is { } saved
+        ? saved : new();
+
+    public bool HasModelChoice => SelectedEntry?.Plugin is IAgentModelProvider && SelectedEntry.Availability == AgentAvailability.Available;
+
+    private List<AgentOption> BuildModelOptions()
+    {
+        var catalog = SelectedEntry?.Catalog;
+        List<AgentOption> options = [new(null, catalog is null ? "Default model" : $"Default ({catalog.Default.DisplayName})")];
+        if (catalog is not null) options.AddRange(catalog.Models.Select(model => new AgentOption(model.Id, model.DisplayName)));
+        if (Choice.Model is { } saved && options.All(option => option.Value != saved))
+        options.Add(new(saved, catalog is null ? saved : $"{saved} (not offered)"));
+        return options;
+    }
+
+    private List<AgentOption> BuildEffortOptions()
+    {
+        var efforts = EffortsOf(Choice.Model);
+        List<AgentOption> options = [new(null, "Default effort"), ..(efforts ?? []).Select(effort => new AgentOption(effort, effort))];
+        if (Choice.Effort is { } saved && options.All(option => option.Value != saved))
+        options.Add(new(saved, efforts is null ? saved : $"{saved} (not offered)"));
+        return options;
+    }
+
+    public AgentOption? PickedModel
+    {
+        get => ModelOptions.FirstOrDefault(option => option.Value == Choice.Model);
+        set
+        {
+            if (value is null || value.Value == Choice.Model || SelectedAgent is not { } agent) return;
+            // A new model keeps the effort only if it supports it.
+            var effort = Choice.Effort is { } current && EffortsOf(value.Value)?.Contains(current) == false ? null : Choice.Effort;
+            settings.SelectModel(agent.Id, new() { Model = value.Value, Effort = effort });
+        }
+    }
+
+    public AgentOption? PickedEffort
+    {
+        get => EffortOptions.FirstOrDefault(option => option.Value == Choice.Effort);
+        set
+        {
+            if (value is null || value.Value == Choice.Effort || SelectedAgent is not { } agent) return;
+            settings.SelectModel(agent.Id, Choice with { Effort = value.Value });
+        }
+    }
+
+    /// <summary>Efforts of a model, or null while they are unknown.</summary>
+    private IReadOnlyList<string>? EffortsOf(string? model)
+    {
+        if (SelectedEntry?.Catalog is not { } catalog) return null;
+        return model is null ? catalog.Default.Efforts : catalog.Models.FirstOrDefault(item => item.Id == model)?.Efforts;
+    }
+
+    /// <summary>Why the chat cannot use the selected or any agent, or what is wrong with the saved choice.</summary>
+    public string? AgentNotice
+    {
+        get
+        {
+            var entries = directory.Entries;
+            if (entries.Count == 0) return null;
+            if (entries.All(entry => entry.Availability == AgentAvailability.Unavailable))
+                return "No agent is available. " + string.Join(" ", entries.Select(entry => $"{entry.DisplayName}: {entry.Reason}")) +
+                    " See Settings > Agents or Diagnostics, then check again.";
+            var savedId = SelectedAgent?.Id ?? settings.Current?.SelectedAgentPluginId;
+            if (savedId is not null && directory.Find(savedId) is null)
+                return $"The saved agent '{savedId}' is not installed. Pick another one.";
+            if (SelectedEntry is not { } selected)
+                return entries.Any(entry => entry.Availability == AgentAvailability.Checking) ? "Checking agents…" : null;
+            return selected.Availability switch
+            {
+                AgentAvailability.Checking => $"Checking {selected.DisplayName}…",
+                AgentAvailability.Unavailable => Unavailable(selected),
+                _ => selected.CatalogError ?? ChoiceProblem(selected, Choice)
+            };
+        }
+    }
+
+    private static string Unavailable(AgentEntry entry) =>
+        $"{entry.DisplayName} is unavailable: {entry.Reason} It stays selected; pick another agent or see Settings > Agents.";
+
+    private static string? ChoiceProblem(AgentEntry entry, AgentChoice choice)
+    {
+        if (entry.Catalog is not { } catalog) return null;
+        var model = choice.Model is null ? catalog.Default : catalog.Models.FirstOrDefault(item => item.Id == choice.Model);
+        if (model is null)
+            return $"Saved model '{choice.Model}' is not offered by {entry.DisplayName}. Pick another model or the default.";
+        return choice.Effort is not null && !model.Efforts.Contains(choice.Effort)
+            ? $"Saved effort '{choice.Effort}' is not offered for {model.DisplayName}. Pick another effort or the default."
+            : null;
+    }
+
+    /// <summary>What the running chat session uses, and whether the current choice differs.</summary>
+    public string SessionText
+    {
+        get
+        {
+            if (sessionSetup is not { } running) return "No session yet: the next message starts one.";
+            var text = $"This session: {running.Description}.";
+            return running.Matches(SelectedAgent?.Id, Choice, settings.Current?.AgentLanguage)
+                ? text : text + " Your changes apply from the next session (New session).";
+        }
+    }
+
+    private void RefreshPickers()
+    {
+        // Lists go first, so each pick is looked up in its current list.
+        List<AgentEntry> offered = [..directory.Entries.Where(entry => entry.Availability == AgentAvailability.Available)];
+        if (!offered.SequenceEqual(OfferedAgents)) { OfferedAgents = offered; OnPropertyChanged(nameof(OfferedAgents)); }
+        var models = BuildModelOptions();
+        if (!models.SequenceEqual(ModelOptions)) { ModelOptions = models; OnPropertyChanged(nameof(ModelOptions)); }
+        var efforts = BuildEffortOptions();
+        if (!efforts.SequenceEqual(EffortOptions)) { EffortOptions = efforts; OnPropertyChanged(nameof(EffortOptions)); }
+        foreach (var name in new[] { nameof(PickedAgent), nameof(HasModelChoice), nameof(PickedModel), nameof(PickedEffort),
+                     nameof(AgentNotice), nameof(SessionText) })
+            OnPropertyChanged(name);
+    }
+
+    public System.Windows.Input.ICommand CheckAgentsCommand => directory.RefreshCommand;
+
+    partial void OnSelectedAgentChanged(IAgentPlugin? value)
+    {
+        settings.SelectAgent(value?.Id);
+        RefreshPickers();
+    }
     partial void OnIsBusyChanged(bool value)
     {
         SendCommand.NotifyCanExecuteChanged();
@@ -81,17 +224,38 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         IsBusy = true;
         try
         {
-            var agent = SelectedAgent ?? throw new InvalidOperationException("Choose an agent plugin first.");
+            var agent = SelectedAgent ?? throw new InvalidOperationException(
+                directory.Entries.Count > 0 && directory.Entries.All(entry => entry.Availability == AgentAvailability.Unavailable)
+                    ? AgentNotice : "Choose an agent plugin first.");
             if (sessionAgentId != agent.Id) await CloseSessionAsync();
             if (session is null)
             {
                 if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                     throw new InvalidDataException("Agent plugin id must be a directory name.");
+                var entry = directory.Find(agent.Id) ?? throw new InvalidOperationException($"{agent.DisplayName} is not installed.");
+                await entry.Checked.WaitAsync(cancellation.Token);
+                if (entry.Availability != AgentAvailability.Available) throw new InvalidOperationException(Unavailable(entry));
+                var choice = Choice;
+                if (choice.Model is not null || choice.Effort is not null)
+                {
+                    await entry.Loaded.WaitAsync(cancellation.Token);
+                    if (entry.Catalog is null)
+                        throw new InvalidOperationException($"Cannot verify the saved model and effort. " +
+                            (entry.CatalogError ?? $"{entry.DisplayName} offers no model choice.") + " Pick the defaults or check again.");
+                    if (ChoiceProblem(entry, choice) is { } problem) throw new InvalidOperationException(problem);
+                }
                 var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspace");
                 Directory.CreateDirectory(workspace);
+                var languageCode = settings.Current?.AgentLanguage;
+                var language = AgentLanguage.FromCode(languageCode);
                 session = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
-                    { ResponseLanguage = AgentLanguage.FromCode(settings.Current?.AgentLanguage).EnglishName }, cancellation.Token);
+                    { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellation.Token);
                 sessionAgentId = agent.Id;
+                var model = choice.Model is null ? "default model" : ModelName(entry, choice.Model);
+                sessionSetup = new(agent.Id, choice, languageCode,
+                    $"{agent.DisplayName} · {model} · {(choice.Effort is null ? "default effort" : "effort " + choice.Effort)} · " +
+                    $"{(languageCode is null ? "language: auto" : language.DisplayName)}");
+                RefreshPickers();
             }
             ChatLine? assistant = null;
             await foreach (var item in session.SendAsync(prompt, cancellation.Token))
@@ -142,11 +306,22 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         finally { IsBusy = false; turnCompleted.TrySetResult(); }
     }
 
+    private static string ModelName(AgentEntry entry, string id) =>
+        entry.Catalog?.Models.FirstOrDefault(model => model.Id == id)?.DisplayName ?? id;
+
+    private sealed record SessionSetup(string AgentId, AgentChoice Choice, string? Language, string Description)
+    {
+        public bool Matches(string? agentId, AgentChoice choice, string? language) =>
+            AgentId == agentId && Choice == choice && Language == language;
+    }
+
     private async Task CloseSessionAsync()
     {
         var previous = session;
         session = null;
         sessionAgentId = null;
+        sessionSetup = null;
+        OnPropertyChanged(nameof(SessionText));
         if (previous is not null) await previous.DisposeAsync();
     }
 
@@ -154,6 +329,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     {
         if (disposed) return;
         disposed = true;
+        directory.Changed -= RefreshPickers;
+        settings.Saved -= RefreshPickers;
         OnIsBusyChanged(IsBusy);
         var cancellation = lifetime.CancelAsync();
         var stopped = Task.WhenAll(cancellation, turnCompleted?.Task ?? Task.CompletedTask);

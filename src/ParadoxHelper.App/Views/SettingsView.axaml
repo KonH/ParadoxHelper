@@ -4,6 +4,20 @@
     <StackPanel Spacing="12">
       <TextBlock Text="{Binding FilePath}" TextWrapping="Wrap" Opacity="0.65" />
       <TextBlock x:Name="SettingsErrorText" Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" />
+      <TextBlock Text="Agents" FontWeight="SemiBold" />
+      <TextBlock Text="No agent plugins are installed. See Diagnostics." IsVisible="{Binding Agents.HasNoEntries}" />
+      <ItemsControl x:Name="AgentList" ItemsSource="{Binding Agents.Entries}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:AgentEntry">
+            <StackPanel Spacing="2" Margin="0,0,0,4">
+              <TextBlock Text="{Binding DisplayName}" />
+              <SelectableTextBlock Text="{Binding StatusText}" Opacity="0.7" TextWrapping="Wrap" />
+              <SelectableTextBlock Text="{Binding CatalogError}" Foreground="Crimson" TextWrapping="Wrap" IsVisible="{Binding CatalogError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button x:Name="RecheckAgentsButton" Content="Check again" Command="{Binding Agents.RefreshCommand}" />
       <TextBlock Text="Agent language" FontWeight="SemiBold" />
       <ComboBox x:Name="AgentLanguageBox" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="240">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:AgentLanguage"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>

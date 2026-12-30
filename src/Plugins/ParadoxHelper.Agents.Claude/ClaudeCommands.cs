@@ -40,13 +40,17 @@ public static class ClaudeCommands
         return info;
     }
 
-    public static async Task<string> RunAsync(ProcessStartInfo info, CancellationToken cancellationToken)
+    public static async Task<string> RunAsync(ProcessStartInfo info, CancellationToken cancellationToken, string? input = null)
     {
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start Claude Code.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        process.StandardInput.Close();
-        try { await process.WaitForExitAsync(cancellationToken); }
+        try
+        {
+            if (input is not null) await process.StandardInput.WriteLineAsync(input.AsMemory(), cancellationToken);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(cancellationToken);
+        }
         finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
         var stderr = await error;
         if (process.ExitCode != 0) throw new ClaudeCommandException(process.ExitCode, await output, stderr);
@@ -58,18 +62,25 @@ public static class ClaudeCommands
         mcpServers = servers.ToDictionary(s => s.Name, s => new { type = "stdio", command = s.Command, args = s.Arguments })
     });
 
-    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null, string? responseLanguage = null)
+    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null, string? responseLanguage = null, string? effort = null)
     {
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
             "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Skill",
             "--permission-mode", "dontAsk", "--setting-sources", "project", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
+        if (effort is not null) args.AddRange(["--effort", effort]);
         if (responseLanguage is not null) args.AddRange(["--append-system-prompt",
             $"Write every answer in {responseLanguage}, even when the message, a skill or a tool result is in another language. " +
             "If the user asks for another language in the chat, use that language instead."]);
         return args;
     }
+
+    /// <summary>A session that only answers the <c>initialize</c> control request, which lists models without a model call.</summary>
+    public static IReadOnlyList<string> CatalogArguments { get; } = ["-p", "--input-format", "stream-json", "--output-format", "stream-json",
+        "--verbose", "--strict-mcp-config", "--tools", "", "--setting-sources", "project", "--no-session-persistence"];
+
+    public static string CatalogRequest => """{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}""";
 
     public static void RejectForeignWorkspaceEntries(string workingDirectory)
     {

@@ -25,10 +25,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private AgentLanguage selectedLanguage = AgentLanguage.All[0];
     public IReadOnlyList<AgentLanguage> Languages => AgentLanguage.All;
     public event Action? Saved;
+    public AgentDirectory? Agents { get; }
 
     public SettingsViewModel(SettingsStore store, IReadOnlyList<PluginSettingsCatalogEntry>? plugins = null,
-        IReadOnlyList<ExternalAgentViewModel>? externalAgents = null)
+        IReadOnlyList<ExternalAgentViewModel>? externalAgents = null, AgentDirectory? agents = null)
     {
+        Agents = agents;
         this.store = store;
         this.plugins = plugins ?? [];
         ExternalAgents = externalAgents ?? [];
@@ -63,6 +65,13 @@ public partial class SettingsViewModel : ObservableObject
     {
         if (Current is null) return;
         Persist(Current with { SelectedAgentPluginId = id });
+    }
+
+    public void SelectModel(string agentId, AgentChoice choice)
+    {
+        if (Current is null) return;
+        var agents = new Dictionary<string, AgentChoice>(Current.Agents) { [agentId] = choice };
+        Persist(Current with { Agents = agents });
     }
 
     private bool CanSave() => Current is not null;

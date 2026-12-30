@@ -12,7 +12,7 @@ using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.App.Tests;
 
-public sealed class ShellTests : IDisposable
+public sealed partial class ShellTests : IDisposable
 {
     private static bool headlessFixturesInstalled;
     private readonly string root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.App.Tests", Guid.NewGuid().ToString("N"));
@@ -313,6 +313,7 @@ public sealed class ShellTests : IDisposable
     {
         var shell = CreateShell();
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        await Ready(shell);
         var turn = shell.Chat.PostAsync("wait");
         Assert.True(shell.Chat.IsBusy);
         Assert.False(shell.Chat.NewSessionCommand.CanExecute(null));
@@ -342,7 +343,7 @@ public sealed class ShellTests : IDisposable
             Assert.Same(page.Content, window.GetVisualDescendants().OfType<ContentControl>().Single(control => ReferenceEquals(control.Content, page.Content)).Content);
         }
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
-        var expectedChecks = OperatingSystem.IsWindows() ? 7 : 6;
+        var expectedChecks = OperatingSystem.IsWindows() ? 8 : 7;
         Assert.Equal(expectedChecks, shell.Diagnostics.Checks.Count);
         Assert.Contains(shell.Diagnostics.Checks, check => check.Status == CheckStatus.Failed && check.Message == "Check failure evidence");
         Assert.Equal(2, shell.Diagnostics.Checks.Count(check => check.Name == "Temporary directory" && check.Status == CheckStatus.Ok));

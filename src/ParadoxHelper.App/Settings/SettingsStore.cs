@@ -4,11 +4,19 @@ using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App.Settings;
 
+/// <summary>Saved model and effort of one agent; null means the agent's own default.</summary>
+public sealed record AgentChoice
+{
+    public string? Model { get; init; }
+    public string? Effort { get; init; }
+}
+
 public sealed record AppSettings
 {
     public string? SelectedAgentPluginId { get; init; }
     public bool OverlayEnabled { get; init; }
     public string? AgentLanguage { get; init; }
+    public Dictionary<string, AgentChoice> Agents { get; init; } = new();
     public Dictionary<string, string> OverlayHotkeys { get; init; } = new()
     {
         ["ToggleVisibility"] = "Ctrl+Shift+O",
@@ -39,9 +47,15 @@ public sealed class SettingsStore(string dataDirectory)
             throw new InvalidDataException("Settings bags must be JSON objects.");
         if (settings.OverlayHotkeys.Any(pair => string.IsNullOrWhiteSpace(pair.Value)))
             throw new InvalidDataException("Hotkey values must not be null or empty.");
+        if (settings.Agents is null || settings.Agents.Any(pair => pair.Value is null))
+            throw new InvalidDataException("Settings bags must be JSON objects.");
+        if (settings.Agents.Values.Any(choice => IsBlank(choice.Model) || IsBlank(choice.Effort)))
+            throw new InvalidDataException("Agent model and effort must not be empty; remove them for the default.");
         _ = Settings.AgentLanguage.FromCode(settings.AgentLanguage);
         return settings;
     }
+
+    private static bool IsBlank(string? value) => value is not null && string.IsNullOrWhiteSpace(value);
 
     public void Save(AppSettings settings)
     {
