@@ -185,6 +185,7 @@ Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 
 | `Regulars` | neither `levies` nor `mercenary`; summed for `owner` |
 | `RaisedLevies` | with `levies` (ids of the pops they came from); summed for `owner` |
 | `Mercenaries` | with `mercenary`; summed for `controller`, the country that hired them |
+| `LeviesBeingRaised` | no regiments yet: `army.values.RawStrength` of the `construction_manager.database` entries with `type=ARMY` and `levy=yes`, summed for `country`. Raising takes 15 days |
 
 `strength` is the current number of troops. The game leaves out a strength of exactly 1 and writes 0. Regiments with `prisoner=yes` are not counted. The in-game regular army size is the maximum strength, so it is higher after losses.
 
@@ -203,9 +204,9 @@ Levies of a pop = size × levy size × culture × control × modifiers × recove
 | Modifiers | 1 + `global_levy_size_modifier` + `global_army_levy_size_modifier` + `<estate>_levy_size` from advances, laws, privileges, reforms, religion, societal values, timed modifiers and tribal cohesion |
 | Recovery | `provinces.database.<id>.army_levies.<country>`: `current / max`. No record: nothing was raised lately, so 1 |
 
-`Available` leaves out provinces below 20% recovery (`LEVY_RECRUIT_THRESHOLD`), locations whose levies are in the field, occupied locations and estates below 25% satisfaction (`ESTATE_LEVY_SATISFACTION_THRESHOLD`). Raising takes 15 days and shows in neither the pops nor the recovery until it ends, so `Available` also subtracts `army.values.RawStrength` of the `construction_manager.database` entries with `type=ARMY` and `levy=yes`. `Maximum` counts all of them in full.
+`Available` leaves out provinces below 20% recovery (`LEVY_RECRUIT_THRESHOLD`), locations whose levies are in the field, occupied locations and estates below 25% satisfaction (`ESTATE_LEVY_SATISFACTION_THRESHOLD`). Raising takes 15 days and shows in neither the pops nor the recovery until it ends, so `Available` also subtracts `Army.LeviesBeingRaised`. `Maximum` counts all of them in full.
 
-There is no estimate, only the reason, when the installed game cannot be read, the save has a mod playset or no population data, the country owns no locations (pop-based and building-based countries), or the country has unlocked a levy that takes more than the common peasant levy from every pop type under a condition that is not evaluated. In the current game files these are the reformed and late gallowglass: 10% of everyone in a location with a `gallowglass_sept`, which can make the estimate several times too low.
+There is no estimate, only the reason, when the installed game cannot be read, the save has a mod playset or no population data, the country owns no locations (pop-based and building-based countries), or the country has unlocked a levy that takes more than the common peasant levy from every pop type under a condition that is not evaluated. In the current game files these are the reformed and late gallowglass: 10% of everyone in a location with a `gallowglass_sept`, which can make the estimate several times too low. The check looks only at the unlocked advance, so it also refuses a country that has no such building.
 
 Not modeled:
 

@@ -1,4 +1,5 @@
 using ParadoxHelper.Eu5.Analysis;
+using ParadoxHelper.Eu5.Clausewitz;
 using ParadoxHelper.Eu5.Install;
 using ParadoxHelper.Eu5.Snapshot;
 using ParadoxHelper.Eu5.Tests.Install;
@@ -44,7 +45,13 @@ public sealed class Eu5LeviesTests : IDisposable
         var snapshot = Load(save.Replace("provinces={", raising.ReplaceLineEndings("\n") + "provinces={"));
 
         Assert.Equal(new Eu5LevyEstimate(1581, 5529), snapshot.Player.Military.Levies);
-        Assert.Equal(new Eu5LevyEstimate(0, 199), snapshot.OtherCountries.Single(country => country.Tag == "HRD").Levies);
+        Assert.Equal(500, snapshot.Player.Military.Army!.LeviesBeingRaised);
+        var horde = snapshot.OtherCountries.Single(country => country.Tag == "HRD");
+        Assert.Equal(new Eu5LevyEstimate(0, 199), horde.Levies);
+        Assert.Equal(9000, horde.Army!.LeviesBeingRaised);
+
+        var error = Assert.Throws<ClausewitzParseException>(() => Load(save.Replace("provinces={", raising.Replace("RawStrength=0.5", "") + "provinces={")));
+        Assert.Contains("RawStrength", error.Message);
     }
 
     [Fact]
@@ -91,7 +98,7 @@ public sealed class Eu5LeviesTests : IDisposable
     {
         var snapshot = Load(save.Replace("camel_advance=yes", "camel_advance=yes sept_advance=yes"));
 
-        AssertUnavailable("levy_sept", snapshot.Player.Military.Levies);
+        AssertUnavailable("much larger levy", snapshot.Player.Military.Levies);
         Assert.Equal(new Eu5LevyEstimate(199, 199), snapshot.OtherCountries.Single(country => country.Tag == "HRD").Levies);
     }
 

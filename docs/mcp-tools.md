@@ -52,12 +52,12 @@ Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month i
 
 ## eu5_get_military
 
-Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, `army` (current strength of regular regiments, raised levies and hired mercenaries), `levies`, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means that nothing in the country produces them now; it is normal for most countries early in the game.
+Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, `army` (current strength of regular regiments, raised levies and hired mercenaries, plus `leviesBeingRaised`: levies ordered in the last 15 days that are not in the field yet and are no longer in `levies.available`), `levies`, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means that nothing in the country produces them now; it is normal for most countries early in the game.
 
 `levies` is an **estimate** of the levies that can still be raised: `available` now and the `maximum` with every province recovered. It needs the installed game; when it cannot be calculated, `unavailable` holds the reason instead ([method and accuracy](eu5-save-format.md#levies-that-can-still-be-raised)). `army` is omitted when the save has no regiment data.
 
 ```json
-{"dataAge":{},"data":{"manpower":1396,"maxManpower":20429,"sailors":2900,"maxSailors":3800,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0},"levies":{"available":19642,"maximum":22352}}}
+{"dataAge":{},"data":{"manpower":1396,"maxManpower":20429,"sailors":2900,"maxSailors":3800,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0,"leviesBeingRaised":0},"levies":{"available":19642,"maximum":22352}}}
 ```
 
 ## eu5_get_diplomacy
@@ -138,5 +138,5 @@ Parameters: `olderSave` and `newerSave` (optional strings; supply both or neithe
 Parameters: `query` (required nonempty string, validated before any save is loaded). Match an exact tag, or a case-insensitive substring of the **player** localized name. Other countries have no display names in the save; search them by tag. Countries without owned locations are omitted: dead tags and countries based on pops or buildings. Empty results are valid; no saves is an error. Summary fields: tag, player `name` only, country ID, treasury, population, expected army/navy size, location count, `rival`, `atWar`, `army` and `levies` (as in `eu5_get_military`). For the player row `atWar` is true when the player has an active war and `rival` is omitted.
 
 ```json
-{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179313,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"atWar":true,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0},"levies":{"available":19642,"maximum":22352}}]}
+{"dataAge":{},"data":[{"tag":"NOV","name":"Velikiy Novgorod","countryId":2020,"treasury":197468.6,"population":5179313,"expectedArmySize":16.3,"expectedNavySize":7,"locationCount":2,"atWar":true,"army":{"regulars":4646,"raisedLevies":0,"mercenaries":0,"leviesBeingRaised":0},"levies":{"available":19642,"maximum":22352}}]}
 ```

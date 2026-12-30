@@ -15,24 +15,26 @@ public static class Eu5Levies
     /// <summary>Adds the estimate, or the reason why there is none, to the player and every other country.</summary>
     public static Eu5Snapshot AddTo(Eu5Snapshot snapshot, Eu5World world, Eu5GameFiles files)
     {
-        Func<int, int, Eu5LevyEstimate> estimate;
+        Func<int, int, Eu5Army?, Eu5LevyEstimate> estimate;
         try
         {
             var levies = Compute(world, files);
-            estimate = (id, locations) => levies.GetValueOrDefault(id) ?? (locations > 0 ? new(0, 0)
-                : new(Unavailable: "the country owns no locations, and levies are estimated from the people of owned locations"));
+            estimate = (id, locations, army) => levies.GetValueOrDefault(id) is { Available: { } available } known
+                ? known with { Available = Math.Max(0, available - (army?.LeviesBeingRaised ?? 0)) }
+                : levies.GetValueOrDefault(id) ?? (locations > 0 ? new(0, 0)
+                    : new(Unavailable: "the country owns no locations, and levies are estimated from the people of owned locations"));
         }
         catch (Eu5InstallException exception)
         {
             var unavailable = new Eu5LevyEstimate(Unavailable: exception.Message);
-            estimate = (_, _) => unavailable;
+            estimate = (_, _, _) => unavailable;
         }
 
         var player = snapshot.Player;
         return snapshot with
         {
-            Player = player with { Military = player.Military with { Levies = estimate(player.CountryId, player.LocationCount) } },
-            OtherCountries = snapshot.OtherCountries.Select(country => country with { Levies = estimate(country.CountryId, country.LocationCount) }).ToArray()
+            Player = player with { Military = player.Military with { Levies = estimate(player.CountryId, player.LocationCount, player.Military.Army) } },
+            OtherCountries = snapshot.OtherCountries.Select(country => country with { Levies = estimate(country.CountryId, country.LocationCount, country.Army) }).ToArray()
         };
     }
 
@@ -66,8 +68,8 @@ public static class Eu5Levies
         var levies = unlocked.Where(levy => !levy.LocalCondition).ToArray();
         // Gallowglass take 10% of everyone in some locations, so ignoring them would hide most of the levies.
         var common = Share(levies, "peasants", null);
-        if (unlocked.FirstOrDefault(levy => levy.LocalCondition && levy.PopTypes.Count == 0 && levy.Size > common) is { } local)
-            return new(Unavailable: $"some locations may raise a much larger levy ({local.Name}) that the estimate does not cover");
+        if (unlocked.Any(levy => levy.LocalCondition && levy.PopTypes.Count == 0 && levy.Size > common))
+            return new(Unavailable: "some locations may raise a much larger levy that the estimate does not cover");
         var everyPop = 1 + totals.GetValueOrDefault("global_levy_size_modifier") + totals.GetValueOrDefault("global_army_levy_size_modifier");
         var otherCulture = Math.Max(0, 1 + totals.GetValueOrDefault("wrong_culture_levy_size"));
 
@@ -82,7 +84,7 @@ public static class Eu5Levies
                 available += troops * pops.Ready / pops.Size;
         }
 
-        return new(Math.Round(Math.Max(0, available - country.BeingRaised) * 1000), Math.Round(maximum * 1000));
+        return new(Math.Round(available * 1000), Math.Round(maximum * 1000));
     }
 
     /// <summary>The game picks the strongest unit a pop can form; except for some hordes that is also the one that takes the most people.</summary>

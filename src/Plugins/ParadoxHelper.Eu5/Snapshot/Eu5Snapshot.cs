@@ -70,10 +70,11 @@ public sealed record Eu5Military(
     Eu5Army? Army = null,
     Eu5LevyEstimate? Levies = null);
 
-/// <summary>Current strength of land regiments, without prisoners of war.</summary>
+/// <summary>Current strength of land regiments, without prisoners of war, and the levies on their way.</summary>
 /// <param name="Regulars">Standing army: neither levies nor mercenaries.</param>
 /// <param name="Mercenaries">Hired mercenaries, counted for the country that commands them.</param>
-public sealed record Eu5Army(double Regulars, double RaisedLevies, double Mercenaries);
+/// <param name="LeviesBeingRaised">Ordered but not in the field yet; neither <paramref name="RaisedLevies"/> nor available levies include them.</param>
+public sealed record Eu5Army(double Regulars, double RaisedLevies, double Mercenaries, double LeviesBeingRaised = 0);
 
 /// <summary>
 /// Army levies a country can still raise, computed with the rules of the installed game each time a save is loaded, so it is not cached.

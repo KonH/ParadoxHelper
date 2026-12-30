@@ -9,7 +9,7 @@ Wiki: [Warfare](https://eu5.paradoxwikis.com/Warfare), [Military](https://eu5.pa
 | JSON | Notes |
 |---|---|
 | `manpower`, `maxManpower`, `sailors`, `maxSailors` | People. Wiki store cap: **5 years** of income (income rate **not** in military). |
-| `army` | Current strength in people: `regulars`, `raisedLevies`, `mercenaries` (hired) |
+| `army` | Current strength in people: `regulars`, `raisedLevies`, `mercenaries` (hired); `leviesBeingRaised` = ordered, join within 15 days, in neither `raisedLevies` nor `levies.available` |
 | `levies` | **Estimate** of levies not raised yet: `available` now, `maximum` when every province has recovered. `unavailable` = the reason there is no number |
 | `expectedArmySize`, `expectedNavySize` | Fractional game size, not regiment lists |
 | `unitCount` | Land **and** navy stacks mixed |
@@ -24,7 +24,7 @@ Scores omitted when the save has none. `participation` is the sum of named `scor
 - Each point of **`warExhaustion`:** wiki **−2%** morale, **−1%** production/trade, **−0.03%** pop growth; **−0.1/month** at peace. Forced-peace threshold **not** in tools.
 - Low `manpower`/`sailors` vs max while at war: regulars stall.
 - `maxManpower` 0: nothing produces manpower now (normal early in the game), not missing data. Leftover `manpower` does not regrow, so look at levies and mercenaries.
-- How much army is enough depends on the enemy: compare `army` and `levies.available` of both sides via `eu5_find_country` — threat signal, not a battle predictor.
+- How much army is enough depends on the enemy: compare `army` (with `leviesBeingRaised`) and `levies.available` of both sides via `eu5_find_country` — threat signal, not a battle predictor.
 - Estate `satisfaction` **< 0.25**: no levies (wiki).
 
 ## Actions

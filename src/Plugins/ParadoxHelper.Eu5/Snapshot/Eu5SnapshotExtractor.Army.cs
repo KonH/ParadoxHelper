@@ -137,7 +137,8 @@ public sealed partial class Eu5SnapshotExtractor
         }
 
         var army = state.Armies.GetValueOrDefault(countryId) ?? new(0, 0, 0);
-        return new(People(army.Regulars), People(army.RaisedLevies), People(army.Mercenaries));
+        return new(People(army.Regulars), People(army.RaisedLevies), People(army.Mercenaries),
+            People(state.LeviesBeingRaised.GetValueOrDefault(countryId)));
     }
 
     /// <summary>Raising levies takes days; until then their pops look free.</summary>
@@ -148,7 +149,7 @@ public sealed partial class Eu5SnapshotExtractor
             int? country = null;
             string? type = null;
             var levy = false;
-            double strength = 0;
+            double? strength = null;
             parse.ReadObject(field =>
             {
                 switch (field)
@@ -167,7 +168,7 @@ public sealed partial class Eu5SnapshotExtractor
                         {
                             if (member == "values")
                             {
-                                strength = parse.Value().NonZeroDouble("RawStrength", parse);
+                                strength = parse.Value().OptDouble("RawStrength", parse);
                             }
                             else
                             {
@@ -183,7 +184,8 @@ public sealed partial class Eu5SnapshotExtractor
             if (levy && type == "ARMY")
             {
                 var raiser = country ?? throw parse.Error($"levy construction {id} is missing country");
-                state.LeviesBeingRaised[raiser] = state.LeviesBeingRaised.GetValueOrDefault(raiser) + strength;
+                state.LeviesBeingRaised[raiser] = state.LeviesBeingRaised.GetValueOrDefault(raiser)
+                    + (strength ?? throw parse.Error($"levy construction {id} is missing army.values.RawStrength"));
             }
         });
     }
@@ -265,8 +267,7 @@ public sealed partial class Eu5SnapshotExtractor
                     group.Key.Culture is { } culture && (culture == country.CultureId || country.AcceptedCultures.Contains(culture)),
                     group.Value.Count,
                     Math.Round(group.Value.Size, 5),
-                    Math.Round(group.Value.Ready, 5))).ToArray(),
-                state.LeviesBeingRaised.GetValueOrDefault(owned.Key)));
+                    Math.Round(group.Value.Ready, 5))).ToArray()));
         }
 
         return new(state.EnabledDlcs, state.LevySourceNames, countries);
