@@ -13,7 +13,7 @@
     { "id": "unhappy-estate", "title": "An estate is below 50% satisfaction", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.5, "severity": "warning",
       "tip": "Below 50% an estate applies penalties. Grant a privilege or bribe (+10% current satisfaction)." },
     { "id": "low-manpower", "title": "Manpower below a quarter of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.25, "severity": "warning",
-      "tip": "Regular reinforcement stalls while manpower refills. Avoid new wars until it recovers." },
+      "tip": "At war, low manpower stalls regular reinforcement. Avoid new wars until it recovers." },
     { "id": "high-war-exhaustion", "title": "War exhaustion above 5", "metric": "warExhaustion", "comparison": "le", "value": 5, "severity": "warning",
       "tip": "Each point costs 2% morale and 1% production and trade; it decays by 0.1 per month at peace." },
     { "id": "at-war", "title": "At war", "metric": "activeWars", "comparison": "eq", "value": 0, "severity": "info",

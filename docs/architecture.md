@@ -71,7 +71,7 @@ Tests outside `Category=Developer` must not depend on local machine data.
 
 The session loads the latest snapshot off the UI thread at start, on `Eu5SaveWatcher.SaveReady`, on Refresh, and once per minute while EU5 is running. The minute timer stops when the game is not running, and a load already in progress is not overlapped. Melt and extraction failures, and a missing save folder, are shown as errors with no metrics. Every data view shows the save name, in-game date and a compact age (`just now`, `12 min ago`, `5 h ago`, `1 d ago`) refreshed on a timer. Connection checks stay on the App Diagnostics page.
 
-Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
+Passed goal checks and health rules are struck through. Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
 
 ## In-game overlay (Windows)
 

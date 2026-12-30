@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParadoxHelper.Eu5.Analysis;
@@ -273,6 +274,55 @@ public sealed class Eu5GameUiTests
         Assert.Equal(starts, session.RefreshStarts);
         await session.RefreshCommand.ExecuteAsync(null);
         Assert.True(session.RefreshStarts > starts);
+    }
+
+    [AvaloniaFact]
+    public async Task PassedChecksAreStruckThrough()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        var main = (Eu5MainView)ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        var overlay = (Eu5OverlayView)ui.CreateOverlayView(fixture.Plugin, new RecordingContext())!;
+        await session.RefreshTask;
+        session.SelectedGoal = Eu5Rules.Goals.Single(goal => goal.Id == "get-out-of-debt");
+        var window = new Window { Width = 1000, Height = 1200, Content = main };
+        var overlayWindow = new Window { Width = 480, Height = 600, Content = overlay };
+        window.Show();
+        overlayWindow.Show();
+        try
+        {
+            var tabs = main.FindControl<TabControl>("Sections")!;
+            foreach (var (header, list, rows) in new[]
+            {
+                ("Goals", "GoalChecksList", session.GoalChecks),
+                ("Health", "HealthList", session.HealthAlerts)
+            })
+            {
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => (string?)tab.Header == header);
+                window.UpdateLayout();
+                AssertStruckThrough(main.FindControl<ItemsControl>(list)!, rows);
+            }
+            overlayWindow.UpdateLayout();
+            AssertStruckThrough(overlay.FindControl<ItemsControl>("OverlayChecks")!, session.GoalChecks);
+        }
+        finally
+        {
+            overlayWindow.Close();
+            window.Close();
+        }
+    }
+
+    private static void AssertStruckThrough(ItemsControl list, IReadOnlyCollection<RuleRow> rows)
+    {
+        Assert.Contains(rows, row => row.Outcome == "Passed");
+        Assert.Contains(rows, row => row.Outcome == "Failed");
+        foreach (var row in rows)
+        {
+            var title = Assert.Single(list.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == row.Title);
+            Assert.Equal(row.Outcome == "Passed", title.TextDecorations?.Any(item => item.Location == TextDecorationLocation.Strikethrough) == true);
+        }
     }
 
     [AvaloniaFact]

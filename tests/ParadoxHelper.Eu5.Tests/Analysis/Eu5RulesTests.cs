@@ -31,6 +31,16 @@ public sealed class Eu5RulesTests
     }
 
     [Fact]
+    public void TipsStateOnlyWhatThePlaybooksSay()
+    {
+        foreach (var rule in Eu5Rules.Goals.SelectMany(goal => goal.Checks).Concat(Eu5Rules.Health))
+        {
+            if (rule.Tip.Contains("reinforcement", StringComparison.Ordinal)) Assert.StartsWith("At war,", rule.Tip);
+            if (rule.Tip.Contains("rival", StringComparison.Ordinal)) Assert.DoesNotContain("penalt", rule.Tip);
+        }
+    }
+
+    [Fact]
     public void EveryRuleAndThresholdIsDocumented()
     {
         var doc = File.ReadAllText(Path.Combine(RepoRoot(), "docs", "eu5-goals.md"));

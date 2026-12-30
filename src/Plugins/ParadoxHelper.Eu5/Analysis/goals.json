@@ -21,7 +21,7 @@
       "playbook": "war-readiness",
       "checks": [
         { "id": "war-manpower", "title": "Manpower at least half of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.5,
-          "tip": "Low manpower stalls regular reinforcement. Wait for it to refill before declaring." },
+          "tip": "At war, low manpower stalls regular reinforcement. Wait for it to refill before declaring." },
         { "id": "war-exhaustion", "title": "War exhaustion below 1", "metric": "warExhaustion", "comparison": "lt", "value": 1,
           "tip": "Each point costs 2% morale and 1% production and trade; it decays by 0.1 per month at peace." },
         { "id": "war-levies", "title": "Every estate at least 25% satisfied", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.25,
@@ -69,7 +69,7 @@
         { "id": "diplomacy-ally", "title": "At least one ally", "metric": "allies", "comparison": "ge", "value": 1,
           "tip": "Look for an alliance in the diplomacy view; trust, favors and opinion are not in the save data." },
         { "id": "diplomacy-rival", "title": "At least one rival", "metric": "rivals", "comparison": "ge", "value": 1,
-          "tip": "Missing rivals carry penalties; the number of rival slots is not in the save, so check the diplomacy view." }
+          "tip": "The number of rival slots is not in the save, so check the diplomacy view for free ones." }
       ]
     }
   ]
