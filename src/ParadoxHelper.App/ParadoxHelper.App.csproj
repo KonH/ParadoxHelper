@@ -11,6 +11,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="MarkView.Avalonia" />
   </ItemGroup>
 
   <!-- Newer than the .NET 10 runtime copies; ParadoxHelper.Mcp.exe needs these versions and shares this output folder. -->

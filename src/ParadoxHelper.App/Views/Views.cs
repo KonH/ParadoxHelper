@@ -20,6 +20,8 @@ public partial class ChatView : UserControl
         AttachedToVisualTree += (_, _) => { attached = true; WatchModel(); };
         DetachedFromVisualTree += (_, _) => { attached = false; WatchModel(); };
         DataContextChanged += (_, _) => WatchModel();
+        // Answers are rendered after their text changes, so the end moves once more.
+        AddHandler(AnswerView.RenderedEvent, (_, _) => QueueScroll());
     }
 
     private void WatchModel()
