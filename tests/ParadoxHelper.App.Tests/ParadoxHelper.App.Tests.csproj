@@ -8,19 +8,16 @@
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/ParadoxHelper.App/ParadoxHelper.App.csproj" />
-    <ProjectReference Include="../ParadoxHelper.Overlay.TestProcess/ParadoxHelper.Overlay.TestProcess.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/AppPlugin/AppPlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="CopyShellTestPlugins" AfterTargets="Build">
     <ItemGroup>
-      <OverlayTestProcess Include="../ParadoxHelper.Overlay.TestProcess/bin/$(Configuration)/$(TargetFramework)/*" />
       <ShellTestPlugin Include="../TestPlugins/AppPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <ExistingGame Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <ExistingUi Include="../TestPlugins/UiPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
-    <Copy SourceFiles="@(OverlayTestProcess)" DestinationFolder="$(OutDir)Fixtures/Overlay" />
     <Copy SourceFiles="@(ShellTestPlugin)" DestinationFolder="$(OutDir)Fixtures/Shell" />
     <Copy SourceFiles="@(ExistingGame);@(ExistingUi)" DestinationFolder="$(OutDir)Fixtures/Existing" />
   </Target>

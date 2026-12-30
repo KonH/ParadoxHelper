@@ -17,17 +17,13 @@ public sealed class Eu5LogsIntegrationTests
     ];
 
     [Fact]
-    public void Parses_real_game_and_debug_logs_through_tailers_without_errors()
+    public void Parses_committed_game_and_debug_logs_through_tailers_without_errors()
     {
-        var logsDirectory = Eu5LogsPaths.LogsDirectory;
-        Assert.True(
-            Directory.Exists(logsDirectory),
-            $"EU5 logs directory was not found: {logsDirectory}");
-
-        var gameLog = Eu5LogsPaths.GameLogPath;
-        var debugLog = Eu5LogsPaths.DebugLogPath;
-        Assert.True(File.Exists(gameLog), $"Missing game log: {gameLog}");
-        Assert.True(File.Exists(debugLog), $"Missing debug log: {debugLog}");
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures");
+        var gameLog = Path.Combine(fixtures, "game_events.log");
+        var debugLog = Path.Combine(fixtures, "debug_state_transitions.log");
+        Assert.True(File.Exists(gameLog), $"Missing game log fixture: {gameLog}");
+        Assert.True(File.Exists(debugLog), $"Missing debug log fixture: {debugLog}");
 
         var gameTailer = new IncrementalLogTailer(gameLog);
         var gameParser = new GameLogLineParser();
