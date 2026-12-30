@@ -154,6 +154,14 @@ public sealed partial class ShellTests : IDisposable
         return fixtures;
     }
 
+    [AvaloniaFact]
+    public async Task SettingsPageShowsWhatAPluginDeclares()
+    {
+        await using var shell = CreateShell();
+        var row = Assert.Single(shell.Settings.PluginGroups.SelectMany(group => group.Settings), row => row.Key == "testPath");
+        Assert.Equal(("shell-game", "Test folder", "Declared by the plugin."), (row.PluginId, row.Label, row.Description));
+    }
+
     [Fact]
     public void SettingsRoundTripPreservesPluginBagsAndHotkeys()
     {

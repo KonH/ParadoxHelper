@@ -25,18 +25,18 @@ Parameters: none. Diagnose missing game tools. Includes plugins that failed to l
 Parameters: none. Check process state, phase from `debug.log`, bundled rakaly availability, latest save freshness and ironman. `processRunning`, `phase` and `rakalyPresent` are always returned (`rakalyPresent` checks the executable's existence, not its version). The latest snapshot is resolved too, potentially melting it. If that fails (no saves, rakaly missing, melt or extraction failure), `dataAge` and `ironman` are omitted and `snapshotError` carries the message; the call itself still succeeds. A stopped game may still have a usable save. A running game without `debug.log` is an error.
 
 ```json
-{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{}}
+{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{},"ironman":false}
 ```
 
 ```json
 {"processRunning":false,"phase":"NoGame","rakalyPresent":true,"snapshotError":"No EU5 saves found. Create a manual save or enable autosaves in EU5."}
 ```
 
-`ironman` is omitted when the save does not confirm it (`null` / unknown).
+`ironman` is `true` or `false` from the save metadata; it is omitted when there is no readable save or the save has no metadata block.
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 4: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 5: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
 {"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}
@@ -94,19 +94,19 @@ Parameters: none. Capital market `foodPrice`, per-good `goods` (`price`/`supply`
 
 Parameters: none. Great power status and what changes it. Saved facts are always returned: `player`, `greatPowerCount`, `weakestGreatPower`, `pointsVersusWeakest`, and `overlordTag` for a subject.
 
-`areas` is a projection from the save plus the [installed game files](architecture.md#installed-game-files). When it is not possible (game not found, other map, mod playset, or the rule does not reproduce the saved points of most countries), `areas` is omitted and `areasUnavailable` has the reason; the call still succeeds.
+`areas` is a projection from the save plus the [installed game files](architecture.md#installed-game-files). When it is not possible (game not found, other map, mod playset, thresholds that contradict the saved great and regional power flags, or fewer than 75% of the countries matching their saved points), `areas` is omitted and `areasUnavailable` has the reason; the call still succeeds.
 
-- `greatPowerThreshold`, `regionalPowerThreshold`; `pointsAboveGreatPower` = saved points minus the threshold, negative when points are missing.
+- `greatPowerThreshold`, `regionalPowerThreshold`; `startPoints` = saved points, or for a subject (which has none) the points its land would give after independence; `pointsAboveGreatPower` = `startPoints` minus the threshold, negative when points are missing; `pointsWithAllCandidates` = `startPoints` plus every candidate.
 - `check`: points of all independent countries, recomputed and compared with the save. `sameGameBuild` is false when the install is not the build that wrote the save.
 - `warnings`: what makes this projection less certain.
-- `counted`: areas that give points now. `spare` = locations that can be lost before the area stops counting; `dependsOnSubjects` = own locations alone are not enough.
-- `candidates`: up to 12 areas that give no points yet, in regions where the country or a subject holds land, by points per `missing` location. `missing` ignores subjects. `holders` lists the other owners, largest first; `tag` is omitted for unowned land; `relation` is `ally`, `rival`, `atWar`, `subject`, `overlord` or `unowned`; `locations` is omitted above 10. `candidatesOmitted` counts the rest.
-- `regionalPowerRoute`, `fewestLocationsRoute`: the set of candidate areas (omitted ones included) that reaches the threshold with the fewest locations. It says nothing about difficulty. Omitted when reached or not reachable.
+- `counted`: areas that give points now. `spare` = locations that can be lost before the area stops counting, with land of subjects in full; `spareWithoutSubjects` = the same for own land, negative when the area counts only because of subjects.
+- `candidates`: the 12 best areas that give no points yet, plus those used by a route, in regions where the country or a subject holds land, by points per `missing` location. `missing` counts own land only; `missingIfSubjectsCount` adds `heldBySubjects` in full. `holders` lists the other owners, largest first; `tag` is omitted for unowned land; `relation` is `ally`, `rival`, `atWar`, `subject`, `overlord` or `unowned`; `locations` is omitted above 10. `candidatesOmitted` counts the rest.
+- `regionalPowerRoute`, `fewestLocationsRoute`: the set of candidate areas that reaches the threshold with the fewest locations. It says nothing about difficulty. Omitted when reached, or when `pointsWithAllCandidates` is below the threshold.
 
 Area rule and evidence: [eu5-save-format.md](eu5-save-format.md#great-power-points).
 
 ```json
-{"dataAge":{},"data":{"player":{"tag":"PIS","greatPower":false,"points":0,"rank":1397},"greatPowerCount":9,"weakestGreatPower":{"tag":"ENG","greatPower":true,"points":46,"rank":9},"pointsVersusWeakest":-46,"areas":{"greatPowerThreshold":40,"regionalPowerThreshold":20,"pointsAboveGreatPower":-40,"check":{"sameGameBuild":true,"countriesCompared":65,"countriesExact":65,"largestDifference":0,"playerRecomputedPoints":0},"warnings":[],"counted":[],"candidates":[{"area":"tuscany_area","region":"italy_region","points":16,"owned":4,"heldBySubjects":0,"needed":16,"missing":12,"holders":[{"tag":"LUC","count":3,"overlordTag":"VER","locations":["lucca","massa","pescia"]}]}],"candidatesOmitted":2,"regionalPowerRoute":{"targetPoints":20,"projectedPoints":24,"locations":21,"areas":["tuscany_area","lazio_area"]},"fewestLocationsRoute":{"targetPoints":40,"projectedPoints":40,"locations":42,"areas":["tuscany_area","campania_area","lazio_area","liguria_area"]}}}}
+{"dataAge":{},"data":{"player":{"tag":"PIS","greatPower":false,"points":0,"rank":1397},"greatPowerCount":9,"weakestGreatPower":{"tag":"ENG","greatPower":true,"points":46,"rank":9},"pointsVersusWeakest":-46,"areas":{"greatPowerThreshold":40,"regionalPowerThreshold":20,"startPoints":0,"pointsAboveGreatPower":-40,"pointsWithAllCandidates":125,"check":{"sameGameBuild":true,"countriesCompared":65,"countriesExact":65,"largestDifference":0,"playerRecomputedPoints":0},"warnings":[],"counted":[],"candidates":[{"area":"tuscany_area","region":"italy_region","points":16,"owned":4,"heldBySubjects":0,"needed":16,"missing":12,"missingIfSubjectsCount":12,"holders":[{"tag":"LUC","count":3,"overlordTag":"VER","locations":["lucca","massa","pescia"]}]}],"candidatesOmitted":2,"regionalPowerRoute":{"targetPoints":20,"projectedPoints":24,"locations":21,"areas":["tuscany_area","lazio_area"]},"fewestLocationsRoute":{"targetPoints":40,"projectedPoints":40,"locations":42,"areas":["tuscany_area","campania_area","lazio_area","liguria_area"]}}}}
 ```
 
 ## eu5_get_recent_events

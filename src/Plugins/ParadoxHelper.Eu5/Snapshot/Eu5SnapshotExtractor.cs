@@ -22,9 +22,6 @@ public sealed partial class Eu5SnapshotExtractor
                 case "metadata":
                     ReadMetadata(parse, state);
                     break;
-                case "ironman_manager":
-                    ReadIronman(parse, state);
-                    break;
                 case "loan_manager":
                     if (state.HasLoanManager)
                     {
@@ -117,8 +114,13 @@ public sealed partial class Eu5SnapshotExtractor
     {
         parse.ReadObject(key =>
         {
+            // EU5 writes metadata.ironman only for ironman saves.
+            state.Ironman ??= false;
             switch (key)
             {
+                case "ironman":
+                    state.Ironman = parse.ReadYesNo();
+                    break;
                 case "date":
                     state.Date = parse.ReadScalar();
                     break;
@@ -169,21 +171,6 @@ public sealed partial class Eu5SnapshotExtractor
                 default:
                     parse.Skip();
                     break;
-            }
-        });
-    }
-
-    private static void ReadIronman(Eu5SnapshotParse parse, State state)
-    {
-        parse.ReadObject(key =>
-        {
-            if (key is "ironman" or "is_ironman")
-            {
-                state.Ironman = parse.ReadYesNo();
-            }
-            else
-            {
-                parse.Skip();
             }
         });
     }
@@ -369,6 +356,9 @@ public sealed partial class Eu5SnapshotExtractor
                     break;
                 case "great_power":
                     country.GreatPower = parse.ReadYesNo();
+                    break;
+                case "regional_power":
+                    country.RegionalPower = parse.ReadYesNo();
                     break;
                 case "great_power_rank":
                     country.GreatPowerRank = parse.ReadInt();
@@ -1026,7 +1016,7 @@ public sealed partial class Eu5SnapshotExtractor
         state.LocationNames,
         state.Locations,
         state.Countries.Values
-            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.GreatPowerPoints, c.GreatPowerRank))
+            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank))
             .ToArray(),
         state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second)).ToArray(),
         state.GameCodeHash,
@@ -1146,6 +1136,7 @@ public sealed partial class Eu5SnapshotExtractor
         public bool GreatPower { get; set; }
         public int? GreatPowerRank { get; set; }
         public int GreatPowerPoints { get; set; }
+        public bool RegionalPower { get; set; }
         public IReadOnlyList<Eu5NamedAmount> Maintenance { get; set; } = [];
         public IReadOnlyList<Eu5NamedAmount> Produced { get; set; } = [];
         public List<Eu5NamedAmount> IncomeParts { get; } = [];

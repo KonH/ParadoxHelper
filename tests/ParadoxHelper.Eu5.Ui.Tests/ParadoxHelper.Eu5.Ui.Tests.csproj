@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\ParadoxHelper.Eu5.Tests\Snapshot\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Snapshot\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\ParadoxHelper.Eu5.Tests\Saves\Fixtures\*ironman.eu5" CopyToOutputDirectory="PreserveNewest" Link="Saves\Fixtures\%(Filename)%(Extension)" />
     <None Include="..\ParadoxHelper.Eu5.Tests\Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" Link="Logs\Fixtures\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

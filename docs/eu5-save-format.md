@@ -15,7 +15,15 @@ Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 6).
 | `PlaythroughName` / `PlaythroughId` | `metadata.playthrough_name` / `playthrough_id` | |
 | `SaveLabel` | `metadata.save_label` | |
 | `PlayerName` | `metadata.player_country_name` | Only localized country name in the save. Other countries have no display name. |
-| `Ironman` | `ironman_manager.ironman` or `is_ironman` | `bool?`. Sample has `ironman_manager={ date, storage=local }` only; searched top-level `ironman` / `is_ironman`. `null` = unknown (plan D7). |
+| `Ironman` | `metadata.ironman` | `bool?`. See [Ironman](#ironman). |
+
+## Ironman
+
+`metadata={ ironman=yes … }` means ironman; a metadata block without the key means not ironman. `null` (unknown) only when the save has no metadata block.
+
+`rakaly melt` drops every binary `ironman` key by default, so that the game does not turn ironman back on when it loads the melted file ([`eu5save/src/melt.rs`](https://github.com/rakaly/jomini/blob/41a2ef1bef4346623f22bd5fe5564dbce3a24282/crates/eu5save/src/melt.rs)). The app melts with `--retain`, which keeps it. A plaintext save is passed through as written, so one melted without `--retain` reads as not ironman, which is how the game loads it.
+
+Evidence: with `--retain`, the one available ironman campaign (Pisa, 1337.4.1, 1.4.10) has `metadata.ironman=yes`; 16 normal saves of one Novgorod campaign (1.4.6–1.4.7, manual and autosaves) have no `ironman` key anywhere. So the positive case rests on a single save, and no save with `ironman=no` has been seen (it is read as not ironman). `ironman_manager={ date, storage }` is present in all of them and says nothing. `save_label` and the file name are not used: both can be changed or localized.
 
 ## People
 
@@ -151,20 +159,20 @@ Cached next to the snapshot, for analysis in C# only.
 | `HasPlayset` | `metadata.playthrough_playset_info` | True when the block is not empty. Empty in every save seen, all without mods; a save with mods was not available. |
 | `LocationNames` | `metadata.compatibility.locations` | All 28,573 location keys in id order, first id 1. |
 | `Locations` | `locations.locations.<id>.owner` / `possible_tax` | `owner` is absent for unowned land. A missing `possible_tax` counts as 0. |
-| `Countries` | `great_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
+| `Countries` | `great_power`, `regional_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
 | `Levies` | see [Army and levies](#army-and-levies) | Pops grouped by country, type, estate and culture, and the sources that can modify levies. |
 
 ### Great power points
 
-`great_power=yes` is written exactly for the countries with at least 40 points (`GREAT_POWER_POINTS_THRESHOLD`) in the checked saves. The rule that reproduces the points:
+`great_power=yes` is written exactly for the countries with at least 40 points (`GREAT_POWER_POINTS_THRESHOLD`) in the checked saves, `regional_power=yes` for those with 20 to 39 (`REGIONAL_POWER_POINTS_THRESHOLD`). The projection is refused when these flags and the installed thresholds disagree. The rule that reproduces the points:
 
 - An area (`map_data/definitions.txt`) counts for a country that holds at least two thirds of its ownable locations (all except `sea_zones`, `lakes`, `impassable_mountains` and `non_ownable` in `default.map`).
 - Its points are the sum of `possible_tax` divided by a fifth (`GREAT_POWER_AREA_WEALTH_DIVISOR`) of the median over areas with tax, rounded, from 1 to 20.
 - Locations of direct and indirect subjects count in full. The game text says "at a reduced rate", but lower weights fit the saves worse.
-- Subjects themselves have no points.
+- Subjects themselves have no points, whatever land they hold.
 
-Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
+Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. Over all 17 checked saves (1.4.6, 1.4.7, 1.4.10) at least 84% of the countries match and the worst miss is 10. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
 
 ## Army and levies
 
@@ -203,7 +211,6 @@ Not modeled: levy modifiers of buildings, single locations, characters, chivalri
 
 ## Intentionally omitted
 
-- Ironman boolean until a confirming save (nullable).
 - Estate power.
 - Localized names for AI countries.
 - Land adjacency (not in the save).
@@ -217,10 +224,12 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 
 ## Test saves
 
-`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~58 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names; pops, regiments and levy records cover only the capital province of Morocco). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
+`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~83 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names; pops, regiments and levy records cover only the capital province of Morocco). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
+
+`ironman.eu5` and `not_ironman.eu5` in the same folder are hand-written uncompressed binary saves (header type `01`) that differ only by `metadata.ironman`; they test the ironman flag through real rakaly. `reference.eu5` was melted without `--retain`, so it reads as not ironman despite its `save_label`. The developer format check does not cover `metadata.ironman`; it prints the value of each real save.
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): regiment `mercenary` and `prisoner`, `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
 
-`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 24 locations, five areas, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
+`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 36 locations, six areas with ownable land, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
 
 The developer format check (`Category=Developer`, `SaveShape`) reads the reference as a key tree, then streams each real melt guided by it and skips every key the reference lacks. Numeric ids become `#`; keys of goods, produced goods, maintenance categories and war score become `*`; unkeyed list items become `[]`; a scalar `none` is an empty slot. Entries are merged, so a field present in any entry counts. A reference key missing from the save fails, as does a scalar where the reference has only a block or vice versa; a key with both shapes in the reference (`war_name`) accepts either. Children are compared only where both sides have a block. Only `loan_manager.database.#` and `war_manager.database.#` may be absent (a world with no loans or wars).

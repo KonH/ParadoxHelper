@@ -190,8 +190,9 @@ public sealed class Eu5SnapshotCache
             info.Delete();
         }
 
+        // A fresh one can belong to an entry that another process is still writing.
         foreach (var world in Directory.GetFiles(CacheDirectory, "*" + WorldExtension)
-                     .Where(path => !File.Exists(Path.ChangeExtension(path, ".json"))))
+                     .Where(path => !File.Exists(Path.ChangeExtension(path, ".json")) && File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddHours(-1)))
         {
             File.Delete(world);
         }

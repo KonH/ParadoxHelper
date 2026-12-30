@@ -3,7 +3,7 @@
 ## Data sources (no debug mode, no game interference)
 
 - Saves: `<Documents>/Paradox Interactive/Europa Universalis V/save games/*.eu5` (Documents may be redirected, resolve via `Environment.SpecialFolder.MyDocuments`). Binary format: `SAV0...` header, binary metadata, ZIP with `gamestate` and `string_lookup`.
-- Decoding: bundled [rakaly](https://github.com/rakaly/cli) CLI (`rakaly melt --to-stdout <save>`) turns a binary or ironman save into Clausewitz plaintext (~460 MB for a late game). Paradox does not publish the token table, so rakaly must be updated after game patches.
+- Decoding: bundled [rakaly](https://github.com/rakaly/cli) CLI (`rakaly melt --to-stdout --retain <save>`) turns a binary or ironman save into Clausewitz plaintext (~460 MB for a late game). Paradox does not publish the token table, so rakaly must be updated after game patches.
 - Logs: `<Documents>/Paradox Interactive/Europa Universalis V/logs/game.log` (global event feed) and `debug.log` (game state: main menu, loading, in game).
 - Installed game files (read-only): rules and map data that saves do not contain. Only advice that needs them depends on the install; see [Installed game files](#installed-game-files).
 - Data freshness is bounded by autosaves and manual saves; the UI shows the data age.

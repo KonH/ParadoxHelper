@@ -74,13 +74,13 @@ public sealed class Eu5InstallTests : IDisposable
     {
         var map = Eu5MapCatalog.Read(fixture.Install);
 
-        Assert.Equal(24, map.LocationNames.Count);
-        Assert.Equal(("home_1", "sea_1"), (map.LocationNames[0], map.LocationNames[23]));
-        Assert.Equal(["home_area", "near_area", "rich_area", "other_area"], map.Areas.Select(area => area.Name));
+        Assert.Equal(36, map.LocationNames.Count);
+        Assert.Equal(("home_1", "sea_1"), (map.LocationNames[0], map.LocationNames[35]));
+        Assert.Equal(["home_area", "near_area", "rich_area", "mid_area", "other_area", "big_area"], map.Areas.Select(area => area.Name));
         // home_4 to home_6 share their province block with a flag; home_lake has id 4.
         Assert.Equal([1, 2, 3, 5, 6, 7], map.Areas[0].LocationIds);
         Assert.Equal("home_region", map.Areas[0].Region);
-        Assert.Equal(new Eu5GreatPowerRules(20, 10, 5), map.GreatPower);
+        Assert.Equal(new Eu5GreatPowerRules(15, 10, 5), map.GreatPower);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class Eu5InstallTests : IDisposable
         var files = fixture.Files;
         Assert.Same(files.GetMap(fixture.Install), files.GetMap(fixture.Install));
 
-        File.WriteAllText(fixture.Install.DefinesPath, File.ReadAllText(fixture.Install.DefinesPath).Replace("POINTS_THRESHOLD = 20", "POINTS_THRESHOLD = 200"));
+        File.WriteAllText(fixture.Install.DefinesPath, File.ReadAllText(fixture.Install.DefinesPath).Replace("POINTS_THRESHOLD = 15", "POINTS_THRESHOLD = 200"));
         Assert.Equal(200, files.GetMap(fixture.Install).GreatPower.GreatPowerPoints);
 
         File.WriteAllText(fixture.Install.DefinesPath, "NDiplomacy = { }");

@@ -179,9 +179,9 @@ public sealed class Eu5SnapshotCacheTests
         var (_, world) = cache.GetOrCreateWithWorld(save, Open);
         Assert.Equal(1, opened);
         Assert.Equal(("0123456789abcdef0123456789abcdef01234567", false), (world.GameCodeHash, world.HasPlayset));
-        Assert.Equal((24, "home_1"), (world.LocationNames.Count, world.LocationNames[0]));
+        Assert.Equal((36, "home_1"), (world.LocationNames.Count, world.LocationNames[0]));
         Assert.Equal([new(1, 2, 1), new(4, 0), new(5, 2, 2)], world.Locations.Where(location => location.Id is 1 or 4 or 5));
-        Assert.Equal(new Eu5WorldCountry(4, "ALY", true, 20, 1), world.Countries.Single(country => country.Tag == "ALY"));
+        Assert.Equal(new Eu5WorldCountry(4, "ALY", true, false, 20, 2), world.Countries.Single(country => country.Tag == "ALY"));
         Assert.Equal([new Eu5Dependency(1, 2)], world.Dependencies);
 
         var path = Assert.Single(Directory.GetFiles(dir.Cache, "*.world"));
@@ -189,23 +189,25 @@ public sealed class Eu5SnapshotCacheTests
         else File.WriteAllText(path, damage == "corrupt" ? "{" : File.ReadAllText(path).Replace($"\"schemaVersion\":{Eu5SnapshotExtractor.SchemaVersion}", "\"schemaVersion\":1"));
         cache.GetOrCreate(save, Open);
         Assert.Equal(1, opened);
-        Assert.Equal(24, cache.GetOrCreateWithWorld(save, Open).World.LocationNames.Count);
+        Assert.Equal(36, cache.GetOrCreateWithWorld(save, Open).World.LocationNames.Count);
         Assert.Equal(2, opened);
         cache.GetOrCreateWithWorld(save, Open);
         Assert.Equal(2, opened);
     }
 
     [Fact]
-    public void Prune_removes_world_data_without_a_snapshot()
+    public void Prune_removes_old_world_data_without_a_snapshot()
     {
         using var dir = new TempDir();
         Directory.CreateDirectory(dir.Cache);
-        foreach (var name in new[] { "kept.json", "kept.world", "orphan.world" })
+        foreach (var name in new[] { "kept.json", "kept.world", "orphan.world", "fresh.world" })
             File.WriteAllText(Path.Combine(dir.Cache, name), "{}");
+        foreach (var name in new[] { "kept.world", "orphan.world" })
+            File.SetLastWriteTimeUtc(Path.Combine(dir.Cache, name), DateTime.UtcNow.AddHours(-2));
 
         new Eu5SnapshotCache(dir.Cache).Prune();
 
-        Assert.Equal(["kept.json", "kept.world"], Directory.GetFiles(dir.Cache).Select(Path.GetFileName).Order());
+        Assert.Equal(["fresh.world", "kept.json", "kept.world"], Directory.GetFiles(dir.Cache).Select(Path.GetFileName).Order());
     }
 
     [Fact]
