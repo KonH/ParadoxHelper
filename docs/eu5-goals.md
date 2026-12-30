@@ -55,7 +55,7 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 | `prepare-for-war` Prepare for war | war-readiness | `war-manpower` | manpowerRatio ≥ 0.5 | **Heuristic**: at war, low manpower stalls regular reinforcement; half of maximum is the app's readiness bar. |
 | | | `war-exhaustion` | warExhaustion < 1 | **Heuristic**: under one point costs less than 2% morale (−2% morale per point). |
 | | | `war-levies` | lowestEstateSatisfaction ≥ 0.25 | An estate below 25% gives no levies. |
-| | | `war-balance` | balance ≥ 0 | War raises maintenance; a deficit leads to loans. |
+| | | `war-balance` | balance ≥ 0 | A deficit leads to loans. |
 | `stabilize-estates` Stabilize estates | estates-stability | `estates-stability` | stability ≥ 0 | Negative stability lowers satisfaction equilibrium by 0.3% per point. |
 | | | `estates-satisfaction` | lowestEstateSatisfaction ≥ 0.5 | Below 50% an estate applies penalties. |
 | | | `estates-treasury` | treasury > 0 | Bribes and stability investment cost money. |

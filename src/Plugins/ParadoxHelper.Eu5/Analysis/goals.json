@@ -27,7 +27,7 @@
         { "id": "war-levies", "title": "Every estate at least 25% satisfied", "metric": "lowestEstateSatisfaction", "comparison": "ge", "value": 0.25,
           "tip": "An estate below 25% satisfaction gives no levies. Raise satisfaction before relying on levies." },
         { "id": "war-balance", "title": "Monthly balance is not negative", "metric": "balance", "comparison": "ge", "value": 0,
-          "tip": "War raises maintenance. Fix the budget first so the war does not end in loans." }
+          "tip": "Fix the budget first so the war does not end in loans." }
       ]
     },
     {
@@ -53,7 +53,7 @@
         { "id": "expand-stability", "title": "Stability is not negative", "metric": "stability", "comparison": "ge", "value": 0,
           "tip": "Pause expansion while stability is negative; conquered land also starts with lower control." },
         { "id": "expand-balance", "title": "Monthly balance is not negative", "metric": "balance", "comparison": "ge", "value": 0,
-          "tip": "Fix the deficit before the next war; new land does not pay for itself at once." },
+          "tip": "Fix the deficit before the next war." },
         { "id": "expand-exhaustion", "title": "War exhaustion at most 5", "metric": "warExhaustion", "comparison": "le", "value": 5,
           "tip": "At 5 points war exhaustion costs 10% morale and 5% production and trade. Rest before the next war." },
         { "id": "expand-manpower", "title": "Manpower at least half of maximum", "metric": "manpowerRatio", "comparison": "ge", "value": 0.5,

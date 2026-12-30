@@ -36,6 +36,8 @@ public sealed class Eu5RulesTests
         foreach (var rule in Eu5Rules.Goals.SelectMany(goal => goal.Checks).Concat(Eu5Rules.Health))
         {
             if (rule.Tip.Contains("reinforcement", StringComparison.Ordinal)) Assert.StartsWith("At war,", rule.Tip);
+            Assert.DoesNotContain("raises maintenance", rule.Tip);
+            Assert.DoesNotContain("pay for itself", rule.Tip);
             if (rule.Tip.Contains("rival", StringComparison.Ordinal)) Assert.DoesNotContain("penalt", rule.Tip);
         }
     }
