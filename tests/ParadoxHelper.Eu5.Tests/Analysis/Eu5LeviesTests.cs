@@ -28,12 +28,91 @@ public sealed class Eu5LeviesTests : IDisposable
     }
 
     [Fact]
+    public void Levies_on_their_way_are_not_available()
+    {
+        const string raising = """
+            construction_manager={
+                database={
+                    2315255808={ type=ARMY country=1 levy=yes army={ values={ RawStrength=0.5 } } }
+                    2={ type=ARMY country=1 army={ values={ RawStrength=1 } } }
+                    3={ type=NAVY country=1 levy=yes army={ values={ RawStrength=1 } } }
+                    4={ type=ARMY country=2 levy=yes army={ values={ RawStrength=9 } } }
+                }
+            }
+
+            """;
+        var snapshot = Load(save.Replace("provinces={", raising.ReplaceLineEndings("\n") + "provinces={"));
+
+        Assert.Equal(new Eu5LevyEstimate(1581, 5529), snapshot.Player.Military.Levies);
+        Assert.Equal(new Eu5LevyEstimate(0, 199), snapshot.OtherCountries.Single(country => country.Tag == "HRD").Levies);
+    }
+
+    [Fact]
+    public void Country_without_locations_gets_a_reason_instead_of_zero()
+    {
+        var player = Load(save.Replace("played_country={\n\tcountry=1", "played_country={\n\tcountry=5")).Player;
+
+        Assert.Equal("LND", player.Tag);
+        AssertUnavailable("owns no locations", player.Military.Levies);
+    }
+
+    [Fact]
+    public void Pops_of_another_country_give_no_levies_and_do_not_block_the_location()
+    {
+        var text = save.Replace("15=none", "15=none\n\t\t16={ type=peasants estate=peasants_estate culture=10 owner=2 size=1000 }")
+            .Replace("pops={ 1 2 7 8 9 }", "pops={ 1 2 7 8 9 16 }").Replace("levies={ 15 }", "levies={ 16 }");
+
+        Assert.Equal(new Eu5LevyEstimate(2081, 5529), Load(text).Player.Military.Levies);
+    }
+
+    [Fact]
+    public void Province_ids_above_the_int_range_are_read()
+    {
+        var text = save.Replace("\t\t2={\n\t\t\towner=1\n\t\t\tarmy_levies", "\t\t2147483650={\n\t\t\towner=1\n\t\t\tarmy_levies")
+            .Replace("province=2\n", "province=2147483650\n");
+
+        Assert.Equal(2, text.Split("2147483650").Length - 1);
+        Assert.Equal(new Eu5LevyEstimate(2081, 5529), Load(text).Player.Military.Levies);
+    }
+
+    [Theory]
+    [InlineData("unit_is_tribal_pop_trigger = no")]
+    [InlineData("government_type = root")]
+    public void Levy_with_an_unknown_government_condition_is_left_out(string condition)
+    {
+        File.AppendAllText(Path.Combine(fixture.Install.Root, "game", "in_game", "common", "levies", "levies.txt"),
+            $"\nlevy_x = {{ size = 0.5 allowed_pop_type = peasants allow = {{ {condition} }} unit = a_x }}\n");
+
+        Assert.Equal(new Eu5LevyEstimate(2081, 5529), Load(save).Player.Military.Levies);
+    }
+
+    [Fact]
+    public void Country_with_a_far_larger_local_levy_gets_a_reason()
+    {
+        var snapshot = Load(save.Replace("camel_advance=yes", "camel_advance=yes sept_advance=yes"));
+
+        AssertUnavailable("levy_sept", snapshot.Player.Military.Levies);
+        Assert.Equal(new Eu5LevyEstimate(199, 199), snapshot.OtherCountries.Single(country => country.Tag == "HRD").Levies);
+    }
+
+    [Theory]
+    [InlineData("levy_x = { size = 0.1 size = 0.2 unit = a_x }", "Levy 'levy_x' has more than one size")]
+    [InlineData("levy_x = { size = { value = 1 } unit = a_x }", "Expected a single value for size")]
+    public void Unexpected_levy_rules_give_a_reason_instead_of_failing_the_save(string rules, string reason)
+    {
+        File.WriteAllText(Path.Combine(fixture.Install.Root, "game", "in_game", "common", "levies", "levies.txt"), rules);
+
+        AssertUnavailable(reason, Load(save).Player.Military.Levies);
+    }
+
+    [Fact]
     public void Every_country_gets_an_estimate_by_its_own_government()
     {
         var levies = Load(save).OtherCountries.ToDictionary(country => country.Tag, country => country.Levies);
 
         Assert.Equal(new Eu5LevyEstimate(199, 199), levies["HRD"]);
-        Assert.Equal(new Eu5LevyEstimate(899, 899), levies["TRB"]);
+        // Half of 0.25 tribal cohesion: 40 x 0.02 + 10 x 0.1 of the tribal levy, x 1.125, less 0.0005 for each of 4 pops.
+        Assert.Equal(new Eu5LevyEstimate(2023, 2023), levies["TRB"]);
         Assert.Equal(new Eu5LevyEstimate(0, 0), levies["SEA"]);
     }
 

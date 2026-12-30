@@ -15,23 +15,24 @@ public static class Eu5Levies
     /// <summary>Adds the estimate, or the reason why there is none, to the player and every other country.</summary>
     public static Eu5Snapshot AddTo(Eu5Snapshot snapshot, Eu5World world, Eu5GameFiles files)
     {
-        Func<int, Eu5LevyEstimate> estimate;
+        Func<int, int, Eu5LevyEstimate> estimate;
         try
         {
             var levies = Compute(world, files);
-            estimate = id => levies.GetValueOrDefault(id) ?? new(0, 0);
+            estimate = (id, locations) => levies.GetValueOrDefault(id) ?? (locations > 0 ? new(0, 0)
+                : new(Unavailable: "the country owns no locations, and levies are estimated from the people of owned locations"));
         }
         catch (Eu5InstallException exception)
         {
             var unavailable = new Eu5LevyEstimate(Unavailable: exception.Message);
-            estimate = _ => unavailable;
+            estimate = (_, _) => unavailable;
         }
 
         var player = snapshot.Player;
         return snapshot with
         {
-            Player = player with { Military = player.Military with { Levies = estimate(player.CountryId) } },
-            OtherCountries = snapshot.OtherCountries.Select(country => country with { Levies = estimate(country.CountryId) }).ToArray()
+            Player = player with { Military = player.Military with { Levies = estimate(player.CountryId, player.LocationCount) } },
+            OtherCountries = snapshot.OtherCountries.Select(country => country with { Levies = estimate(country.CountryId, country.LocationCount) }).ToArray()
         };
     }
 
@@ -59,18 +60,21 @@ public static class Eu5Levies
         }
 
         var advances = country.Sources.Select(index => data.SourceNames[index]).ToHashSet(StringComparer.Ordinal);
-        var levies = rules.Levies.Where(levy => (levy.UnlockedBy.Count == 0 || levy.UnlockedBy.Any(name => advances.Contains("advances/" + name)))
+        var unlocked = rules.Levies.Where(levy => (levy.UnlockedBy.Count == 0 || levy.UnlockedBy.Any(name => advances.Contains("advances/" + name)))
             && levy.RequiredDlcs.All(data.EnabledDlcs.Contains)
             && (levy.RequiredGovernment is null || levy.RequiredGovernment == country.GovernmentType)).ToArray();
+        var levies = unlocked.Where(levy => !levy.LocalCondition).ToArray();
+        // Gallowglass take 10% of everyone in some locations, so ignoring them would hide most of the levies.
+        var common = Share(levies, "peasants", null);
+        if (unlocked.FirstOrDefault(levy => levy.LocalCondition && levy.PopTypes.Count == 0 && levy.Size > common) is { } local)
+            return new(Unavailable: $"some locations may raise a much larger levy ({local.Name}) that the estimate does not cover");
         var everyPop = 1 + totals.GetValueOrDefault("global_levy_size_modifier") + totals.GetValueOrDefault("global_army_levy_size_modifier");
         var otherCulture = Math.Max(0, 1 + totals.GetValueOrDefault("wrong_culture_levy_size"));
 
         double available = 0, maximum = 0;
         foreach (var pops in country.Pops.Where(pops => pops.Size > 0))
         {
-            // The game picks the strongest unit a pop can form; in the current files that is also the one that takes the most people.
-            var share = levies.Where(levy => (levy.PopTypes.Count == 0 || levy.PopTypes.Contains(pops.Type))
-                && (levy.Cultures.Count == 0 || levy.Cultures.Contains(pops.Culture))).Select(levy => levy.Size).DefaultIfEmpty().Max();
+            var share = Share(levies, pops.Type, pops.Culture);
             var size = Math.Max(0, everyPop + totals.GetValueOrDefault($"{pops.Estate}_levy_size")) * (pops.Accepted ? 1 : otherCulture);
             var troops = Math.Max(0, pops.Size * share * size - pops.Count * AverageCut);
             maximum += troops;
@@ -78,6 +82,11 @@ public static class Eu5Levies
                 available += troops * pops.Ready / pops.Size;
         }
 
-        return new(Math.Round(available * 1000), Math.Round(maximum * 1000));
+        return new(Math.Round(Math.Max(0, available - country.BeingRaised) * 1000), Math.Round(maximum * 1000));
     }
+
+    /// <summary>The game picks the strongest unit a pop can form; except for some hordes that is also the one that takes the most people.</summary>
+    private static double Share(IEnumerable<Eu5Levy> levies, string popType, string? culture) =>
+        levies.Where(levy => (levy.PopTypes.Count == 0 || levy.PopTypes.Contains(popType))
+            && (levy.Cultures.Count == 0 || levy.Cultures.Contains(culture))).Select(levy => levy.Size).DefaultIfEmpty().Max();
 }

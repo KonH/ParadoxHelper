@@ -82,6 +82,9 @@ public sealed partial class Eu5SnapshotExtractor
                 case "subunit_manager":
                     ReadRegiments(parse, state);
                     break;
+                case "construction_manager":
+                    ReadLeviesBeingRaised(parse, state);
+                    break;
                 case "provinces":
                     ReadLevyRecovery(parse, state);
                     break;
@@ -784,7 +787,8 @@ public sealed partial class Eu5SnapshotExtractor
                 }
 
                 var id = parse.ParseInt(idText);
-                int? owner = null, controller = null, province = null;
+                int? owner = null, controller = null;
+                uint? province = null;
                 double possibleTax = 0, control = 0;
                 List<uint> pops = [];
                 parse.ReadObject(field =>
@@ -804,7 +808,7 @@ public sealed partial class Eu5SnapshotExtractor
                             controller = parse.ReadInt();
                             break;
                         case "province":
-                            province = parse.ReadInt();
+                            province = parse.ParseId(parse.ReadScalar());
                             break;
                         case "control":
                             control = parse.ReadDouble();

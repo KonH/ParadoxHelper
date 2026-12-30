@@ -12,6 +12,7 @@ public sealed record Eu5LevyModifier(string Key, double Value, string? ScaledByE
 /// <param name="PopTypes">Empty means every type.</param>
 /// <param name="Cultures">Empty means every culture.</param>
 /// <param name="UnlockedBy">Advances, any of which gives the levy; empty means no advance is needed.</param>
+/// <param name="LocalCondition">Has a condition that is not evaluated, such as a building or a resource of the location.</param>
 public sealed record Eu5Levy(
     string Name,
     double Size,
@@ -19,7 +20,8 @@ public sealed record Eu5Levy(
     IReadOnlyList<string> Cultures,
     IReadOnlyList<string> UnlockedBy,
     IReadOnlyList<string> RequiredDlcs,
-    string? RequiredGovernment);
+    string? RequiredGovernment,
+    bool LocalCondition);
 
 /// <summary>Levy kinds and the modifiers of their size, from the installed game.</summary>
 /// <param name="Modifiers">By source, named as in <c>Eu5LevyData.SourceNames</c>.</param>
@@ -70,7 +72,7 @@ public sealed record Eu5LevyRules(IReadOnlyList<Eu5Levy> Levies, IReadOnlyDictio
         var sizes = Eu5ScriptFile.Read(install.ScriptValuesPath).Where(pair => pair.Value.Kind == ClausewitzNodeKind.Scalar)
             .GroupBy(pair => pair.Key!).ToDictionary(group => group.Key, group => group.Last().Value.Scalar);
         var levies = folders[LeviesFolder].Select(entry => ReadLevy(entry, unlocks, sizes)).OfType<Eu5Levy>().ToArray();
-        if (levies.Length == 0)
+        if (levies.All(levy => levy.LocalCondition))
             throw new Eu5InstallException($"No army levies found in '{Path.Combine(install.Root, "game", LeviesFolder)}'.");
         return new(levies, modifiers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Eu5LevyModifier>)pair.Value, StringComparer.Ordinal));
 
@@ -88,7 +90,7 @@ public sealed record Eu5LevyRules(IReadOnlyList<Eu5Levy> Levies, IReadOnlyDictio
                 return;
             if (!modifiers.TryGetValue(name, out var list))
                 modifiers[name] = list = [];
-            list.AddRange(changes.Select(pair => new Eu5LevyModifier(pair.Key!, Number(pair.Value.Scalar, $"{name} {pair.Key}"), estate)));
+            list.AddRange(changes.Select(pair => new Eu5LevyModifier(pair.Key!, Number(Text(pair.Value, pair.Key!), $"{name} {pair.Key}"), estate)));
         }
     }
 
@@ -112,28 +114,47 @@ public sealed record Eu5LevyRules(IReadOnlyList<Eu5Levy> Levies, IReadOnlyDictio
         return estate is not null;
     }
 
-    /// <summary>
-    /// Null for navy levies and for levies with conditions other than DLC and government type. The latter are regional units,
-    /// which so far have the size of the common levy of the same pops.
-    /// </summary>
+    /// <summary>Null for navy levies.</summary>
     private static Eu5Levy? ReadLevy(ClausewitzPair entry, ILookup<string, string> unlocks, Dictionary<string, string> sizes)
     {
         var levy = entry.Value;
-        if (Values(levy, "unit").SingleOrDefault()?.StartsWith("a_", StringComparison.Ordinal) != true)
+        if (Single(entry, "unit")?.StartsWith("a_", StringComparison.Ordinal) != true)
             return null;
         var conditions = levy.Pairs.Where(pair => pair.Key is "allow" or "country_allow").SelectMany(pair => pair.Value.Pairs).ToArray();
-        if (conditions.Any(pair => pair.Key is not ("has_dlc" or "government_type") || pair.Operator != ClausewitzTokenKind.Equals
-                || pair.Value.Kind != ClausewitzNodeKind.Scalar))
-            return null;
-        var size = Values(levy, "size").SingleOrDefault() ?? throw new Eu5InstallException($"Levy '{entry.Key}' has no size.");
+        var governments = conditions.Select(Government).OfType<string>().Distinct().ToArray();
+        var size = Single(entry, "size") ?? throw new Eu5InstallException($"Levy '{entry.Key}' has no size.");
         return new(entry.Key!, Number(sizes.GetValueOrDefault(size, size), $"levy {entry.Key} size"), Values(levy, "allowed_pop_type"),
             Values(levy, "allowed_culture"), unlocks[entry.Key!].ToArray(),
-            conditions.Where(pair => pair.Key == "has_dlc").Select(pair => pair.Value.Scalar).Distinct().ToArray(),
-            conditions.Where(pair => pair.Key == "government_type").Select(pair => pair.Value.Scalar["government_type:".Length..]).SingleOrDefault());
+            conditions.Where(pair => IsScalar(pair, "has_dlc")).Select(pair => pair.Value.Scalar).Distinct().ToArray(),
+            governments.FirstOrDefault(),
+            governments.Length > 1 || conditions.Any(pair => !IsScalar(pair, "has_dlc") && Government(pair) is null));
     }
 
+    /// <summary>The government type that a condition requires; null for any other condition.</summary>
+    private static string? Government(ClausewitzPair condition)
+    {
+        const string prefix = "government_type:";
+        if (IsScalar(condition, "government_type") && condition.Value.Scalar.StartsWith(prefix, StringComparison.Ordinal))
+            return condition.Value.Scalar[prefix.Length..];
+        // The other half of this trigger is about countries without locations, which get no estimate.
+        return IsScalar(condition, "unit_is_tribal_pop_trigger") && condition.Value.Scalar == "yes" ? "tribe" : null;
+    }
+
+    private static bool IsScalar(ClausewitzPair pair, string key) =>
+        pair.Key == key && pair.Operator == ClausewitzTokenKind.Equals && pair.Value.Kind == ClausewitzNodeKind.Scalar;
+
+    private static string? Single(ClausewitzPair entry, string key) => Values(entry.Value, key) switch
+    {
+        [] => null,
+        [var value] => value,
+        _ => throw new Eu5InstallException($"Levy '{entry.Key}' has more than one {key}.")
+    };
+
     private static string[] Values(ClausewitzNode node, string key) =>
-        node.Pairs.Where(pair => pair.Key == key).Select(pair => pair.Value.Scalar).ToArray();
+        node.Pairs.Where(pair => pair.Key == key).Select(pair => Text(pair.Value, key)).ToArray();
+
+    private static string Text(ClausewitzNode node, string what) => node.Kind == ClausewitzNodeKind.Scalar
+        ? node.Scalar : throw new Eu5InstallException($"Expected a single value for {what} in the EU5 game files.");
 
     private static double Number(string text, string what) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)

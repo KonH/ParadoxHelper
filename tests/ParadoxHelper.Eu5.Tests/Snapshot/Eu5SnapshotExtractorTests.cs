@@ -13,7 +13,9 @@ public sealed class Eu5SnapshotExtractorTests
 
         // A regiment without strength has 1000 men; ships and prisoners do not count.
         Assert.Equal(new Eu5Army(1250, 600, 400), snapshot.Player.Military.Army);
-        Assert.All(snapshot.OtherCountries, country => Assert.Equal(new Eu5Army(0, 0, 0), country.Army));
+        var others = snapshot.OtherCountries.ToDictionary(country => country.Tag, country => country.Army);
+        Assert.Equal(new Eu5Army(700, 300, 0), others["HRD"]);
+        Assert.Equal(new Eu5Army(0, 0, 0), others["TRB"]);
 
         Assert.Null(new Eu5SnapshotExtractor().Extract(new StringReader(text.Replace("subunit_manager=", "unused="))).Player.Military.Army);
     }

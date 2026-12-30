@@ -15,7 +15,7 @@ public sealed record Eu5Install(string Root)
     public string ScriptValuesPath => Path.Combine(Root, "game", "main_menu", "common", "script_values", "default_values.txt");
 
     /// <summary>Script files of one database folder, such as <c>in_game/common/levies</c>, in the base game and in every DLC.</summary>
-    /// <exception cref="Eu5InstallException">The base game has no such folder.</exception>
+    /// <exception cref="Eu5InstallException">The base game has no such folder, or a folder cannot be read.</exception>
     public IReadOnlyList<FileInfo> ScriptFiles(string folder)
     {
         var game = Path.Combine(Root, "game");
@@ -23,10 +23,17 @@ public sealed record Eu5Install(string Root)
         if (!main.Exists)
             throw new Eu5InstallException($"The EU5 game folder '{main.FullName}' was not found.");
         var dlc = new DirectoryInfo(Path.Combine(game, "dlc"));
-        return (dlc.Exists ? dlc.GetDirectories() : []).Select(directory => new DirectoryInfo(Path.Combine(directory.FullName, folder)))
-            .Where(directory => directory.Exists).Prepend(main)
-            .SelectMany(directory => directory.GetFiles("*.txt")).Where(file => file.Name != "readme.txt")
-            .OrderBy(file => file.FullName, StringComparer.Ordinal).ToArray();
+        try
+        {
+            return (dlc.Exists ? dlc.GetDirectories() : []).Select(directory => new DirectoryInfo(Path.Combine(directory.FullName, folder)))
+                .Where(directory => directory.Exists).Prepend(main)
+                .SelectMany(directory => directory.GetFiles("*.txt")).Where(file => file.Name != "readme.txt")
+                .OrderBy(file => file.FullName, StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new Eu5InstallException($"Cannot list the EU5 game files in '{folder}': {exception.Message}", exception);
+        }
     }
 
     private string MapData => Path.Combine(Root, "game", "in_game", "map_data");

@@ -8,3 +8,6 @@ drill_advance = {
 	levy_recovery_modifier = 0.5
 	global_navy_levy_size_modifier = 5
 }
+sept_advance = {
+	unlock_levy = levy_sept
+}

@@ -30,13 +30,15 @@ public sealed record Eu5LevyData(IReadOnlyList<string> EnabledDlcs, IReadOnlyLis
 /// <summary>Levy inputs of a country with populated locations.</summary>
 /// <param name="Sources">Indexes into <see cref="Eu5LevyData.SourceNames"/>.</param>
 /// <param name="ScaledSources">Sources that apply in part or several times.</param>
+/// <param name="BeingRaised">Levies on their way to the army, in thousands of people.</param>
 public sealed record Eu5LevyCountry(
     int CountryId,
     string? GovernmentType,
     IReadOnlyList<int> Sources,
     IReadOnlyList<Eu5NamedAmount> ScaledSources,
     IReadOnlyList<Eu5NamedAmount> EstateSatisfaction,
-    IReadOnlyList<Eu5LevyPops> Pops);
+    IReadOnlyList<Eu5LevyPops> Pops,
+    double BeingRaised);
 
 /// <summary>Pops that follow the same levy rules. Sizes are thousands of people multiplied by the control of their location.</summary>
 /// <param name="Accepted">Primary or accepted culture.</param>

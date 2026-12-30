@@ -76,7 +76,7 @@
   },
   "eu5_find_country": {
    "name": "eu5_find_country",
-   "description": "Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; dead tags are omitted.",
+   "description": "Find countries by tag or the player's localized name, with population, army and available levies (estimate). Other countries have no display names; countries without owned locations are omitted.",
    "inputSchema": {
     "type": "object",
     "properties": {

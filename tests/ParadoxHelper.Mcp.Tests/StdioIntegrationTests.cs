@@ -29,6 +29,10 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Directory.CreateDirectory(Path.Combine(game, "logs"));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "game_events.log"), Path.Combine(game, "logs", "game.log"));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "debug_state_transitions.log"), Path.Combine(game, "logs", "debug.log"));
+            // No tool may find the EU5 of this machine.
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "settings.json"),
+                JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = Path.Combine(root, "nothing") } } }));
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
@@ -87,6 +91,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             string[] omitted = ["manpower", "maxManpower", "warExhaustion"];
             var military = (await Call("eu5_get_military")).GetProperty("data");
             Assert.All(omitted, name => Assert.Equal(0, military.GetProperty(name).GetDouble()));
+            Assert.Contains("is not an EU5 install", military.GetProperty("levies").GetProperty("unavailable").GetString());
             var changes = (await Call("eu5_compare_saves")).GetProperty("metrics");
             Assert.Equal(-4.5, changes.GetProperty("warExhaustion").GetProperty("change").GetDouble());
             Assert.Equal(-18.15163, changes.GetProperty("debt").GetProperty("change").GetDouble());

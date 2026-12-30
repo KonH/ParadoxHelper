@@ -147,7 +147,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 
 ## Other countries
 
-Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbor is not modeled.
+Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population; living countries based on pops or buildings are left out too). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbor is not modeled.
 
 ## World data (`Eu5World`)
 
@@ -178,7 +178,7 @@ Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 
 
 ### Regiments (`subunit_manager.database`)
 
-`Army` exists for the player and every other country; it is null when the save has no `subunit_manager`.
+`Army` exists for the player and every country in `OtherCountries`; it is null when the save has no `subunit_manager`. `OtherCountries` holds only countries that own locations, so other countries based on pops or buildings have neither `Army` nor `Levies`.
 
 | Field | Regiments with a `type` that starts with `a_` (ships start with `n_`) |
 |---|---|
@@ -196,18 +196,34 @@ Levies of a pop = size × levy size × culture × control × modifiers × recove
 
 | Factor | Source |
 |---|---|
-| Size, type, estate, culture | `population.database.<id>`; pops of a location in `locations.locations.<id>.population.pops` |
-| Levy size | `in_game/common/levies`: 2% for most pops, 10% for nobles, nothing for a type without a levy (clergy; burghers until gunpowder levies). Needs the unlocking advance, DLC (`metadata.enabled_dlcs`) and government type. The largest allowed size wins |
+| Size, type, estate, culture | `population.database.<id>`; pops of a location in `locations.locations.<id>.population.pops`. A pop belongs to its `owner`, or without one to the owner of the location. The checked saves write `owner` only when the two differ. Only pops of the location's owner count |
+| Levy size | `in_game/common/levies`: 2% for most pops, 10% for nobles, nothing for a type without a levy (clergy; burghers until gunpowder levies). Needs the unlocking advance, DLC (`metadata.enabled_dlcs`) and government type. `unit_is_tribal_pop_trigger` (chieftains) is read as the tribe government. The game picks the strongest unit; the estimate takes the largest size |
 | Culture | 1 for the primary and accepted cultures, otherwise 1 + `wrong_culture_levy_size` (−0.75 before bonuses) |
 | Control | `control` of the location, at least 0.10 (`MILITARY_CONTROL_FLOOR`) |
 | Modifiers | 1 + `global_levy_size_modifier` + `global_army_levy_size_modifier` + `<estate>_levy_size` from advances, laws, privileges, reforms, religion, societal values, timed modifiers and tribal cohesion |
 | Recovery | `provinces.database.<id>.army_levies.<country>`: `current / max`. No record: nothing was raised lately, so 1 |
 
-`Available` leaves out provinces below 20% recovery (`LEVY_RECRUIT_THRESHOLD`), locations whose levies are in the field, occupied locations and estates below 25% satisfaction (`ESTATE_LEVY_SATISFACTION_THRESHOLD`). `Maximum` counts all of them in full.
+`Available` leaves out provinces below 20% recovery (`LEVY_RECRUIT_THRESHOLD`), locations whose levies are in the field, occupied locations and estates below 25% satisfaction (`ESTATE_LEVY_SATISFACTION_THRESHOLD`). Raising takes 15 days and shows in neither the pops nor the recovery until it ends, so `Available` also subtracts `army.values.RawStrength` of the `construction_manager.database` entries with `type=ARMY` and `levy=yes`. `Maximum` counts all of them in full.
 
-Not modeled: levy modifiers of buildings, single locations, characters, chivalric orders, bureaucracies and parliament debates; modifiers with other conditions; levies with other conditions (regional units, which have the size of the common levy); sieges. Saves with a mod playset get no estimate.
+There is no estimate, only the reason, when the installed game cannot be read, the save has a mod playset or no population data, the country owns no locations (pop-based and building-based countries), or the country has unlocked a levy that takes more than the common peasant levy from every pop type under a condition that is not evaluated. In the current game files these are the reformed and late gallowglass: 10% of everyone in a location with a `gallowglass_sept`, which can make the estimate several times too low.
 
-`army_levies.max` is the full number at the last time a province raised its levies, which gives values to compare with. On 1337.4.1 every country at war has just raised everything: 63 of 64 such countries are within 5% of the stored sum, median 0.975 (`RealLevyTests`, developer). In the 1530 Novgorod save 74% of the countries that raised levies lately are within 5% and 85% within 10% (one-off check of the provinces with a record); for Novgorod itself the stored sum of the 62 provinces with a record is 12,406, the estimate 12,220. The 1407 to 1523 saves have few recent records, and there the estimate tends to be higher than the stored number, because part of the levies was still in the field when they were recorded.
+Not modeled:
+
+- Levy modifiers of buildings, single locations, characters, chivalric orders, bureaucracies, parliament debates, subject types (`subject_types`) and cabinet actions; modifiers with other conditions.
+- Other levies with conditions that are not evaluated. Most have the size of the common levy. Heavy camelry (10% of soldiers, clergy and burghers where camels are produced), crusader knights (10% of clergy) and a few others take more, so the estimate is somewhat low where they apply.
+- Horde nobles are counted at 10% once noble cavalry is unlocked, although the game sometimes raises them as the 2% steppe horde.
+- Pops that a country with land owns outside its locations; sieges.
+
+`army_levies.max` is the full number at the last time a province raised its levies, which gives values to compare with. On 1337.4.1 every country at war has just raised everything: 63 of 64 such countries are within 5% of the stored sum, median 0.975 (`RealLevyTests`, developer). Later saves were checked once the same way (countries with a record in every province they hold and at least 300 stored levies):
+
+| Save | Countries | Within 5% | Within 10% | Median estimate / stored |
+|---|---|---|---|---|
+| 1453.7.22 | 183 | 98 (54%) | 126 (69%) | 1.013 |
+| 1453.7.22, with levies in the field | 123 | 78 (63%) | 97 (79%) | 1.002 |
+| 1530.4.1 | 139 | 73 (53%) | 95 (68%) | 1.008 |
+| 1530.4.1, with levies in the field | 62 | 42 (68%) | 50 (81%) | 1.001 |
+
+Many of these stored values are old, and the larger misses are mostly estimates above them.
 
 ## Intentionally omitted
 

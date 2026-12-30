@@ -15,7 +15,7 @@ Wiki: [Warfare](https://eu5.paradoxwikis.com/Warfare), [Military](https://eu5.pa
 | `unitCount` | Land **and** navy stacks mixed |
 | `subunitCount`, `warExhaustion` | |
 | Wars | Active player wars only: `name`, `originalAttackerTag`, `originalDefenderTag`, `attackerScore`, `defenderScore`, participants `tag`/`side`/`status`/`score[]`/`participation` |
-| `eu5_find_country` | `tag`, `army`, `levies`, expected sizes, `locationCount`, `atWar`. Player: real `atWar`, **`rival` omitted**, `name` only. Others: `rival`; `atWar` = active war **with the player** |
+| `eu5_find_country` | `tag`, `army`, `levies`, expected sizes, `locationCount`, `atWar`. Player: real `atWar`, **`rival` omitted**, `name` only. Others: `rival`; `atWar` = active war **with the player**; countries without owned locations are omitted |
 
 Scores omitted when the save has none. `participation` is the sum of named `score` amounts (not `JoiningWar` alone).
 
