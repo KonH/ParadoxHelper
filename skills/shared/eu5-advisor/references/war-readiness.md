@@ -32,4 +32,6 @@ Scores omitted when the save has none. `participation` is the sum of named `scor
 - Prefer a CB. No-CB / truce-break costs (stability, WE, antagonism) are wiki; antagonism is **not** in tools.
 - Levies only if estate satisfaction ≥ 0.25. Occupations, food, forts, generals: **not** in tools — use war UI plus listed scores.
 
-**Not in tools:** neighbors, morale, tradition, visibility, AI names.
+To choose a target, use [weakest-enemy](weakest-enemy.md).
+
+**Not in tools:** morale, tradition, visibility, AI names.

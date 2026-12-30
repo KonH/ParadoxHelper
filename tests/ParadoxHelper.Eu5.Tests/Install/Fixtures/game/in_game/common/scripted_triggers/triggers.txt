@@ -1,0 +1,6 @@
+free_cities_protection = {
+	custom_tooltip = {
+		text = protection_tt
+		NOT = { has_variable = protection_disabled }
+	}
+}

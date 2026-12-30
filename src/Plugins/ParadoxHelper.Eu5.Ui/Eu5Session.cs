@@ -26,6 +26,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         new("Check diplomacy", "diplomacy"),
         new("Compare recent saves", "compare-saves"),
         new("Become a great power", "great-power"),
+        new("Find the weakest enemy", "weakest-enemy"),
     ];
 
     private static readonly string[] DashboardMetrics =

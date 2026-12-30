@@ -1,0 +1,77 @@
+# Rules in the shape of the installed 1.4.10 files.
+vassal = {
+	join_offensive_wars_always = {
+		NOR = {
+			scope:actor ?= { is_subject_of = scope:recipient }
+			custom_tooltip = {
+				text = prevented_tt
+				scope:recipient ?= { modifier:prevented_from_call_to_war = yes }
+			}
+		}
+	}
+	join_defensive_wars_always = {
+		custom_tooltip = {
+			text = prevented_tt
+			NOT = { scope:recipient ?= { modifier:prevented_from_call_to_war = yes } }
+		}
+	}
+}
+dominion = {
+	join_offensive_wars_always = { NOT = { scope:actor ?= { is_subject_of = scope:recipient } } }
+	join_defensive_wars_always = { always = yes }
+}
+free_city = {
+	join_offensive_wars_always = { always = no }
+	join_defensive_wars_always = { always = no }
+	join_defensive_wars_can_call = { scope:actor ?= { is_subject_of = scope:recipient } }
+}
+march = {
+	join_offensive_wars_always = { always = yes }
+	join_defensive_wars_always = {
+		OR = {
+			AND = {
+				scope:actor ?= { is_subject_of = scope:recipient }
+				scope:target ?= { NOT = { is_subject_of = scope:recipient } }
+			}
+			scope:recipient ?= { is_subject_of = scope:actor }
+		}
+	}
+	allow_declaring_wars = { always = yes }
+}
+client = {
+	join_defensive_wars_always = {
+		trigger_if = {
+			limit = { scope:actor = { is_subject_of = scope:recipient } }
+			scope:target = { NOT = { has_variable = truce_breaker } }
+		}
+		trigger_else = { always = no }
+	}
+}
+oath = {
+	join_defensive_wars_always = { scope:recipient = { has_oath = yes } }
+}
+tributary = {
+	join_defensive_wars_always = {
+		custom_tooltip = {
+			text = tributary_tt
+			scope:actor ?= {
+				is_subject_of = scope:recipient
+			}
+			trigger_if = {
+				limit = { exists = scope:target }
+				scope:target = {
+					OR = {
+						NOT = { is_subject_of = scope:recipient }
+						AND = {
+							is_subject_of = scope:recipient
+							NOT = { is_subject_type = tributary }
+						}
+					}
+				}
+			}
+		}
+	}
+}
+lordship = {
+	allow_declaring_wars = { scope:attacker = { modifier:may_declare_wars = yes } }
+}

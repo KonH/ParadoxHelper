@@ -46,7 +46,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(
             [
                 "metadata", "ironman_manager", "loan_manager", "culture_manager", "character_db", "religion_manager",
-                "estate_manager", "countries", "market_manager", "population", "subunit_manager", "provinces", "diplomacy_manager", "war_manager", "locations", "played_country"
+                "estate_manager", "countries", "market_manager", "population", "subunit_manager", "provinces", "international_organization_manager", "diplomacy_manager", "war_manager", "locations", "played_country"
             ],
             keys);
         Assert.NotNull(metadata);
@@ -124,10 +124,20 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Single(Directory.GetFiles(Path.Combine(_root, "cache"), "*.json"));
         var world = service.LoadLatestWorld().World;
         Assert.Equal("85ed39f3448d73faff9fff75502de4b16080401f", world.GameCodeHash);
-        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, false, 19, 18), world.Countries.Single(country => country.Id == 1583));
+        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, false, 19, 18, 2456, "MOR"), world.Countries.Single(country => country.Id == 1583));
         Assert.Equal(new Eu5WorldLocation(17905, 7.47203, 1583), world.Locations.Single(location => location.Id == 17905));
         Assert.Equal(["TUN"], world.Countries.Where(country => country.RegionalPower).Select(country => country.Tag));
-        Assert.Contains(new Eu5Dependency(1583, subject.CountryId), world.Dependencies);
+        Assert.Contains(new Eu5Dependency(1583, subject.CountryId, subject.SubjectType), world.Dependencies);
+        Assert.Equal("SCO", world.Countries.Single(country => country.Tag == "SCO").NameKey);
+        Assert.Equal([("hre", 7), ("union", 2)], world.Diplomacy.Organizations.Select(organization => (organization.Type, organization.MemberIds.Count)));
+        var empire = world.Diplomacy.Organizations[0];
+        Assert.Equal((1530, "no_golden_bull_policy", 1530, "imperial_authority"), (empire.LeaderId, Assert.Single(empire.Policies), Assert.Single(empire.Statuses["emperor"]), Assert.Single(empire.Variables)));
+        var morocco = world.Diplomacy.Countries.Single(country => country.CountryId == 1583);
+        Assert.Equal(["auto_coin_minting"], morocco.Variables);
+        Assert.NotEmpty(morocco.Reforms);
+        Assert.Equal([new Eu5LastWar(1593, "1337.4.1")], world.Diplomacy.PlayerLastWars);
+        Assert.Contains(world.Diplomacy.Relations, relation => relation.Type == "alliance" && (relation.FirstId == 1583 || relation.SecondId == 1583));
+        Assert.Contains(world.Diplomacy.Wars, war => war.AttackerIds.Contains(1583) || war.DefenderIds.Contains(1583));
         Assert.Contains("d009_across_the_pillars", world.Levies!.EnabledDlcs);
         var levies = Assert.Single(world.Levies.Countries);
         Assert.Equal((1583, "monarchy", 106), (levies.CountryId, levies.GovernmentType, levies.Pops.Sum(pops => pops.Count)));

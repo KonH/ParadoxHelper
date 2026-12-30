@@ -6,7 +6,10 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
     private readonly Eu5InstallLocator locator = locator ?? new();
     private readonly Lock gate = new();
     private (string Stamp, Eu5MapCatalog Value)? map;
+    private (string Stamp, Eu5MapBorders Value)? borders;
     private (string Stamp, Eu5LevyRules Value)? levyRules;
+    private (string Stamp, Eu5WarRules Value)? warRules;
+    private (string Stamp, IReadOnlyDictionary<string, string> Value)? countryNames;
     private (string Stamp, bool Value)? build;
 
     public Eu5Install Locate() => locator.Locate();
@@ -22,6 +25,18 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
         }
     }
 
+    /// <summary>Takes a few seconds on the first call: the location map is a large image.</summary>
+    public Eu5MapBorders GetBorders(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp(install.DefinitionsPath, install.DefaultMapPath, install.DefinesPath, install.LocationImagePath, install.LocationColorsPath, install.AdjacenciesPath);
+            if (borders?.Stamp != stamp)
+                borders = (stamp, Eu5MapBorders.Read(install, GetMap(install)));
+            return borders.Value.Value;
+        }
+    }
+
     public Eu5LevyRules GetLevyRules(Eu5Install install)
     {
         lock (gate)
@@ -30,6 +45,28 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
             if (levyRules?.Stamp != stamp)
                 levyRules = (stamp, Eu5LevyRules.Read(install));
             return levyRules.Value.Value;
+        }
+    }
+
+    public Eu5WarRules GetWarRules(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([install.DefinesPath, ..Eu5WarRules.Files(install).Select(file => file.FullName)]);
+            if (warRules?.Stamp != stamp)
+                warRules = (stamp, Eu5WarRules.Read(install));
+            return warRules.Value.Value;
+        }
+    }
+
+    public IReadOnlyDictionary<string, string> GetCountryNames(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([..install.CountryNamePaths]);
+            if (countryNames?.Stamp != stamp)
+                countryNames = (stamp, Eu5CountryNames.Read(install));
+            return countryNames.Value.Value;
         }
     }
 

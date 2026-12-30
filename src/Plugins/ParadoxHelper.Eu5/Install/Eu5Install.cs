@@ -10,8 +10,13 @@ public sealed record Eu5Install(string Root)
     public string ExecutablePath => Path.Combine(Root, "binaries", "eu5.exe");
     public string DefinitionsPath => Path.Combine(MapData, "definitions.txt");
     public string DefaultMapPath => Path.Combine(MapData, "default.map");
+    public string AdjacenciesPath => Path.Combine(MapData, "adjacencies.csv");
+    public string LocationImagePath => Path.Combine(MapData, "locations.png");
+    public string LocationColorsPath => Path.Combine(MapData, "named_locations", "00_default.txt");
     public string DefinesPath => Path.Combine(Root, "game", "loading_screen", "common", "defines", "00_defines.txt");
 
+    public IReadOnlyList<string> CountryNamePaths => [.. new[] { "country_names", "province_names", "area", Path.Combine("location_names", "location_names") }
+        .Select(name => Path.Combine(Root, "game", "main_menu", "localization", "english", $"{name}_l_english.yml"))];
     public string ScriptValuesPath => Path.Combine(Root, "game", "main_menu", "common", "script_values", "default_values.txt");
 
     /// <summary>Script files of one database folder, such as <c>in_game/common/levies</c>, in the base game and in every DLC.</summary>

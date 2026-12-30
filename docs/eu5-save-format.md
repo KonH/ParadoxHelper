@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 6).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 7).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -147,7 +147,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 
 ## Other countries
 
-Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population; living countries based on pops or buildings are left out too). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbor is not modeled.
+Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population; living countries based on pops or buildings are left out too). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbors come from the installed map ([architecture.md](architecture.md#installed-game-files)).
 
 ## World data (`Eu5World`)
 
@@ -162,6 +162,28 @@ Cached next to the snapshot, for analysis in C# only.
 | `Countries` | `great_power`, `regional_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
 | `Levies` | see [Army and levies](#army-and-levies) | Pops grouped by country, type, estate and culture, and the sources that can modify levies. |
+
+### Who joins a war
+
+`Eu5World.Diplomacy` holds the treaties, `Eu5WarRules` the rules of the installed game.
+
+| Field | EU5 path | Notes |
+|---|---|---|
+| `Relations` | `diplomacy_manager.scripted_mutual` / `scripted_oneway` | In a one-way relation `first` gives, for example the guarantor. |
+| `Organizations` | `international_organization_manager.database.<id>` | `type`, `all_members`, `leader` (absent when there is none), `target` (the country a coalition, crusade or independence movement is against), policies in `implemented_laws.<law>.object` ordered by `date`, `countries_with_special_status_v2.<status>`, `variables.data[].flag`, `timed_modifiers`. |
+| `CasusBelli` | `diplomacy_manager.casus_belli` | `first` holds it against `second`; the type is the target flagged `casus_belli`. |
+| `Wars` | `war_manager.database.<id>.all` | Active participants by `side`. `RevolterId` is the active `original_attacker` of a war with `has_civil_war=yes`: in 78 of 80 civil wars of the checked saves that participant has `revolter=Yes`, and the 1337 start war lacks the flag. |
+| `PlayerLastWars` | `diplomacy_manager.<id>.relations.<id>.last_war` | End of the last war between the two. The sides can differ (32 recent pairs in the sample), so the later date counts. |
+| `Countries` | `countries.database.<id>` | `variables.data[].flag`, names in `timed_modifiers`, `government.implemented_reforms`. |
+| `NameKey` | `countries.database.<id>.country_name` | A scalar, or an object with `name`. Localized from `country_names`, `province_names`, `area` and `location_names/location_names`; a text that is only `$key$` takes that key's text. |
+
+The save has no truces. Defines give 5 years (`TRUCE_YEARS`) plus up to 10 by war score (`SCALED_TRUCE_YEARS`); how the score scales is not known, so the tool reports the range.
+
+Subject types, international organizations and the policies of organization laws have triggers such as `join_defensive_wars_always` (`scope:actor` is the country in the war, `scope:recipient` the one that may join, `scope:target` the enemy). `auto_call` and `can_call` triggers send a call that may be refused. A policy replaces the same rule of its organization, a newer policy an older one. `only_leader_country_joins_*` limits the rule to the leader; `joins_*_as_co_belligerent` and `take_over_wars_when_called` let the joiner call its own allies. In the checked saves, union partners and the emperor also joined through a defending overlord. Scripted relations call their parties through `called_in_defensively` and `called_in_offensively`.
+
+`Eu5JoinCheck` evaluates logic, scripted triggers and what the save answers: subjects, membership, leadership, special statuses and policies of organizations, wars, alliances, variables, reforms and modifiers. Modifiers come from timed modifiers, government reforms, special statuses, scripted relations (`<type>`, `giving_<type>`, `receiving_<type>`), organizations and their policies. A modifier that none of these gives, and any other condition, is unknown. For joining, unknown conditions are first assumed absent: a rule that holds then counts as uncertain. Otherwise an uncertain subject or overlord goes to the worst case, an uncertain defender from an organization to `unresolved`, and an uncertain attacker to `yourAllies`, with `unknownCondition` when the rule is an `always` one. Members of an organization with `declare_war_on_target_casus_belli` do not join an attack when `declare_enabled` of that casus belli is false.
+
+A war is forbidden by `disallow_war` of a relation and by `can_declare_war` of the organizations of the attacker and the defender. The rule of a union also forbids wars on subjects of its members, but three such wars occurred in 1.4.7 saves, one of them an ordinary conquest, so a refusal by an organization of the defender's overlords only goes to `possiblyBlocked`. The engine adds rules that only its texts show (`NO_WAR_TOGETHER`, `NO_WAR_ON_REVOLTER`, `NO_WAR_ALREADY_OVERLORD`, `NO_WAR_TRUCE_OVERLORD`). `allow_declaring_wars` of a subject type, absent meaning no, and the modifiers `blocked_from_declaring_war` and `subject_not_obligated_to_join_war` (offensive wars only) are read too. Opinion, stability, rebels and raised levies can also forbid a war and are not checked.
 
 ### Great power points
 
@@ -229,7 +251,6 @@ Many of these stored values are old, and the larger misses are mostly estimates 
 ## Intentionally omitted
 
 - Estate power.
-- Localized names for AI countries.
 - Land adjacency (not in the save).
 - Character DNA, dead characters.
 - Non-Active war participants.
@@ -246,6 +267,8 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 `ironman.eu5` and `not_ironman.eu5` in the same folder are hand-written uncompressed binary saves (header type `01`) that differ only by `metadata.ironman`; they test the ironman flag through real rakaly. `reference.eu5` was melted without `--retain`, so it reads as not ironman despite its `save_label`. The developer format check does not cover `metadata.ironman`; it prints the value of each real save.
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): regiment `mercenary` and `prisoner`, `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
+
+`country_name` as an object (Scotland) has the shape of a later 1.4.7 save: none exists on 1337.4.1. Other fields absent from the reference for the same reason: `casus_belli` and the `target` of a coalition. `has_civil_war` and `timed_modifiers` of organizations are not in the reference either. The `leader` of the empire in the reference is one of its listed members.
 
 `Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 36 locations, six areas with ownable land, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
 

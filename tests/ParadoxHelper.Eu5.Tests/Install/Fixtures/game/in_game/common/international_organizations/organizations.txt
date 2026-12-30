@@ -1,0 +1,125 @@
+coalition = {
+	join_defensive_wars_always = {
+		scope:target ?= {
+			trigger_if = {
+				limit = { exists = root.international_organization_target }
+				this = root.international_organization_target
+			}
+			trigger_else = { always = no }
+		}
+	}
+}
+crusade = {
+	join_defensive_wars_always = { scope:target ?= { this = root.international_organization_target } }
+	join_offensive_wars_always = { scope:target ?= { this = root.international_organization_target } }
+}
+union = {
+	join_defensive_wars_always = {
+		always = yes
+	}
+	can_declare_war = {
+		trigger_if = {
+			limit = { scope:defender = { is_member_of_international_organization = scope:recipient } }
+			scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } }
+		}
+		trigger_else = {
+			scope:defender = {
+				OR = {
+					is_subject = no
+					is_subject_of = scope:attacker
+					overlord = { NOT = { is_member_of_international_organization = scope:recipient } }
+				}
+			}
+		}
+		trigger_if = {
+			limit = { scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } } }
+			NOT = { scope:recipient = { any_international_organization_member = { is_allied_with = { target = scope:attacker } } } }
+		}
+	}
+}
+marriage_union = {
+	join_defensive_wars_always = { always = yes }
+}
+hre = {
+	only_leader_country_joins_defensive_wars = yes
+	joins_defensive_wars_as_co_belligerent = yes
+	join_defensive_wars_always = {
+		custom_tooltip = {
+			text = defended_cities_tt
+			free_cities_protection = yes
+			exists = scope:actor
+			scope:actor = {
+				is_subject = no
+				has_special_status_in_international_organization = { type = special_status:free_city international_organization = root }
+			}
+		}
+	}
+	join_defensive_wars_auto_call = {
+		exists = scope:target
+		scope:target ?= { not = { is_member_of_international_organization = root } }
+		scope:actor ?= { modifier:excluded_from_protection = no }
+	}
+	can_declare_war = {
+		trigger_if = {
+			limit = {
+				scope:recipient = { modifier:internal_peace = yes }
+				scope:attacker = { is_member_of_international_organization = scope:recipient }
+				scope:defender = { is_member_of_international_organization = scope:recipient }
+			}
+			scope:recipient = { modifier:internal_peace = no }
+		}
+		trigger_else = { hidden_trigger = { always = yes } }
+	}
+}
+faction = {
+	modifier = { excluded_from_protection = yes }
+}
+league = {
+	join_defensive_wars_auto_call = {
+		situation:league_wars = { var:tension >= 75 }
+		scope:target ?= { NOT = { is_member_of_international_organization = root } }
+	}
+	can_declare_war = {
+		trigger_if = {
+			limit = { scope:attacker = { is_member_of_international_organization = scope:recipient } }
+			situation:league_wars = { has_variable = open_war }
+		}
+		trigger_else = { always = yes }
+	}
+}
+sect = { }
+movement = {
+	declare_war_on_target_casus_belli = cb_movement
+	join_offensive_wars_always = {
+		scope:target ?= { this = root.international_organization_target }
+		trigger_if = {
+			limit = { exists = scope:casus_belli }
+			scope:casus_belli = casus_belli:cb_movement
+		}
+	}
+}
+pact = {
+	declare_war_on_target_casus_belli = cb_pact
+	join_offensive_wars_always = {
+		scope:target ?= { this = root.international_organization_target }
+		trigger_if = {
+			limit = { exists = scope:casus_belli }
+			scope:casus_belli = casus_belli:cb_pact
+		}
+	}
+}
+summons = {
+	join_offensive_wars_can_call = { scope:target ?= { this = root.international_organization_target } }
+}
+crown = {
+	can_declare_war = {
+		trigger_if = {
+			limit = { scope:recipient = { international_organization_has_policy = policy:seniority_policy } }
+			OR = {
+				scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } }
+				scope:recipient = { country_has_special_status = { type = special_status:senior country = scope:defender } }
+			}
+		}
+		trigger_else = { scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } } }
+	}
+}

@@ -1,0 +1,14 @@
+alliance = {
+	relation_type = mutual
+	disallow_war = yes
+	called_in_defensively = mutual
+	called_in_offensively = mutual
+}
+crown_pact = {
+	relation_type = mutual
+	disallow_war = yes
+	called_in_defensively = mutual
+}
+guarantee = { relation_type = oneway called_in_defensively = giving }
+food_access = { relation_type = oneway type = diplomacy }
+scutage = { relation_type = oneway type = subject }
