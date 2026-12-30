@@ -72,3 +72,6 @@ tributary = {
 		}
 	}
 }
+lordship = {
+	allow_declaring_wars = { scope:attacker = { modifier:may_declare_wars = yes } }
+}

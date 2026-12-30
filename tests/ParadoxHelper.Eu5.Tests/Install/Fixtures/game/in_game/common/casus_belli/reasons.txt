@@ -1,0 +1,7 @@
+cb_movement = {
+	declare_enabled = {
+		is_subject = yes
+		scope:target = { is_subject = no }
+	}
+}
+cb_pact = { create_enabled = { always = no } }

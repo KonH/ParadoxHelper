@@ -1,0 +1,4 @@
+lieutenant = {
+	max_countries = 1
+	modifier = { may_declare_wars = yes }
+}

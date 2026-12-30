@@ -88,3 +88,38 @@ league = {
 	}
 }
 sect = { }
+movement = {
+	declare_war_on_target_casus_belli = cb_movement
+	join_offensive_wars_always = {
+		scope:target ?= { this = root.international_organization_target }
+		trigger_if = {
+			limit = { exists = scope:casus_belli }
+			scope:casus_belli = casus_belli:cb_movement
+		}
+	}
+}
+pact = {
+	declare_war_on_target_casus_belli = cb_pact
+	join_offensive_wars_always = {
+		scope:target ?= { this = root.international_organization_target }
+		trigger_if = {
+			limit = { exists = scope:casus_belli }
+			scope:casus_belli = casus_belli:cb_pact
+		}
+	}
+}
+summons = {
+	join_offensive_wars_can_call = { scope:target ?= { this = root.international_organization_target } }
+}
+crown = {
+	can_declare_war = {
+		trigger_if = {
+			limit = { scope:recipient = { international_organization_has_policy = policy:seniority_policy } }
+			OR = {
+				scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } }
+				scope:recipient = { country_has_special_status = { type = special_status:senior country = scope:defender } }
+			}
+		}
+		trigger_else = { scope:attacker = { NOT = { is_member_of_international_organization = scope:recipient } } }
+	}
+}

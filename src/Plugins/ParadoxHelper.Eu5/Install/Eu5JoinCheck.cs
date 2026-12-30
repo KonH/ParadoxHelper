@@ -49,6 +49,9 @@ internal sealed class Eu5WarWorld
             if (rules.Modifiers.ContainsKey($"{source}/{audience}"))
                 foreach (var holder in holders)
                     Grant(holder, $"{source}/{audience}");
+        foreach (var (status, holders) in Organizations.SelectMany(organization => organization.Statuses))
+        foreach (var holder in holders)
+            Grant(holder, $"international_organization_special_statuses/{status}");
         foreach (var organization in Organizations)
         {
             var own = new Dictionary<string, bool?>();
@@ -110,7 +113,7 @@ internal sealed class Eu5WarWorld
 /// Evaluates the part of the trigger language that the war rules use. A condition that the save does not answer, such as the state of a situation,
 /// is unknown, and so is a result that depends on it.
 /// </summary>
-internal sealed class Eu5JoinCheck(Eu5WarWorld world, Eu5WorldOrganization? root, IReadOnlyDictionary<string, Eu5Scope> scopes)
+internal sealed class Eu5JoinCheck(Eu5WarWorld world, Eu5Scope root, IReadOnlyDictionary<string, Eu5Scope> scopes)
 {
     private const int MaxDepth = 8;
     private int depth;
@@ -119,17 +122,21 @@ internal sealed class Eu5JoinCheck(Eu5WarWorld world, Eu5WorldOrganization? root
     public bool? Unknown { get; init; }
 
     public static Eu5JoinCheck Join(Eu5WarWorld world, int actor, int recipient, int target, Eu5WorldOrganization? organization = null, bool? unknown = null) =>
-        new(world, organization, new Dictionary<string, Eu5Scope> { ["actor"] = new(actor), ["recipient"] = new(recipient), ["target"] = new(target) }) { Unknown = unknown };
+        new(world, new(0, organization), new Dictionary<string, Eu5Scope> { ["actor"] = new(actor), ["recipient"] = new(recipient), ["target"] = new(target) }) { Unknown = unknown };
 
     public static Eu5JoinCheck Declaration(Eu5WarWorld world, int attacker, int? defender, Eu5WorldOrganization? organization)
     {
         var scopes = new Dictionary<string, Eu5Scope> { ["attacker"] = new(attacker), ["defender"] = new(defender ?? 0) };
         if (organization is not null)
             scopes["recipient"] = new(0, organization);
-        return new(world, organization, scopes);
+        return new(world, new(0, organization), scopes);
     }
 
-    public bool? Evaluate(ClausewitzNode trigger) => All(trigger.Pairs, new(0, root));
+    /// <summary>Whether <paramref name="holder"/> can use a casus belli against <paramref name="target"/>.</summary>
+    public static Eu5JoinCheck CasusBelli(Eu5WarWorld world, int holder, int target) =>
+        new(world, new(holder), new Dictionary<string, Eu5Scope> { ["target"] = new(target) });
+
+    public bool? Evaluate(ClausewitzNode trigger) => All(trigger.Pairs, root);
 
     private bool? All(IReadOnlyList<ClausewitzPair> pairs, Eu5Scope scope)
     {
@@ -290,7 +297,7 @@ internal sealed class Eu5JoinCheck(Eu5WarWorld world, Eu5WorldOrganization? root
         switch (parts[0])
         {
             case "root":
-                current = new(0, root);
+                current = root;
                 break;
             case "this":
                 current = scope;

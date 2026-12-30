@@ -1,3 +1,4 @@
 war_spirit = { global_levy_size_modifier = 0.05 }
 receiving_scutage = { subject_not_obligated_to_join_war = yes }
 disarmed = { blocked_from_declaring_war = yes }
+truce_of_god = { internal_peace = yes }

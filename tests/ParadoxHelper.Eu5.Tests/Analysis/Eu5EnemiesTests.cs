@@ -59,6 +59,27 @@ public sealed class Eu5EnemiesTests : IDisposable
     }
 
     [Fact]
+    public void Only_own_borders_and_those_of_own_subjects_make_neighbors()
+    {
+        fixture.DrawMap(["home_1 mid_1 rich_2 sea_1", "home_4 rich_3 rich_4 sea_1", "near_1 sea_1 sea_1 sea_1"]);
+        Add("PAL", ["mid_1"], 100);
+        Add("FAR", ["rich_2"], 100);
+        Add("SIB", ["rich_3"], 100);
+        Add("OUT", ["rich_4"], 100);
+        organizations.Add(WithPolicy(Organization("sect", null, "PLR", "PAL"), "mutual_offense_law", "assured_offense_policy"));
+        diplomacy.Add(Link("dependency", "HRM", "PLR", "march"));
+        diplomacy.Add(Link("dependency", "HRM", "SIB", "dominion"));
+
+        var report = Compute();
+
+        Assert.Contains(report.You.Parties, party => party.Tag == "PAL");
+        Assert.Contains(report.You.Parties, party => party.Tag == "SIB");
+        Assert.Equal(["FOE", "PAL"], report.Targets.Select(target => target.Tag).Order());
+        Assert.DoesNotContain(report.Blocked, neighbor => neighbor.Tag is "FAR" or "OUT");
+        Assert.DoesNotContain(Find(report, "PAL").YourSide!.Parties, party => party.Tag == "PAL");
+    }
+
+    [Fact]
     public void Overlord_defends_a_tributary_but_a_tributary_does_not_defend_its_overlord()
     {
         Add("TRB", ["mid_1"], 100);
@@ -431,6 +452,115 @@ public sealed class Eu5EnemiesTests : IDisposable
     }
 
     [Fact]
+    public void Help_against_one_target_changes_its_rank()
+    {
+        Add("WEK", ["mid_1"], 2500);
+        organizations.Add(Organization("pact", "FOE", "PLR", "HRM"));
+        organizations.Add(Organization("summons", "WEK", "PLR", "HRM"));
+
+        var report = Compute();
+
+        Assert.Equal(["FOE", "WEK"], report.Targets.Select(target => target.Tag));
+        Assert.Equal("PLR:self:True SUB:subject:True HRM:pact:False", Parties(report.Targets[0].YourSide!));
+        Assert.Null(report.Targets[0].YourAllies);
+        Assert.Equal(["ALY"], report.YourAllies.Select(party => party.Tag));
+        Assert.Equal("HRM:summons:False", Parties(report.Targets[1].YourAllies!));
+
+        diplomacy.Add(Link("dependency", "WEK", "FOE", "dominion"));
+        organizations.RemoveAt(0);
+        organizations[0] = Organization("summons", "FOE", "PLR", "HRM");
+        report = Compute();
+        Assert.Equal("HRM:summons:False", Parties(Find(report, "FOE").YourAllies!));
+        Assert.Null(Find(report, "WEK").YourAllies);
+    }
+
+    [Fact]
+    public void Members_stay_out_when_the_casus_belli_of_their_organization_is_forbidden()
+    {
+        organizations.Add(Organization("movement", "FOE", "PLR", "HRM"));
+
+        Assert.Null(Assert.Single(Compute().Targets).YourSide);
+
+        Add("OVR", ["rich_2"], 100);
+        diplomacy.Add(Link("dependency", "OVR", "PLR", "tributary"));
+        Assert.Equal("PLR:self:True SUB:subject:True HRM:movement:False", Parties(Assert.Single(Compute().Targets).YourSide!));
+    }
+
+    [Fact]
+    public void Partners_held_back_by_an_unknown_condition_differ_from_allies()
+    {
+        organizations.Add(WithPolicy(Organization("sect", null, "PLR", "HRM"), "crown_law", "conditional_offense_policy"));
+        Add("PAL", ["rich_2"], 100);
+        organizations.Add(WithPolicy(Organization("sect", null, "PLR", "PAL"), "crown_law", "conditional_call_policy"));
+
+        Assert.Equal(["HRM:True", "PAL:False", "ALY:False"], Compute().YourAllies.Select(party => $"{party.Tag}:{party.UnknownCondition}"));
+    }
+
+    [Fact]
+    public void Newer_policy_replaces_an_older_one()
+    {
+        organizations.Add(With(Organization("sect", null, "PLR", "HRM"),
+            "implemented_laws={ crown_law={ date=1395.1.1 object=no_offense_policy } mutual_offense_law={ date=1390.1.1 object=assured_offense_policy } }"));
+
+        Assert.Equal("PLR:self:True SUB:subject:True", Parties(Compute().You));
+
+        organizations[0] = organizations[0].Replace("1395.1.1", "1385.1.1");
+        Assert.Equal("PLR:self:True SUB:subject:True HRM:sect:True", Parties(Compute().You));
+    }
+
+    [Fact]
+    public void Policy_and_status_decide_whether_a_member_may_be_attacked()
+    {
+        var crown = With(Organization("crown", null, "PLR", "FOE"), "countries_with_special_status_v2={ senior={ <FOE> } }");
+        organizations.Add(crown);
+
+        Assert.Equal("crown", Compute().Blocked.Single(neighbor => neighbor.Tag == "FOE").Reason);
+
+        organizations[0] = WithPolicy(crown, "crown_law", "seniority_policy");
+        Assert.Equal("FOE", Assert.Single(Compute().Targets).Tag);
+
+        organizations[0] = organizations[0].Replace("senior={ <FOE> }", "senior={ <PLR> }");
+        Assert.Equal("crown", Compute().Blocked.Single(neighbor => neighbor.Tag == "FOE").Reason);
+    }
+
+    [Fact]
+    public void Timed_modifier_of_an_organization_counts()
+    {
+        organizations.Add(With(Organization("hre", null, "PLR", "FOE"), "timed_modifiers={ timed_modifiers={ { modifier=truce_of_god date=1401.1.1 } } }"));
+
+        Assert.Equal("hre", Compute().Blocked.Single(neighbor => neighbor.Tag == "FOE").Reason);
+    }
+
+    [Fact]
+    public void Special_status_can_allow_a_subject_to_declare_wars()
+    {
+        diplomacy.Add(Link("dependency", "HRM", "PLR", "lordship"));
+        organizations.Add(Organization("sect", null, "PLR", "FOE"));
+
+        Assert.Contains(Compute().Warnings, warning => warning.Contains("is not allowed"));
+
+        organizations[0] = With(organizations[0], "countries_with_special_status_v2={ lieutenant={ <PLR> } }");
+        Assert.Contains(Compute().Warnings, warning => warning.Contains("it may declare wars"));
+    }
+
+    [Fact]
+    public void Targets_with_unknown_levies_stay_listed_past_the_limit()
+    {
+        var names = fixture.Files.GetMap(fixture.Install).LocationNames.ToList();
+        var others = names.Where(name => name.StartsWith("rich_") && name is not ("rich_1" or "rich_9")).Concat(["mid_1", "mid_2", "mid_3"]).ToArray();
+        fixture.DrawMap(["home_1 " + string.Join(" home_1 ", others) + " near_1"]);
+        for (var index = 0; index < others.Length; index++)
+            Add($"T{index:00}", [others[index]], 100 + index);
+
+        var report = Compute(save => save
+            .Replace("country_name=\"FOE\"", "country_name=\"FOE\" researched_advances={ sept_advance=yes }")
+            .Replace("1={ type=peasants size=1 }", "1={ type=peasants size=100 }")
+            .Replace("8={ owner=5 }", "8={ owner=5 controller=5 control=1 population={ pops={ 1 } } }"));
+
+        Assert.Equal((13, 1, "FOE"), (report.Targets.Count, report.TargetsOmitted, report.Targets[^1].Tag));
+    }
+
+    [Fact]
     public void Grouped_neighbors_keep_their_own_facts()
     {
         date = "1406.1.1";
@@ -438,6 +568,8 @@ public sealed class Eu5EnemiesTests : IDisposable
         diplomacy.Add(Link("dependency", "FOE", "VAS", "dominion"));
         diplomacy.Add($"\tcasus_belli={{ first={Id("PLR")} second={Id("VAS")} named_targets={{ {{ flag=casus_belli target={{ type=casus_belli object=cb_claim }} }} }} }}\n");
         organizations.Add(Organization("league", null, "VAS", "HRM"));
+        Add("PAL", ["rich_2"], 100);
+        organizations.Add(Organization("union", null, "FOE", "PAL"));
         relations = $"\t{Id("PLR")}={{ relations={{ {Id("VAS")}={{ last_war=1400.1.1 }} }} }}\n";
 
         var war = Assert.Single(Compute().Targets);
@@ -446,6 +578,7 @@ public sealed class Eu5EnemiesTests : IDisposable
         Assert.Equal(("VAS", new Eu5Contact(1, 0, true), "1415.1.1"), (vassal.Tag, vassal.Contact, vassal.PossibleTruce?.EndsNotAfter));
         Assert.Equal("cb_claim", Assert.Single(vassal.CasusBelli).Type);
         Assert.Equal(["league"], vassal.Unresolved);
+        Assert.Equal(["union"], vassal.PossiblyBlocked);
     }
 
     [Fact]
@@ -507,7 +640,9 @@ public sealed class Eu5EnemiesTests : IDisposable
 
     private static Eu5EnemyTarget Find(Eu5EnemyReport report, string tag) => report.Targets.Single(target => target.Tag == tag);
 
-    private static string Parties(Eu5WarSide side) => string.Join(' ', side.Parties.Select(party => $"{party.Tag}:{party.Role}:{party.Certain}"));
+    private static string Parties(Eu5WarSide side) => Parties(side.Parties);
+
+    private static string Parties(IEnumerable<Eu5WarParty> parties) => string.Join(' ', parties.Select(party => $"{party.Tag}:{party.Role}:{party.Certain}"));
 
     private void Add(string tag, string[] locations, int regulars) => countries.Add((tag, locations, regulars));
 

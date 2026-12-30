@@ -30,3 +30,14 @@ mutual_offense_law = {
 		join_offensive_wars_can_call = { always = yes }
 	}
 }
+crown_law = {
+	type = international_organization
+	seniority_policy = { }
+	no_offense_policy = { join_offensive_wars_always = { always = no } }
+	conditional_call_policy = {
+		join_offensive_wars_auto_call = { situation:league_wars = { has_variable = open_war } }
+	}
+	conditional_offense_policy = {
+		join_offensive_wars_always = { scope:recipient = { opinion = { target = scope:target value < 100 } } }
+	}
+}

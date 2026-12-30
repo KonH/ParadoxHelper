@@ -9,6 +9,7 @@ namespace ParadoxHelper.Eu5.Install;
 /// <param name="Relations">By type of scripted relation.</param>
 /// <param name="ScriptedTriggers">Named conditions that the rules use.</param>
 /// <param name="Modifiers">Yes/no modifiers that the rules ask about, by source such as <c>static_modifiers/name</c>.</param>
+/// <param name="CasusBelli">By organization type: the trigger that must hold to declare war with the casus belli of that organization.</param>
 public sealed record Eu5WarRules(
     IReadOnlyDictionary<string, Eu5WarType> Subjects,
     IReadOnlyDictionary<string, Eu5WarType> Organizations,
@@ -16,6 +17,7 @@ public sealed record Eu5WarRules(
     IReadOnlyDictionary<string, Eu5RelationRules> Relations,
     IReadOnlyDictionary<string, ClausewitzNode> ScriptedTriggers,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool?>> Modifiers,
+    IReadOnlyDictionary<string, ClausewitzNode> CasusBelli,
     int MinimumTruceYears,
     int MaximumTruceYears)
 {
@@ -26,7 +28,8 @@ public sealed record Eu5WarRules(
     public const string CannotDeclareWar = "blocked_from_declaring_war";
 
     private const string ModifierPrefix = "modifier:";
-    private static readonly string[] Folders = ["subject_types", "international_organizations", "laws", "scripted_relations", "scripted_triggers", "government_reforms"];
+    private const string Statuses = "international_organization_special_statuses";
+    private static readonly string[] Folders = ["subject_types", "international_organizations", "laws", "scripted_relations", "scripted_triggers", "government_reforms", "casus_belli", Statuses];
     private static readonly string[] TriggerKeys =
     [
         .. from side in new[] { "offensive", "defensive" } from kind in new[] { "always", "auto_call", "can_call" } select $"join_{side}_wars_{kind}",
@@ -58,11 +61,22 @@ public sealed record Eu5WarRules(
             policies[policy.Key!] = policy.Value;
         var relations = Definitions(install, "scripted_relations");
         var allTriggers = Definitions(install, "scripted_triggers");
+        var reasons = Definitions(install, "casus_belli");
+        var casusBelli = new Dictionary<string, ClausewitzNode>(StringComparer.Ordinal);
+        foreach (var (name, organization) in organizations)
+        {
+            if (Scalar(organization, "declare_war_on_target_casus_belli") is not { } reason)
+                continue;
+            if (!reasons.TryGetValue(reason, out var definition))
+                throw new Eu5InstallException($"The casus belli '{reason}' of '{name}' is not defined.");
+            if (Find(definition, "declare_enabled") is { } enabled)
+                casusBelli[name] = enabled;
+        }
 
         var triggers = new Dictionary<string, ClausewitzNode>(StringComparer.Ordinal);
         var wanted = new HashSet<string>(StringComparer.Ordinal) { ExemptSubject, CannotDeclareWar };
         var pending = new Stack<ClausewitzNode>(subjects.Values.Concat(organizations.Values).Concat(policies.Values)
-            .SelectMany(definition => definition.Pairs).Where(pair => TriggerKeys.Contains(pair.Key)).Select(pair => pair.Value));
+            .SelectMany(definition => definition.Pairs).Where(pair => TriggerKeys.Contains(pair.Key)).Select(pair => pair.Value).Concat(casusBelli.Values));
         while (pending.TryPop(out var node))
         foreach (var pair in node.Pairs)
         {
@@ -78,6 +92,8 @@ public sealed record Eu5WarRules(
             AddModifiers($"static_modifiers/{pair.Key}", [pair.Value]);
         foreach (var (name, reform) in Definitions(install, "government_reforms"))
             AddModifiers($"government_reforms/{name}", reform.Pairs.Where(pair => pair.Key == "country_modifier").Select(pair => pair.Value));
+        foreach (var (name, status) in Definitions(install, Statuses))
+            AddModifiers($"{Statuses}/{name}", status.Pairs.Where(pair => pair.Key == "modifier").Select(pair => pair.Value));
         foreach (var (name, definition) in organizations.Concat(policies))
         foreach (var audience in OrganizationModifiers.GroupBy(block => block.Audience))
             AddModifiers($"{name}/{audience.Key}", definition.Pairs.Where(pair => audience.Any(block => block.Block == pair.Key)).Select(pair => pair.Value));
@@ -89,7 +105,7 @@ public sealed record Eu5WarRules(
         return new(Types(subjects), Types(organizations), Types(policies),
             relations.ToDictionary(pair => pair.Key, pair => new Eu5RelationRules(Call(pair, "called_in_defensively"), Call(pair, "called_in_offensively"),
                 Scalar(pair.Value, "disallow_war") == "yes", Scalar(pair.Value, "relation_type") == "mutual"), StringComparer.Ordinal),
-            triggers, modifiers, minimum, minimum + Years("SCALED_TRUCE_YEARS"));
+            triggers, modifiers, casusBelli, minimum, minimum + Years("SCALED_TRUCE_YEARS"));
 
         void AddModifiers(string source, IEnumerable<ClausewitzNode> blocks)
         {
