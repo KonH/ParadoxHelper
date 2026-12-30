@@ -101,10 +101,10 @@ public sealed class Eu5SnapshotExtractor
 
     private static void ReadMetadata(Eu5SnapshotParse parse, State state)
     {
-        // EU5 writes metadata.ironman only for ironman saves.
-        state.Ironman = false;
         parse.ReadObject(key =>
         {
+            // EU5 writes metadata.ironman only for ironman saves.
+            state.Ironman ??= false;
             switch (key)
             {
                 case "ironman":

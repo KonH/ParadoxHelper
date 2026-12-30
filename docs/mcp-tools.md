@@ -25,7 +25,7 @@ Parameters: none. Diagnose missing game tools. Includes plugins that failed to l
 Parameters: none. Check process state, phase from `debug.log`, bundled rakaly availability, latest save freshness and ironman. `processRunning`, `phase` and `rakalyPresent` are always returned (`rakalyPresent` checks the executable's existence, not its version). The latest snapshot is resolved too, potentially melting it. If that fails (no saves, rakaly missing, melt or extraction failure), `dataAge` and `ironman` are omitted and `snapshotError` carries the message; the call itself still succeeds. A stopped game may still have a usable save. A running game without `debug.log` is an error.
 
 ```json
-{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{}}
+{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{},"ironman":false}
 ```
 
 ```json

@@ -237,6 +237,7 @@ public sealed class Eu5SnapshotExtractorTests
     [InlineData("metadata={ ironman=no }", false)]
     [InlineData("metadata={ date=1.1.1 } ironman_manager={ date=1.1.1 storage=local }", false)]
     [InlineData("ironman_manager={ date=1.1.1 storage=local }", null)]
+    [InlineData("metadata=none", null)]
     public void Ironman_comes_from_metadata_and_is_unknown_without_it(string head, bool? expected)
     {
         var text = $"SAV0300\n{head}\ncountries={{ tags={{ 1=AAA }} database={{ 1={{ }} }} }}\nplayed_country={{ country=1 }}";
