@@ -147,6 +147,20 @@ public sealed class Eu5SnapshotCacheTests
     }
 
     [Fact]
+    public void Save_without_a_loan_database_is_read_from_the_cache()
+    {
+        using var dir = new TempDir();
+        var save = WriteSave(dir.Path, "a");
+        var cache = new Eu5SnapshotCache(dir.Cache);
+        using var fixture = OpenFixture();
+        var text = fixture.ReadToEnd();
+        Assert.Contains("loan_manager=", text);
+        cache.GetOrCreate(save, () => new StringReader(text.Replace("loan_manager=", "unused=")));
+
+        Assert.Null(cache.Read(cache.GetCacheFilePath(save)).Player.Finances.LoanCount);
+    }
+
+    [Fact]
     public void Prune_keeps_newest_max_entries()
     {
         using var dir = new TempDir();
