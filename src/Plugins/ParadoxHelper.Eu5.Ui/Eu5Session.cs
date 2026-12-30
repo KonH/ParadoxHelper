@@ -39,9 +39,10 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private readonly DispatcherTimer dataRefreshTimer;
     private Eu5SaveWatcher? watcher;
     private Task refreshTask = Task.CompletedTask;
-    private bool started, disposed, suppressGoalSave, suppressSavePick, refreshQueued;
+    private bool started, disposed, suppressGoalSave, suppressSavePick, pickedDuringLoad, refreshQueued;
     private DateTimeOffset? saveWriteTimeUtc;
     private string? saveName, inGameDate;
+    private SavePair? pickedPair;
     private IReadOnlyDictionary<string, double?>? metrics;
     private IReadOnlyList<GameLogEvent> allEvents = [];
 
@@ -82,6 +83,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private string? error;
     [ObservableProperty] private string? copyErrorStatus;
     [ObservableProperty] private string? stateError;
+    [ObservableProperty] private string? watcherError;
     [ObservableProperty] private string? agentError;
     [ObservableProperty] private string? comparisonError;
     [ObservableProperty] private string? eventsError;
@@ -97,12 +99,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     public Eu5UiStateStore Store => store;
     public bool HasError => Error is not null;
     public bool HasCopyErrorStatus => !string.IsNullOrEmpty(CopyErrorStatus);
-    public bool HasVisibleError => HasError || HasStateError || HasAgentError;
+    public bool HasVisibleError => HasError || HasStateError || HasWatcherError || HasAgentError;
     public bool HasStateError => StateError is not null;
+    public bool HasWatcherError => WatcherError is not null;
     public bool HasAgentError => AgentError is not null;
     public string VisibleErrorText => string.Join(
         Environment.NewLine,
-        new[] { Error, StateError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        new[] { Error, StateError, WatcherError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
     public bool HasComparisonError => ComparisonError is not null;
     public bool HasEventsError => EventsError is not null;
     public bool HasIronmanText => !string.IsNullOrEmpty(IronmanText);
@@ -126,6 +129,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         OnPropertyChanged(nameof(VisibleErrorText));
     }
 
+    partial void OnWatcherErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasWatcherError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
     partial void OnAgentErrorChanged(string? value)
     {
         OnPropertyChanged(nameof(HasAgentError));
@@ -142,7 +152,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (started) return;
         started = true;
-        StartWatcher();
         ageTimer.Start();
         gameRunningTimer.Start();
         UpdateDataRefreshTimer();
@@ -180,6 +189,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         if (watcher is not null)
         {
             watcher.SaveReady -= OnSaveReady;
+            watcher.Error -= OnWatcherError;
             watcher.Dispose();
         }
     }
@@ -194,14 +204,17 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         StateError = null;
     }
 
-    partial void OnOlderSaveChanged(string? value)
-    {
-        if (!suppressSavePick) _ = CompareSelectedAsync();
-    }
+    partial void OnOlderSaveChanged(string? value) => OnSavePicked();
 
-    partial void OnNewerSaveChanged(string? value)
+    partial void OnNewerSaveChanged(string? value) => OnSavePicked();
+
+    private void OnSavePicked()
     {
-        if (!suppressSavePick) _ = CompareSelectedAsync();
+        if (suppressSavePick || CurrentPair is not { } pair) return;
+        pickedDuringLoad = true;
+        // Picking the two latest saves goes back to following them.
+        pickedPair = RecentSaves.Take(2).ToHashSet().SetEquals([pair.Older, pair.Newer]) ? null : pair;
+        _ = CompareSelectedAsync();
     }
 
     partial void OnSelectedEventCategoryChanged(string value) => BindEvents();
@@ -221,7 +234,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             if (match is null)
             {
                 StateError = $"Saved goal '{id}' is not in the EU5 goal list. Pick a goal; the file is not rewritten until you do.";
-                SelectedGoal = Goals[0];
                 return;
             }
             SelectedGoal = match;
@@ -229,7 +241,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         catch (Exception exception)
         {
             StateError = exception.Message;
-            SelectedGoal = Goals[0];
         }
         finally
         {
@@ -241,19 +252,31 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     {
         try
         {
-            if (!Directory.Exists(saveGamesDirectory)) return;
+            if (watcher is not null || !Directory.Exists(saveGamesDirectory)) return;
             watcher = new Eu5SaveWatcher(saveGamesDirectory);
             watcher.SaveReady += OnSaveReady;
+            watcher.Error += OnWatcherError;
             WatcherStarts++;
+            WatcherError = null;
         }
         catch (Exception exception)
         {
-            StateError = string.IsNullOrEmpty(StateError) ? exception.Message : StateError;
+            ShowWatcherError(exception);
         }
     }
 
     private void OnSaveReady(object? sender, Eu5SaveInfo save) =>
-        Dispatcher.UIThread.Post(() => _ = RefreshAsync());
+        Dispatcher.UIThread.Post(() =>
+        {
+            WatcherError = null;
+            _ = RefreshAsync();
+        });
+
+    private void OnWatcherError(object? sender, ErrorEventArgs args) =>
+        Dispatcher.UIThread.Post(() => ShowWatcherError(args.GetException()));
+
+    private void ShowWatcherError(Exception exception) =>
+        WatcherError = $"New saves may not load automatically, use Refresh. Save folder watcher failed: {exception.Message}";
 
     private async Task RefreshCoreAsync()
     {
@@ -261,7 +284,11 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         RefreshStarts++;
         try
         {
-            var loaded = await Task.Run(LoadAll);
+            // The save folder may appear only after the first start.
+            StartWatcher();
+            pickedDuringLoad = false;
+            var pick = pickedPair;
+            var loaded = await Task.Run(() => LoadAll(pick));
             await Dispatcher.UIThread.InvokeAsync(() => Apply(loaded));
         }
         catch (Exception exception)
@@ -283,7 +310,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         }
     }
 
-    private Loaded LoadAll()
+    private Loaded LoadAll(SavePair? pick)
     {
         var save = plugin.Snapshots.LoadLatest();
         var computed = Eu5Metrics.Compute(save.Snapshot);
@@ -304,20 +331,19 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         catch (Exception exception) { logError = exception.Message; }
 
         var recent = plugin.Snapshots.ListRecentSaves();
+        if (!IsListed(pick, recent)) pick = null;
         Eu5SaveComparisonResult? comparison = null;
         string? compareError = null;
         try
         {
-            comparison = OlderSave is null || NewerSave is null
-                ? Eu5SaveComparison.Compare(plugin.Snapshots, null, null)
-                : Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave);
+            comparison = Eu5SaveComparison.Compare(plugin.Snapshots, pick?.Older, pick?.Newer);
         }
         catch (Exception exception)
         {
             compareError = exception.Message;
         }
 
-        return new Loaded(save, computed, status, events, logError, recent, comparison, compareError);
+        return new Loaded(save, computed, status, events, logError, recent, pick, comparison, compareError);
     }
 
     private void Apply(Loaded loaded)
@@ -353,12 +379,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         allEvents = loaded.Events;
         EventsError = loaded.EventsError;
         BindEvents();
-        suppressSavePick = true;
-        Replace(RecentSaves, loaded.Recent.Select(save => save.FileName));
-        OlderSave = loaded.Comparison?.Older.Save.FileName ?? loaded.Recent.ElementAtOrDefault(1)?.FileName;
-        NewerSave = loaded.Comparison?.Newer.Save.FileName ?? loaded.Recent.ElementAtOrDefault(0)?.FileName;
-        suppressSavePick = false;
-        BindComparison(loaded.Comparison, loaded.ComparisonError);
+        // A pair picked while the load was running is compared by CompareSelectedAsync.
+        var pickedMeanwhile = pickedDuringLoad && IsListed(CurrentPair, loaded.Recent) ? CurrentPair : null;
+        if (pickedMeanwhile is null) pickedPair = loaded.PickedPair;
+        SetSaves(loaded.Recent.Select(save => save.FileName),
+            pickedMeanwhile?.Older ?? loaded.Comparison?.Older.Save.FileName ?? loaded.PickedPair?.Older ?? loaded.Recent.ElementAtOrDefault(1)?.FileName,
+            pickedMeanwhile?.Newer ?? loaded.Comparison?.Newer.Save.FileName ?? loaded.PickedPair?.Newer ?? loaded.Recent.ElementAtOrDefault(0)?.FileName);
+        if (pickedMeanwhile is null) BindComparison(loaded.Comparison, loaded.ComparisonError);
     }
 
     private void ClearData()
@@ -379,10 +406,24 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         ComparisonMetrics.Clear();
         ComparisonLists.Clear();
         Events.Clear();
-        RecentSaves.Clear();
+        SetSaves([], null, null);
         allEvents = [];
         ComparisonError = null;
         EventsError = null;
+    }
+
+    private SavePair? CurrentPair => OlderSave is { } older && NewerSave is { } newer ? new(older, newer) : null;
+
+    private static bool IsListed(SavePair? pair, IReadOnlyList<Eu5SaveInfo> saves) =>
+        pair is not null && saves.Any(save => save.FileName == pair.Older) && saves.Any(save => save.FileName == pair.Newer);
+
+    private void SetSaves(IEnumerable<string> recent, string? older, string? newer)
+    {
+        suppressSavePick = true;
+        Replace(RecentSaves, recent);
+        OlderSave = older;
+        NewerSave = newer;
+        suppressSavePick = false;
     }
 
     private void BindGoal()
@@ -435,16 +476,15 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
 
     private async Task CompareSelectedAsync()
     {
-        if (OlderSave is null || NewerSave is null || !HasData) return;
-        try
+        if (CurrentPair is not { } pair || !HasData) return;
+        Eu5SaveComparisonResult? comparison = null;
+        string? compareError = null;
+        try { comparison = await Task.Run(() => Eu5SaveComparison.Compare(plugin.Snapshots, pair.Older, pair.Newer)); }
+        catch (Exception exception) { compareError = exception.Message; }
+        await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var comparison = await Task.Run(() => Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave));
-            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(comparison, null));
-        }
-        catch (Exception exception)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(null, exception.Message));
-        }
+            if (CurrentPair == pair) BindComparison(comparison, compareError);
+        });
     }
 
     private async Task SendPromptAsync(string? playbook, Eu5Goal? goal)
@@ -534,6 +574,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         foreach (var item in items) target.Add(item);
     }
 
+    private sealed record SavePair(string Older, string Newer);
+
     private sealed record Loaded(
         Eu5SaveSnapshot Save,
         IReadOnlyDictionary<string, double?> Metrics,
@@ -541,6 +583,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         IReadOnlyList<GameLogEvent> Events,
         string? EventsError,
         IReadOnlyList<Eu5SaveInfo> Recent,
+        SavePair? PickedPair,
         Eu5SaveComparisonResult? Comparison,
         string? ComparisonError);
 }

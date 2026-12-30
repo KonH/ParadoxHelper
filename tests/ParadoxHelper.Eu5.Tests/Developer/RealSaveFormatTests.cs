@@ -51,11 +51,18 @@ public sealed class RealSaveFormatTests(ITestOutputHelper output) : IDisposable
             var problems = SaveShape.Compare(reference, actual, OptionalPaths);
             failures.AddRange(problems.Select(p => $"{save.FileName}: {p}"));
 
-            var snapshot = service.LoadSave(save.FileName).Snapshot;
+            Eu5Snapshot snapshot;
+            try { snapshot = service.LoadSave(save.FileName).Snapshot; }
+            catch (InvalidDataException exception)
+            {
+                failures.Add(exception.Message);
+                continue;
+            }
+
             output.WriteLine($"{save.FileName}: {snapshot.Metadata.GameVersion} {snapshot.Metadata.Date} {snapshot.Player.Tag}, {problems.Count} format problems");
-            Assert.False(string.IsNullOrWhiteSpace(snapshot.Metadata.GameVersion));
-            Assert.False(string.IsNullOrWhiteSpace(snapshot.Player.Tag));
-            Assert.NotEmpty(snapshot.OtherCountries);
+            if (string.IsNullOrWhiteSpace(snapshot.Metadata.GameVersion)) failures.Add($"{save.FileName}: no game version");
+            if (string.IsNullOrWhiteSpace(snapshot.Player.Tag)) failures.Add($"{save.FileName}: no player tag");
+            if (snapshot.OtherCountries.Count == 0) failures.Add($"{save.FileName}: no other countries");
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));

@@ -24,7 +24,7 @@ public sealed class Eu5SnapshotService
     public IReadOnlyList<Eu5SaveInfo> ListRecentSaves() => locator.ListSaves()
         .OrderByDescending(save => save.LastWriteTimeUtc).ThenBy(save => save.FileName, StringComparer.Ordinal).ToArray();
 
-    public Eu5SaveSnapshot LoadLatest() => Load(ListRecentSaves().FirstOrDefault()
+    public Eu5SaveSnapshot LoadLatest() => Load(() => ListRecentSaves().FirstOrDefault()
         ?? throw new InvalidOperationException("No EU5 saves found. Create a manual save or enable autosaves in EU5."));
 
     public Eu5SaveSnapshot LoadSave(string fileName)
@@ -32,15 +32,16 @@ public sealed class Eu5SnapshotService
         if (string.IsNullOrWhiteSpace(fileName) || fileName != Path.GetFileName(fileName)
             || fileName.IndexOfAny(['/', '\\', ':']) >= 0 || fileName is "." or "..")
             throw new ArgumentException("Provide a save file name only, without a path.", nameof(fileName));
-        var save = ListRecentSaves().FirstOrDefault(save => string.Equals(save.FileName, fileName, StringComparison.OrdinalIgnoreCase))
-            ?? throw new FileNotFoundException($"EU5 save '{fileName}' was not found in the save folder.");
-        return Load(save);
+        return Load(() => ListRecentSaves().FirstOrDefault(save => string.Equals(save.FileName, fileName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new FileNotFoundException($"EU5 save '{fileName}' was not found in the save folder."));
     }
 
-    private Eu5SaveSnapshot Load(Eu5SaveInfo save)
+    private Eu5SaveSnapshot Load(Func<Eu5SaveInfo> findSave)
     {
         lock (gate)
         {
+            // Another load can hold the lock for a whole melt; the save list from before the wait would be stale.
+            var save = findSave();
             if ((File.GetAttributes(save.FilePath) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException($"Save '{save.FileName}' is a link; use a regular file inside the save folder.");
             Eu5Snapshot snapshot;

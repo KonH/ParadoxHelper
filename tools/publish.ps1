@@ -1,4 +1,5 @@
 #Requires -Version 5.1
+param([string]$ArtifactsDir)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -14,19 +15,23 @@ if (-not (Test-Path -LiteralPath $Rakaly)) {
     }
 }
 
-$OutDir = Join-Path $RepoRoot 'artifacts\win-x64'
-$ZipPath = Join-Path $RepoRoot 'artifacts\ParadoxHelper-win-x64.zip'
+if (-not $ArtifactsDir) { $ArtifactsDir = Join-Path $RepoRoot 'artifacts' }
+$OutDir = Join-Path $ArtifactsDir 'win-x64'
+$ZipPath = Join-Path $ArtifactsDir 'ParadoxHelper-win-x64.zip'
 $AppProject = Join-Path $RepoRoot 'src\ParadoxHelper.App\ParadoxHelper.App.csproj'
 
 if (Test-Path -LiteralPath $OutDir) {
     Remove-Item -LiteralPath $OutDir -Recurse -Force
 }
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutDir) | Out-Null
+New-Item -ItemType Directory -Force -Path $ArtifactsDir | Out-Null
 
 dotnet publish $AppProject -c Release -r win-x64 --self-contained true -o $OutDir --nologo
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit $LASTEXITCODE."
 }
+
+# Native Skia and HarfBuzz symbols alone are about 100 MiB.
+Get-ChildItem -LiteralPath $OutDir -Filter '*.pdb' -Recurse -File | Remove-Item -Force
 
 $BundledRakaly = Join-Path $OutDir 'plugins\eu5\rakaly\rakaly.exe'
 if (-not (Test-Path -LiteralPath $BundledRakaly)) {

@@ -27,7 +27,12 @@
             File.ReadAllBytes(left).SequenceEqual(File.ReadAllBytes(right));
         var host = HostFiles.ToDictionary(item => destination(item.GetMetadata("RelativePath")),
             item => item.GetMetadata("FullPath"), StringComparer.OrdinalIgnoreCase);
-        var shared = new HashSet<string>(HostFiles.Select(item => Path.GetFileName(item.ItemSpec)), StringComparer.OrdinalIgnoreCase);
+        var shared = HostFiles.GroupBy(item => Path.GetFileName(item.ItemSpec), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().GetMetadata("FullPath"), StringComparer.OrdinalIgnoreCase);
+        Func<string, Version> fileVersion = path => {
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+            return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart);
+        };
         var payload = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in Files)
         {
@@ -35,20 +40,27 @@
             if (string.IsNullOrWhiteSpace(relative)) throw new InvalidDataException("Payload item has no RelativePath: " + item.ItemSpec);
             var name = Path.GetFileName(relative);
             if (name.EndsWith(".pdb", comparison) || name.Equals(".gitkeep", comparison)) continue;
-            var pluginFile = relative.StartsWith("plugins" + Path.DirectorySeparatorChar, comparison);
-            if (pluginFile && (shared.Contains(name) && name.EndsWith(".dll", comparison) || name.StartsWith("Avalonia", comparison) ||
-                name.StartsWith("CommunityToolkit.Mvvm", comparison) || name.StartsWith("MicroCom", comparison) ||
-                name.Equals("ParadoxHelper.Core.dll", comparison) || name.Equals("ParadoxHelper.Ui.dll", comparison))) continue;
             var source = item.GetMetadata("FullPath");
+            var pluginFile = relative.StartsWith("plugins" + Path.DirectorySeparatorChar, comparison);
+            if (pluginFile && (shared.ContainsKey(name) && name.EndsWith(".dll", comparison) || name.StartsWith("Avalonia", comparison) ||
+                name.StartsWith("CommunityToolkit.Mvvm", comparison) || name.StartsWith("MicroCom", comparison) ||
+                name.Equals("ParadoxHelper.Core.dll", comparison) || name.Equals("ParadoxHelper.Ui.dll", comparison)))
+            {
+                if (shared.TryGetValue(name, out var appCopy) && fileVersion(source) > fileVersion(appCopy))
+                {
+                    Log.LogError("Plugin library '" + relative + "' " + fileVersion(source) + " is newer than the App copy " + fileVersion(appCopy) +
+                        " that the plugin would load. Reference the newer package version from ParadoxHelper.App.csproj.");
+                    return false;
+                }
+                continue;
+            }
             var target = destination(relative);
             if (host.TryGetValue(target, out var hostSource))
             {
                 if (!identical(source, hostSource))
                 {
-                    if (name.StartsWith("System.", comparison) || name.StartsWith("Microsoft.", comparison) ||
-                        name.Equals("mscorlib.dll", comparison) || name.Equals("netstandard.dll", comparison))
-                        continue;
-                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content.");
+                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content. " +
+                        "Reference the package version that MCP resolves from ParadoxHelper.App.csproj.");
                     return false;
                 }
                 continue;
