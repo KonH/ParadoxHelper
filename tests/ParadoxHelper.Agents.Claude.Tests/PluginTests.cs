@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ParadoxHelper.Core.Agents;
 
 namespace ParadoxHelper.Agents.Claude.Tests;
@@ -142,7 +143,7 @@ public sealed class PluginTests : IDisposable
         File.WriteAllText(executable, "@echo off\r\n> \"%~dp0args.txt\" echo %*\r\n");
         var plugin = new ClaudeAgentPlugin(executable, null);
         await using (var session = await plugin.StartSessionAsync(
-            new AgentSessionOptions(workspace, [], Source, language), CancellationToken.None))
+            new AgentSessionOptions(workspace, [], Source) { ResponseLanguage = language }, CancellationToken.None))
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -151,11 +152,14 @@ public sealed class PluginTests : IDisposable
             });
         }
         var arguments = File.ReadAllText(Path.Combine(root, "args.txt")).Trim();
-        var end = arguments.IndexOf("--no-session-persistence", StringComparison.Ordinal) + "--no-session-persistence".Length;
-        if (language is null) Assert.Equal(end, arguments.Length);
-        else Assert.Equal(
-            " --append-system-prompt \"Write every answer in Russian, even when the message, a skill or a tool result is in another language. " +
-            "If the user asks for another language in the chat, use that language instead.\"", arguments[end..]);
+        var config = Regex.Match(arguments, "--mcp-config (\"[^\"]*\"|\\S+)").Groups[1].Value;
+        var expected = "-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages " +
+            "--mcp-config <config> --strict-mcp-config --tools Read,Glob,Grep,Skill --allowedTools mcp__paradox-helper Skill " +
+            "--permission-mode dontAsk --setting-sources project --no-session-persistence";
+        if (language is not null)
+            expected += " --append-system-prompt \"Write every answer in Russian, even when the message, a skill or a tool result is in another language. " +
+                "If the user asks for another language in the chat, use that language instead.\"";
+        Assert.Equal(expected, arguments.Replace(config, "<config>"));
     }
 
     [Theory]

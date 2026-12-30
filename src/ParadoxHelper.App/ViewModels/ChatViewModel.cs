@@ -89,8 +89,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
                     throw new InvalidDataException("Agent plugin id must be a directory name.");
                 var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspace");
                 Directory.CreateDirectory(workspace);
-                session = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory,
-                    AgentLanguage.FromCode(settings.Current?.AgentLanguage).EnglishName), cancellation.Token);
+                session = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
+                    { ResponseLanguage = AgentLanguage.FromCode(settings.Current?.AgentLanguage).EnglishName }, cancellation.Token);
                 sessionAgentId = agent.Id;
             }
             ChatLine? assistant = null;
