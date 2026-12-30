@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParadoxHelper.Eu5.Analysis;
@@ -174,7 +175,24 @@ public sealed class Eu5GameUiTests
             SaveGamesDirectory = fixture.Root
         });
         Assert.Contains(path, corrupt.StateError);
+        Assert.Null(corrupt.SelectedGoal);
+        var overlay = uiCorrupt.CreateOverlayView(fixture.Plugin, context)!;
+        await corrupt.RefreshTask;
+        Assert.Empty(corrupt.GoalChecks);
+        var error = overlay.FindControl<TextBlock>("OverlayStateError")!;
+        Assert.True(error.IsVisible);
+        Assert.Contains(path, error.Text);
         Assert.Equal("{not json", File.ReadAllText(path));
+    }
+
+    [AvaloniaFact]
+    public void RetiredGoalSelectsNothingAndIsReported()
+    {
+        using var fixture = new UiFixture();
+        new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")).SaveSelectedGoalId("retired-goal");
+        using var session = new Eu5GameUi().GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        Assert.Null(session.SelectedGoal);
+        Assert.Contains("retired-goal", session.StateError);
     }
 
     [AvaloniaFact]
@@ -266,6 +284,286 @@ public sealed class Eu5GameUiTests
         Assert.Equal(starts, session.RefreshStarts);
         await session.RefreshCommand.ExecuteAsync(null);
         Assert.True(session.RefreshStarts > starts);
+    }
+
+    [AvaloniaFact]
+    public async Task NewSaveIsLoadedWithoutRefresh()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("first.eu5", 1);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Assert.Contains("first.eu5", session.DataAge);
+        fixture.Save("second.eu5");
+        await WaitUntil(() => session.DataAge.Contains("second.eu5"), TimeSpan.FromSeconds(10));
+        await session.RefreshTask;
+    }
+
+    [AvaloniaFact]
+    public async Task SaveFolderCreatedAfterStartIsWatched()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("first.eu5", 1);
+        var watched = Path.Combine(fixture.Root, "watched");
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = watched
+        });
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Assert.Equal(0, session.WatcherStarts);
+        Directory.CreateDirectory(watched);
+        await session.RefreshCommand.ExecuteAsync(null);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(1, session.WatcherStarts);
+        var starts = session.RefreshStarts;
+        File.WriteAllText(Path.Combine(watched, "new.eu5"), "fixture save");
+        await WaitUntil(() => session.RefreshStarts > starts, TimeSpan.FromSeconds(10));
+        await session.RefreshTask;
+    }
+
+    [AvaloniaFact]
+    public async Task WatcherFailureIsShownNextToOtherErrors()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var watched = Path.Combine(fixture.Root, "watched");
+        Directory.CreateDirectory(watched);
+        var state = Path.Combine(fixture.Root, "ui-state.json");
+        File.WriteAllText(state, "{not json");
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(state),
+            SaveGamesDirectory = watched
+        });
+        var main = (Eu5MainView)ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Directory.Delete(watched);
+        var error = main.FindControl<TextBlock>("WatcherErrorText")!;
+        await WaitUntil(() => error.IsVisible, TimeSpan.FromSeconds(10));
+        Assert.Contains("use Refresh", error.Text);
+        Assert.Contains(state, session.VisibleErrorText);
+        Assert.Contains(error.Text!, session.VisibleErrorText);
+    }
+
+    [AvaloniaFact]
+    public async Task PassedChecksAreStruckThrough()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        var main = (Eu5MainView)ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        var overlay = (Eu5OverlayView)ui.CreateOverlayView(fixture.Plugin, new RecordingContext())!;
+        await session.RefreshTask;
+        session.SelectedGoal = Eu5Rules.Goals.Single(goal => goal.Id == "get-out-of-debt");
+        var window = new Window { Width = 1000, Height = 1200, Content = main };
+        var overlayWindow = new Window { Width = 480, Height = 600, Content = overlay };
+        window.Show();
+        overlayWindow.Show();
+        try
+        {
+            var tabs = main.FindControl<TabControl>("Sections")!;
+            foreach (var (header, list, rows) in new[]
+            {
+                ("Goals", "GoalChecksList", session.GoalChecks),
+                ("Health", "HealthList", session.HealthAlerts)
+            })
+            {
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => (string?)tab.Header == header);
+                window.UpdateLayout();
+                AssertStruckThrough(main.FindControl<ItemsControl>(list)!, rows);
+            }
+            overlayWindow.UpdateLayout();
+            AssertStruckThrough(overlay.FindControl<ItemsControl>("OverlayChecks")!, session.GoalChecks);
+        }
+        finally
+        {
+            overlayWindow.Close();
+            window.Close();
+        }
+    }
+
+    private static void AssertStruckThrough(ItemsControl list, IReadOnlyCollection<RuleRow> rows)
+    {
+        Assert.Contains(rows, row => row.Outcome == "Passed");
+        Assert.Contains(rows, row => row.Outcome == "Failed");
+        foreach (var row in rows)
+        {
+            var title = Assert.Single(list.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == row.Title);
+            Assert.Equal(row.Outcome == "Passed", title.TextDecorations?.Any(item => item.Location == TextDecorationLocation.Strikethrough) == true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SaveDiffFollowsNewSavesUntilAPairIsPicked()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("a.eu5", 4);
+        fixture.Save("b.eu5", 3);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        var window = new Window { Content = ui.CreateMainView(fixture.Plugin, new RecordingContext()) };
+        window.Show();
+        try
+        {
+            await session.RefreshTask;
+            Assert.Equal(("a.eu5", "b.eu5"), (session.OlderSave, session.NewerSave));
+
+            fixture.Save("c.eu5", 2);
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("b.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
+            session.OlderSave = "a.eu5";
+            fixture.Save("d.eu5", 1);
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains("d.eu5", session.DataAge);
+            Assert.Equal(("a.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
+            fixture.MeltOverride = _ => throw new IOException("save is being written");
+            var unreadable = fixture.Save("e.eu5");
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.NotNull(session.Error);
+            File.Delete(unreadable);
+            fixture.MeltOverride = null;
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Null(session.Error);
+            Assert.Equal(("a.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
+            File.Delete(Path.Combine(fixture.Root, "a.eu5"));
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Null(session.ComparisonError);
+            Assert.Equal(("c.eu5", "d.eu5"), (session.OlderSave, session.NewerSave));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PairPickedDuringRefreshIsKept()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("oldest.eu5", 5);
+        var older = fixture.Save("older.eu5", 3);
+        fixture.Save("newer.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = path =>
+        {
+            if (path == older)
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+            return new StringReader(fixture.Text);
+        };
+        File.WriteAllText(older, "fixture save changed");
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-3));
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.ComparisonMetrics.Clear();
+        session.OlderSave = "oldest.eu5";
+        release.Set();
+        await refresh;
+        Assert.Equal(("oldest.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+        await WaitUntil(() => session.ComparisonMetrics.Count > 0, TimeSpan.FromSeconds(5));
+        Assert.Null(session.ComparisonError);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(null, "oldest.eu5", "newer.eu5", "latest.eu5")]
+    [InlineData("pinned.eu5", "oldest.eu5", "pinned.eu5", "newer.eu5")]
+    [InlineData("pinned.eu5", "older.eu5", "pinned.eu5", "newer.eu5")]
+    public async Task SavePickedDuringRefreshAndDeletedFallsBackToThePreviousChoice(string? pinned, string picked, string older, string newer)
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("oldest.eu5", 5);
+        fixture.Save("pinned.eu5", 4);
+        fixture.Save("older.eu5", 3);
+        fixture.Save("newer.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        if (pinned is not null)
+        {
+            session.OlderSave = pinned;
+            await session.RefreshCommand.ExecuteAsync(null);
+        }
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new StringReader(fixture.Text);
+        };
+        fixture.Save("latest.eu5", 1);
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.OlderSave = picked;
+        File.Delete(Path.Combine(fixture.Root, picked));
+        release.Set();
+        await refresh;
+        Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
+        Assert.Null(session.ComparisonError);
+        Assert.NotEmpty(session.ComparisonMetrics);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
+    }
+
+    [AvaloniaFact]
+    public async Task ReturningToTheLatestPairDuringRefreshFollowsNewSaves()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("oldest.eu5", 5);
+        fixture.Save("older.eu5", 4);
+        var newer = fixture.Save("newer.eu5", 3);
+        var latest = fixture.Save("latest.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        session.NewerSave = "newer.eu5";
+        session.OlderSave = "older.eu5";
+        File.Delete(latest);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(("older.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new StringReader(fixture.Text);
+        };
+        File.WriteAllText(newer, "fixture save changed");
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow.AddDays(-3));
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.OlderSave = "oldest.eu5";
+        session.OlderSave = "older.eu5";
+        release.Set();
+        await refresh;
+        Assert.Equal(("older.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+
+        fixture.Save("next.eu5", 1);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(("newer.eu5", "next.eu5"), (session.OlderSave, session.NewerSave));
     }
 
     private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()

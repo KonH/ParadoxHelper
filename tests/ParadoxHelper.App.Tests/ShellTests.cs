@@ -248,6 +248,8 @@ public sealed class ShellTests : IDisposable
         Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), options.McpServers[0].Command);
         Assert.Equal(Path.Combine(root, "skills"), options.SkillsDirectory);
         Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
+        await shell.Chat.PostAsync("/eu5-advisor");
+        Assert.Equal("/eu5-advisor", File.ReadAllLines(Path.Combine(workspace, "messages.txt"))[^1]);
         await shell.Chat.PostAsync("fail");
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text == "Model failure evidence");
         Assert.False(shell.Chat.IsBusy);
@@ -300,6 +302,46 @@ public sealed class ShellTests : IDisposable
         Assert.Contains(shell.Diagnostics.Checks, check => check.Name == "Background thread" && check.Status == CheckStatus.Ok);
         window.Close();
         Assert.False(window.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task SettingsButtonInstallsShippedServerAndSkillsIntoExternalAgent()
+    {
+        await using var shell = CreateShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        window.UpdateLayout();
+        var button = window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == "InstallExternalAgentButton");
+        Assert.Equal("Install in Test agent", button.Content);
+        var agent = Assert.Single(shell.Settings.ExternalAgents);
+
+        await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(null);
+        Assert.Contains("Install failure evidence", agent.Error);
+        Assert.Null(agent.Status);
+
+        var skills = Path.Combine(root, "skills");
+        Directory.CreateDirectory(skills);
+        await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(null);
+        Assert.Null(agent.Error);
+        Assert.StartsWith("Installed.", agent.Status);
+        Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), File.ReadAllText(Path.Combine(skills, "installed.txt")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DiagnosticsOverlayRowFollowsSettings()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await using var shell = CreateShell();
+        await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Overlay disabled.", Assert.Single(shell.Diagnostics.Checks, row => row.Name == "In-game overlay").Message);
+        Store.Save(new AppSettings { OverlayEnabled = true, OverlayHotkeys = new() { ["ToggleVisibility"] = "NotAHotkey" } });
+        shell.Settings.ReloadCommand.Execute(null);
+        var row = Assert.Single(shell.Diagnostics.Checks, row => row.Name == "In-game overlay");
+        Assert.Equal(CheckStatus.Failed, row.Status);
+        Assert.Equal(shell.OverlayError, row.Message);
     }
 
     [AvaloniaFact]

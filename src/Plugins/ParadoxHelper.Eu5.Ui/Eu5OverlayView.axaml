@@ -4,16 +4,23 @@
              x:Class="ParadoxHelper.Eu5.Ui.Eu5OverlayView"
              x:DataType="vm:Eu5Session"
              Focusable="False">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.passed">
+      <Setter Property="TextDecorations" Value="Strikethrough" />
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+  </UserControl.Styles>
   <Border Background="#E6111822" Padding="14" CornerRadius="8" MinWidth="280" MaxWidth="420">
     <StackPanel Spacing="8">
       <TextBlock x:Name="OverlayAgeText" Text="{Binding DataAge}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" Foreground="White" />
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#FF8A80" TextWrapping="Wrap" />
+      <TextBlock x:Name="OverlayStateError" Text="{Binding StateError}" IsVisible="{Binding HasStateError}" Foreground="#FF8A80" TextWrapping="Wrap" />
       <TextBlock Text="{Binding GoalTitle}" FontWeight="SemiBold" FontSize="16" Foreground="White" />
       <ItemsControl x:Name="OverlayChecks" ItemsSource="{Binding GoalChecks}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:RuleRow">
             <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Foreground="White" FontSize="12" />
+              <TextBlock Classes.passed="{Binding IsPassed}" Text="{Binding Title}" TextWrapping="Wrap" Foreground="White" FontSize="12" />
               <TextBlock Grid.Column="1" Text="{Binding Outcome}" Foreground="#FFD54F" FontSize="12" Margin="8,0,0,0" />
             </Grid>
           </DataTemplate>

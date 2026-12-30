@@ -13,6 +13,14 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
 
+  <!-- Newer than the .NET 10 runtime copies; ParadoxHelper.Mcp.exe needs these versions and shares this output folder. -->
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" />
+    <PackageReference Include="System.IO.Pipelines" />
+    <PackageReference Include="System.Text.Encodings.Web" />
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
     <ProjectReference Include="..\ParadoxHelper.Ui\ParadoxHelper.Ui.csproj" />

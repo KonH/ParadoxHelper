@@ -1,0 +1,1 @@
+[0m[31m[31mNo MCP server named "paradox-helper". Configured servers: claude.ai Example One, claude.ai Example Two[39m[0m

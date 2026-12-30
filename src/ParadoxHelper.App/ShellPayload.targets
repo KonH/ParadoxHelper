@@ -4,8 +4,9 @@
     <PropertyGroup>
       <ShellOutputTargets>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)ShellPayloadProject.targets'))</ShellOutputTargets>
     </PropertyGroup>
+    <!-- The MCP exe shares the App folder, so it must be published with the same RuntimeIdentifier and SelfContained. -->
     <MSBuild Projects="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" Targets="GetShellPayloadFiles"
-             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
+             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifiers"
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="McpPayload" />
     </MSBuild>

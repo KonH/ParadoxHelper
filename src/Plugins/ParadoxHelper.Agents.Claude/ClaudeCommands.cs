@@ -21,6 +21,11 @@ public static class ClaudeCommands
         return File.Exists(native) ? native : throw new FileNotFoundException("Claude Code CLI was not found on PATH or in ~/.local/bin.");
     }
 
+    /// <summary>The user's Claude Code configuration folder; <c>claude mcp add</c> follows the same override.</summary>
+    public static string ConfigDirectory => Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } directory
+        ? Path.GetFullPath(directory)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+
     public static ProcessStartInfo Create(string executable, IEnumerable<string> arguments, string? workingDirectory = null)
     {
         var info = new ProcessStartInfo(executable)
@@ -53,22 +58,14 @@ public static class ClaudeCommands
         mcpServers = servers.ToDictionary(s => s.Name, s => new { type = "stdio", command = s.Command, args = s.Arguments })
     });
 
-    public static IReadOnlyList<string> SessionArguments(string configPath, string workingDirectory, string? model = null)
+    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null)
     {
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
-            "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper",
-            FileToolAllowRule("Read", workingDirectory), FileToolAllowRule("Glob", workingDirectory),
-            FileToolAllowRule("Grep", workingDirectory), "Skill",
+            "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Skill",
             "--permission-mode", "dontAsk", "--setting-sources", "project", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
         return args;
-    }
-
-    public static string FileToolAllowRule(string tool, string workingDirectory)
-    {
-        var path = Path.GetFullPath(workingDirectory).Replace('\\', '/');
-        return $"{tool}(//{path}/**)";
     }
 
     public static void RejectForeignWorkspaceEntries(string workingDirectory)

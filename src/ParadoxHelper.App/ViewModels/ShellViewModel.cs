@@ -5,6 +5,7 @@ using ParadoxHelper.App.Hosting;
 using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.Settings;
 using ParadoxHelper.Core;
+using ParadoxHelper.Core.Agents;
 using ParadoxHelper.Ui;
 
 namespace ParadoxHelper.App.ViewModels;
@@ -26,7 +27,9 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory)
     {
         Host = host;
-        Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName))]);
+        Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName))],
+            [..host.Agents.OfType<IExternalAgentInstaller>().Select(installer =>
+                new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))]);
         Settings.Saved += OnSettingsSaved;
         Chat = new(host.Agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);

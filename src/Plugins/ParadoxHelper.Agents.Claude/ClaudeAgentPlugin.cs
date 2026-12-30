@@ -4,7 +4,7 @@ using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.Agents.Claude;
 
-public sealed class ClaudeAgentPlugin : IAgentPlugin
+public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
 {
     private readonly string? executable;
     private readonly string? model;
@@ -23,6 +23,10 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     internal Action<string>? ObserveLine { get; init; }
 
+    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken) =>
+        new ClaudeExternalInstaller(executable ?? ClaudeCommands.FindExecutable(), Path.Combine(ClaudeCommands.ConfigDirectory, "skills"))
+            .InstallAsync(mcpExecutable, skillsDirectory, cancellationToken);
+
     public async Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -35,7 +39,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, options.WorkingDirectory, model), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {

@@ -14,3 +14,7 @@ Offline replay (no model calls):
 dotnet test tests/ParadoxHelper.Agents.Claude.Tests
 
 The live recording test and its sanitizer were removed; this fixture is kept as is. Re-recording needs a new opt-in tool and a manual review that the fixture holds no personal data.
+
+## mcp-get-missing.txt
+
+Recorded stderr of `claude mcp get <missing name>` from Claude Code 2.1.345 on 2026-12-28 (exit code 1, empty stdout), terminal color codes included. The server name is replaced with `paradox-helper` and the configured servers with placeholders.

@@ -139,6 +139,29 @@ public sealed class Eu5SnapshotServiceTests
         Assert.Equal("previous.eu5", fixture.Service.LoadSave("previous.eu5").Save.FileName);
     }
 
+    [Fact]
+    public async Task LatestSaveIsChosenAfterWaitingForAnotherLoad()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save("first.eu5", 2);
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new StringReader(fixture.Text);
+        };
+        var running = Task.Run(() => fixture.Service.LoadLatest());
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        var waiting = Task.Run(() => fixture.Service.LoadLatest());
+        await Task.Delay(300);
+        fixture.Save("second.eu5", 1);
+        release.Set();
+        Assert.Equal("first.eu5", (await running).Save.FileName);
+        Assert.Equal("second.eu5", (await waiting).Save.FileName);
+    }
+
     private sealed class ThrowingMeltReader : TextReader
     {
         public override int Read() => throw new RakalyMeltException("melt died", "stderr");

@@ -52,10 +52,10 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 | `get-out-of-debt` Get out of debt | economy-debt | `debt-treasury` | treasury ≥ 0 | Negative gold at month end takes an automatic loan; no lender means bankruptcy. |
 | | | `debt-balance` | balance ≥ 0 | A deficit drains gold into new loans. |
 | | | `debt-loans` | loanCount = 0 | The goal is no outstanding loans (60-month repayment, ~10% interest). `debt` is not used because it is null without loans. |
-| `prepare-for-war` Prepare for war | war-readiness | `war-manpower` | manpowerRatio ≥ 0.5 | **Heuristic**: low manpower stalls regular reinforcement; half of maximum is the app's readiness bar. |
+| `prepare-for-war` Prepare for war | war-readiness | `war-manpower` | manpowerRatio ≥ 0.5 | **Heuristic**: at war, low manpower stalls regular reinforcement; half of maximum is the app's readiness bar. |
 | | | `war-exhaustion` | warExhaustion < 1 | **Heuristic**: under one point costs less than 2% morale (−2% morale per point). |
 | | | `war-levies` | lowestEstateSatisfaction ≥ 0.25 | An estate below 25% gives no levies. |
-| | | `war-balance` | balance ≥ 0 | War raises maintenance; a deficit leads to loans. |
+| | | `war-balance` | balance ≥ 0 | A deficit leads to loans. |
 | `stabilize-estates` Stabilize estates | estates-stability | `estates-stability` | stability ≥ 0 | Negative stability lowers satisfaction equilibrium by 0.3% per point. |
 | | | `estates-satisfaction` | lowestEstateSatisfaction ≥ 0.5 | Below 50% an estate applies penalties. |
 | | | `estates-treasury` | treasury > 0 | Bribes and stability investment cost money. |
@@ -64,7 +64,7 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 | | | `expand-exhaustion` | warExhaustion ≤ 5 | **Heuristic**: at 5 points: −10% morale, −5% production and trade. |
 | | | `expand-manpower` | manpowerRatio ≥ 0.5 | **Heuristic**, same bar as `war-manpower`. |
 | `secure-diplomacy` Secure diplomacy | diplomacy | `diplomacy-ally` | allies ≥ 1 | **Heuristic**: at least one alliance. Trust, favors and opinion are not in the save. |
-| | | `diplomacy-rival` | rivals ≥ 1 | Missing rivals carry penalties; slot count is not in the save. |
+| | | `diplomacy-rival` | rivals ≥ 1 | **Heuristic**: at least one rival. The slot count is not in the save. |
 
 ## Health
 
@@ -76,10 +76,10 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 | `outstanding-loans` | warning | loanCount = 0 | Loans cost interest for 60 months. |
 | `negative-stability` | warning | stability ≥ 0 | −0.3% satisfaction equilibrium per negative point. |
 | `unhappy-estate` | warning | lowestEstateSatisfaction ≥ 0.5 | Below 50% estate penalties apply. |
-| `low-manpower` | warning | manpowerRatio ≥ 0.25 | **Heuristic**: a quarter of maximum; regular reinforcement stalls. |
+| `low-manpower` | warning | manpowerRatio ≥ 0.25 | **Heuristic**: a quarter of maximum; at war, low manpower stalls regular reinforcement. |
 | `high-war-exhaustion` | warning | warExhaustion ≤ 5 | **Heuristic**, same bar as `expand-exhaustion`. |
 | `at-war` | info | activeWars = 0 | Informational: the player is in an active war. |
 
 ## UI state
 
-The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json` (`{"selectedGoalId": "expand"}`) by `Eu5UiStateStore`. A corrupt file or a goal id that no longer exists is shown as an error; the file is not rewritten until the user picks a goal.
+The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json` (`{"selectedGoalId": "expand"}`) by `Eu5UiStateStore`. A corrupt file or a goal id that no longer exists is shown as an error on the EU5 page and in the overlay; no goal is selected and the file is not rewritten until the user picks one.
