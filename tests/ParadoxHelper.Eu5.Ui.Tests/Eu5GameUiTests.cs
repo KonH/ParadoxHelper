@@ -268,6 +268,77 @@ public sealed class Eu5GameUiTests
         Assert.True(session.RefreshStarts > starts);
     }
 
+    [AvaloniaFact]
+    public async Task SaveDiffFollowsNewSavesUntilAPairIsPicked()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("a.eu5", 4);
+        fixture.Save("b.eu5", 3);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        var window = new Window { Content = ui.CreateMainView(fixture.Plugin, new RecordingContext()) };
+        window.Show();
+        try
+        {
+            await session.RefreshTask;
+            Assert.Equal(("a.eu5", "b.eu5"), (session.OlderSave, session.NewerSave));
+
+            fixture.Save("c.eu5", 2);
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Equal(("b.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
+            session.OlderSave = "a.eu5";
+            fixture.Save("d.eu5", 1);
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Contains("d.eu5", session.DataAge);
+            Assert.Equal(("a.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
+            File.Delete(Path.Combine(fixture.Root, "a.eu5"));
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Null(session.ComparisonError);
+            Assert.Equal(("c.eu5", "d.eu5"), (session.OlderSave, session.NewerSave));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PairPickedDuringRefreshIsKept()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("oldest.eu5", 5);
+        var older = fixture.Save("older.eu5", 3);
+        fixture.Save("newer.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = path =>
+        {
+            if (path == older)
+            {
+                entered.Set();
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+            return new StringReader(fixture.Text);
+        };
+        File.WriteAllText(older, "fixture save changed");
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-3));
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.OlderSave = "oldest.eu5";
+        release.Set();
+        await refresh;
+        Assert.Equal(("oldest.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
+        await WaitUntil(() => session.ComparisonMetrics.Count > 0, TimeSpan.FromSeconds(5));
+        Assert.Null(session.ComparisonError);
+    }
+
     private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()
     {
         Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),

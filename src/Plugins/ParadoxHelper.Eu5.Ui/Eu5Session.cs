@@ -261,7 +261,9 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         RefreshStarts++;
         try
         {
-            var loaded = await Task.Run(LoadAll);
+            var shownPair = CurrentPair;
+            var pickedPair = FollowsLatestSaves ? null : shownPair;
+            var loaded = await Task.Run(() => LoadAll(shownPair, pickedPair));
             await Dispatcher.UIThread.InvokeAsync(() => Apply(loaded));
         }
         catch (Exception exception)
@@ -283,7 +285,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         }
     }
 
-    private Loaded LoadAll()
+    private Loaded LoadAll(SavePair? shownPair, SavePair? pickedPair)
     {
         var save = plugin.Snapshots.LoadLatest();
         var computed = Eu5Metrics.Compute(save.Snapshot);
@@ -304,20 +306,21 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         catch (Exception exception) { logError = exception.Message; }
 
         var recent = plugin.Snapshots.ListRecentSaves();
+        if (pickedPair is not null && !(IsListed(pickedPair.Older) && IsListed(pickedPair.Newer))) pickedPair = null;
         Eu5SaveComparisonResult? comparison = null;
         string? compareError = null;
         try
         {
-            comparison = OlderSave is null || NewerSave is null
-                ? Eu5SaveComparison.Compare(plugin.Snapshots, null, null)
-                : Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave);
+            comparison = Eu5SaveComparison.Compare(plugin.Snapshots, pickedPair?.Older, pickedPair?.Newer);
         }
         catch (Exception exception)
         {
             compareError = exception.Message;
         }
 
-        return new Loaded(save, computed, status, events, logError, recent, comparison, compareError);
+        return new Loaded(save, computed, status, events, logError, recent, shownPair, pickedPair, comparison, compareError);
+
+        bool IsListed(string fileName) => recent.Any(item => item.FileName == fileName);
     }
 
     private void Apply(Loaded loaded)
@@ -353,12 +356,12 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         allEvents = loaded.Events;
         EventsError = loaded.EventsError;
         BindEvents();
-        suppressSavePick = true;
-        Replace(RecentSaves, loaded.Recent.Select(save => save.FileName));
-        OlderSave = loaded.Comparison?.Older.Save.FileName ?? loaded.Recent.ElementAtOrDefault(1)?.FileName;
-        NewerSave = loaded.Comparison?.Newer.Save.FileName ?? loaded.Recent.ElementAtOrDefault(0)?.FileName;
-        suppressSavePick = false;
-        BindComparison(loaded.Comparison, loaded.ComparisonError);
+        // A pair picked while the load was running is compared by CompareSelectedAsync.
+        var pickedMeanwhile = CurrentPair == loaded.ShownPair ? null : CurrentPair;
+        SetSaves(loaded.Recent.Select(save => save.FileName),
+            pickedMeanwhile?.Older ?? loaded.Comparison?.Older.Save.FileName ?? loaded.PickedPair?.Older ?? loaded.Recent.ElementAtOrDefault(1)?.FileName,
+            pickedMeanwhile?.Newer ?? loaded.Comparison?.Newer.Save.FileName ?? loaded.PickedPair?.Newer ?? loaded.Recent.ElementAtOrDefault(0)?.FileName);
+        if (pickedMeanwhile is null) BindComparison(loaded.Comparison, loaded.ComparisonError);
     }
 
     private void ClearData()
@@ -379,10 +382,24 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         ComparisonMetrics.Clear();
         ComparisonLists.Clear();
         Events.Clear();
-        RecentSaves.Clear();
+        SetSaves([], null, null);
         allEvents = [];
         ComparisonError = null;
         EventsError = null;
+    }
+
+    private SavePair? CurrentPair => OlderSave is { } older && NewerSave is { } newer ? new(older, newer) : null;
+
+    private bool FollowsLatestSaves =>
+        OlderSave == RecentSaves.ElementAtOrDefault(1) && NewerSave == RecentSaves.ElementAtOrDefault(0);
+
+    private void SetSaves(IEnumerable<string> recent, string? older, string? newer)
+    {
+        suppressSavePick = true;
+        Replace(RecentSaves, recent);
+        OlderSave = older;
+        NewerSave = newer;
+        suppressSavePick = false;
     }
 
     private void BindGoal()
@@ -435,16 +452,15 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
 
     private async Task CompareSelectedAsync()
     {
-        if (OlderSave is null || NewerSave is null || !HasData) return;
-        try
+        if (CurrentPair is not { } pair || !HasData) return;
+        Eu5SaveComparisonResult? comparison = null;
+        string? compareError = null;
+        try { comparison = await Task.Run(() => Eu5SaveComparison.Compare(plugin.Snapshots, pair.Older, pair.Newer)); }
+        catch (Exception exception) { compareError = exception.Message; }
+        await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var comparison = await Task.Run(() => Eu5SaveComparison.Compare(plugin.Snapshots, OlderSave, NewerSave));
-            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(comparison, null));
-        }
-        catch (Exception exception)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() => BindComparison(null, exception.Message));
-        }
+            if (CurrentPair == pair) BindComparison(comparison, compareError);
+        });
     }
 
     private async Task SendPromptAsync(string? playbook, Eu5Goal? goal)
@@ -534,6 +550,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         foreach (var item in items) target.Add(item);
     }
 
+    private sealed record SavePair(string Older, string Newer);
+
     private sealed record Loaded(
         Eu5SaveSnapshot Save,
         IReadOnlyDictionary<string, double?> Metrics,
@@ -541,6 +559,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         IReadOnlyList<GameLogEvent> Events,
         string? EventsError,
         IReadOnlyList<Eu5SaveInfo> Recent,
+        SavePair? ShownPair,
+        SavePair? PickedPair,
         Eu5SaveComparisonResult? Comparison,
         string? ComparisonError);
 }
