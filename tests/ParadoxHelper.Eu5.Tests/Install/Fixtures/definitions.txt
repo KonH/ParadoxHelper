@@ -1,0 +1,25 @@
+# Hand-written map in the format of game/in_game/map_data/definitions.txt.
+test_continent = {
+	test_part = {
+		home_region = {
+			home_area = {
+				home_province = { home_1 home_2 home_3 home_lake }
+				coast_province = { not_eligible_for_dynamic_country_name = yes home_4 home_5 home_6 }
+			}
+			near_area = { not_eligible_for_dynamic_country_name = yes
+				near_province = { near_1 near_2 near_3 near_4 near_5 near_6 }
+			}
+			rich_area = {
+				rich_province = { rich_1 rich_2 rich_3 rich_4 rich_5 rich_6 }
+			}
+		}
+		other_region = {
+			other_area = {
+				other_province = { other_1 other_2 other_3 other_waste }
+			}
+			sea_area = {
+				sea_province = { sea_1 }
+			}
+		}
+	}
+}

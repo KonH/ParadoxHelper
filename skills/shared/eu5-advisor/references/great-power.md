@@ -1,0 +1,40 @@
+# Become or stay a great power
+
+Rules below come from the installed game files and were checked against saves of 1.4.7 and 1.4.10. In-game: hover **Great Power Points** in the country view.
+
+- Status depends on **points**, not on rank or score: `greatPowerThreshold` for a great power, `regionalPowerThreshold` for a regional power. There is no fixed number of places.
+- Points come from **areas**: at least two thirds of an area's ownable locations. An area gives 1–20 points, more when its potential tax is high for the world.
+- A subject cannot be a great power (`overlordTag` present): independence comes first.
+
+## Check
+
+`eu5_get_status`, then `eu5_great_power_gap`. If **`snapshotError`**, report it and stop. Else quote **`dataAge`**. Before you name a target, add `eu5_get_diplomacy`, `eu5_get_military` and `eu5_get_wars`.
+
+| JSON | Notes |
+|---|---|
+| `player`, `weakestGreatPower`, `greatPowerCount`, `pointsVersusWeakest` | Saved facts. Always present when the world has a great power |
+| `areasUnavailable` | No projection: give the saved facts, quote this reason, name no areas |
+| `areas.pointsAboveGreatPower` | Saved points minus the threshold. Negative = points to gain; positive = margin |
+| `areas.check` | Recomputed against saved points: `countriesExact` of `countriesCompared` match, worst miss `largestDifference` |
+| `areas.warnings` | Repeat each one in the answer, in your own words |
+| `areas.counted[]` | Areas that give points now. `spare` = locations that can be lost before all the area's points go |
+| `areas.candidates[]` | Ranked by points per missing location, only in regions where the country already holds land. `holders[].relation`: `ally`, `rival`, `atWar`, `subject`, `overlord`, `unowned`; `overlordTag` = whom a war would also involve |
+| `areas.fewestLocationsRoute`, `regionalPowerRoute` | Fewest **locations**, not the easiest or fastest way. Omitted when already reached or not reachable with the candidates |
+
+The gap to the threshold and the gap to the weakest great power are different numbers. The threshold decides.
+
+## Advice
+
+- **Not a great power:** the gap in points, then two or three candidate areas with `missing` and holders. Compare the route with an easier one: few holders without strong allies often beat fewer locations. Name the regional power milestone when it comes first.
+- **Already a great power:** the margin first, then counted areas with a low `spare` and high `points`, then the cheapest candidates to widen the margin.
+- Do not propose land of an ally or overlord without saying what it costs.
+- Development raises the points of an area below 20, but points are relative to the world, so the gain is not guaranteed.
+- Losing an area removes all its points at once. When the game takes the status away after that is not known: watch the in-game alert.
+
+## Label as unverified
+
+- Every projected gain: points are today's values, and the tools do not show whether the land can be reached or taken.
+- Points gained through **subjects**: the game says they count at a reduced rate; the rate is not confirmed. `dependsOnSubjects` marks such areas.
+- With `sameGameBuild` false: the rules come from another version than the save.
+
+**Not in tools:** adjacency, truces, casus belli, antagonism, allies of the holders, time needed.

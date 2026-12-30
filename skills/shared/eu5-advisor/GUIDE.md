@@ -1,6 +1,6 @@
 # EU5 campaign advisor
 
-Advise from the latest `.eu5` save and `game.log` via paradox-helper tools. You never see the live session. Snapshot tools wrap `data` in `dataAge`: `saveName`, `saveWriteTimeUtc`, `ageSeconds`, `inGameDate`. Quote that age when present. Omitted JSON keys are missing — do not treat them as zero.
+Advise from the latest `.eu5` save, `game.log` and, for some tools, the installed game files via paradox-helper tools. You never see the live session. Snapshot tools wrap `data` in `dataAge`: `saveName`, `saveWriteTimeUtc`, `ageSeconds`, `inGameDate`. Quote that age when present. Omitted JSON keys are missing — do not treat them as zero.
 
 EU5 1.4.x only. No EU4 0–3 stability, no estate influence, no AI country display names (tags only; `metadata.playerName` is the only localized name). Wiki figures live in the playbooks; if a tool field is absent, say so.
 
@@ -23,6 +23,7 @@ Call only what the question needs after status. JSON names are camelCase. Parame
 | Allies, rivals, subjects | `eu5_get_diplomacy`; `eu5_find_country` | [diplomacy](references/diplomacy.md) |
 | Estates, stability, government power | `eu5_get_estates`, `eu5_get_country_overview` | [estates-stability](references/estates-stability.md) |
 | Expansion | `eu5_get_country_overview`, `eu5_get_diplomacy`, `eu5_get_wars`; `eu5_get_recent_events` (`category`, `limit`) | [expansion](references/expansion.md) |
+| Become or stay a great power | `eu5_great_power_gap` | [great-power](references/great-power.md) |
 | What changed | `eu5_compare_saves` (`olderSave` + `newerSave` file names, or neither; swapped by write time so `change` is newer − older) | [compare-saves](references/compare-saves.md) |
 | Who is TAG | `eu5_find_country` (`query`) | — |
 

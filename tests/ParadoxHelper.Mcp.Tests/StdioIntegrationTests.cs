@@ -39,7 +39,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
             Assert.Equal("paradox-helper", client.ServerInfo!.Name);
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            Assert.Equal(12, tools.Count);
+            Assert.Equal(13, tools.Count);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
             using var serverJson = Parse(server);
@@ -97,6 +97,31 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             var finances = (await Call("eu5_get_finances")).GetProperty("data");
             Assert.False(finances.TryGetProperty("debt", out _));
             Assert.False(finances.TryGetProperty("loanCount", out _));
+
+            // The install folder comes from the settings file that the App writes.
+            var install = Path.Combine(root, "install");
+            var fixtures = Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures");
+            foreach (var (name, folder) in new[] { ("definitions.txt", "game/in_game/map_data"), ("default.map", "game/in_game/map_data"), ("00_defines.txt", "game/loading_screen/common/defines") })
+            {
+                Directory.CreateDirectory(Path.Combine(install, folder));
+                File.Copy(Path.Combine(fixtures, "Install", name), Path.Combine(install, folder, name));
+            }
+            Directory.CreateDirectory(Path.Combine(install, "binaries"));
+            File.WriteAllText(Path.Combine(install, "binaries", "eu5.exe"), "0123456789abcdef0123456789abcdef01234567");
+            AddSave("great_power.eu5", File.ReadAllText(Path.Combine(fixtures, "GreatPower", "great_power.eu5")), 4);
+            async Task<JsonElement> GreatPower(string folder)
+            {
+                File.WriteAllText(Path.Combine(data, "settings.json"),
+                    JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = folder } } }));
+                return (await Call("eu5_great_power_gap")).GetProperty("data");
+            }
+            var gap = (await GreatPower(install)).GetProperty("areas");
+            Assert.Equal(-17, gap.GetProperty("pointsAboveGreatPower").GetInt32());
+            Assert.True(gap.GetProperty("check").GetProperty("sameGameBuild").GetBoolean());
+            Assert.Equal("rich_area", gap.GetProperty("fewestLocationsRoute").GetProperty("areas")[0].GetString());
+            var unavailable = await GreatPower(Path.Combine(root, "nothing"));
+            Assert.Equal(3, unavailable.GetProperty("player").GetProperty("points").GetInt32());
+            Assert.Contains("is not an EU5 install", unavailable.GetProperty("areasUnavailable").GetString());
         }
         finally
         {

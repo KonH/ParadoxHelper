@@ -1,0 +1,40 @@
+namespace ParadoxHelper.Eu5.Install;
+
+/// <summary>Read-only access to the installed game, kept in memory until the install changes.</summary>
+public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
+{
+    private readonly Eu5InstallLocator locator = locator ?? new();
+    private readonly Lock gate = new();
+    private (string Stamp, Eu5MapCatalog Value)? map;
+    private (string Stamp, bool Value)? build;
+
+    public Eu5Install Locate() => locator.Locate();
+
+    public Eu5MapCatalog GetMap(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp(install.DefinitionsPath, install.DefaultMapPath, install.DefinesPath);
+            if (map?.Stamp != stamp)
+                map = (stamp, Eu5MapCatalog.Read(install));
+            return map.Value.Value;
+        }
+    }
+
+    public bool IsBuild(Eu5Install install, string codeHash)
+    {
+        lock (gate)
+        {
+            var stamp = codeHash + Stamp(install.ExecutablePath);
+            if (build?.Stamp != stamp)
+                build = (stamp, install.IsBuild(codeHash));
+            return build.Value.Value;
+        }
+    }
+
+    private static string Stamp(params string[] paths) => string.Join('|', paths.Select(path =>
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? $"{path}:{file.Length}:{file.LastWriteTimeUtc.Ticks}" : path;
+    }));
+}

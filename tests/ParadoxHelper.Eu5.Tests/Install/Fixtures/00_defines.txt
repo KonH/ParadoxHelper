@@ -1,0 +1,8 @@
+NGame = {
+	START_DATE = "1337.4.1"
+}
+NDiplomacy = {
+	GREAT_POWER_POINTS_THRESHOLD = 20		# lower than in the game: this map has five areas
+	REGIONAL_POWER_POINTS_THRESHOLD = 10
+	GREAT_POWER_AREA_WEALTH_DIVISOR = 5
+}

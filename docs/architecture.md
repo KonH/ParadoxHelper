@@ -5,6 +5,7 @@
 - Saves: `<Documents>/Paradox Interactive/Europa Universalis V/save games/*.eu5` (Documents may be redirected, resolve via `Environment.SpecialFolder.MyDocuments`). Binary format: `SAV0...` header, binary metadata, ZIP with `gamestate` and `string_lookup`.
 - Decoding: bundled [rakaly](https://github.com/rakaly/cli) CLI (`rakaly melt --to-stdout <save>`) turns a binary or ironman save into Clausewitz plaintext (~460 MB for a late game). Paradox does not publish the token table, so rakaly must be updated after game patches.
 - Logs: `<Documents>/Paradox Interactive/Europa Universalis V/logs/game.log` (global event feed) and `debug.log` (game state: main menu, loading, in game).
+- Installed game files (read-only): rules and map data that saves do not contain. Only advice that needs them depends on the install; see [Installed game files](#installed-game-files).
 - Data freshness is bounded by autosaves and manual saves; the UI shows the data age.
 
 ## Layout
@@ -19,7 +20,8 @@ src/
   ParadoxHelper.Mcp/                  stdio MCP server (ParadoxHelper.Mcp.exe); loads plugin core assemblies
                                       and exposes their [McpServerToolType] tools
   Plugins/ParadoxHelper.Eu5/          EU5 core: save locator/watcher, rakaly runner, Clausewitz reader,
-                                      snapshot model + disk cache, log readers, MCP tools, goal checks
+                                      snapshot model + disk cache, log readers, installed game
+                                      file reader, MCP tools, goal checks and analysis
   Plugins/ParadoxHelper.Eu5.Ui/       EU5 views: dashboard, goals, health, save diff, events, overlay panel
   Plugins/ParadoxHelper.Agents.Claude/ Claude Code session over `claude` stream-json
   Plugins/ParadoxHelper.Agents.Codex/  Codex session over `codex app-server`
@@ -47,6 +49,18 @@ The project version source is `<Version>` in `Directory.Build.props`. Pushing a 
 NativeAOT is not used: it has no JIT and cannot load managed assemblies at run time, so plugin DLLs from the user folder would stop working. Using it would mean compiling every plugin into the exe and replacing reflection-based JSON with source generation.
 
 `Eu5Paths.GameDirectory` (parent of `save games/` and `logs/`) defaults to `<Documents>/Paradox Interactive/Europa Universalis V`. Set `PARADOX_HELPER_EU5_DIR` to an absolute path to override it, with the same rules as `PARADOX_HELPER_DATA_DIR` (tests point the out-of-process MCP server at a temp folder this way).
+
+## Installed game files
+
+`ParadoxHelper.Eu5/Install` is the only code that reads the install, in the App and in the MCP server.
+
+- Location: the folder in **Settings > EU5 install folder** (`pluginSettings.eu5.installPath` in `<DataDirectory>/settings.json`), otherwise the Steam library with app 3450310 (`libraryfolders.vdf`, `appmanifest_3450310.acf`). The setting is read on every call through `PluginSettingsFile`, so the MCP server needs no restart. A wrong folder is an error, never a reason to search elsewhere.
+- Parsed files stay in memory until their size or write time changes, so a game update needs no action.
+- Map check: the complete location list of the save (`metadata.compatibility.locations`) must equal the order in `definitions.txt`, because save ids are positions in it. A different map, or a save with a mod playset, gives an error instead of a projection.
+- Version check: the installed files do not state the game version. `eu5.exe` contains the commit hash that saves record in `metadata.code_version_info`, so the install is the build of the save when the executable contains that hash. Another build with the same map gives a result with a warning.
+- A plugin declares optional text settings through `IConfigurablePlugin`; Settings shows them before they have a value and removes them when cleared.
+
+World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points and subjects of every country) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because the dashboard never needs it. The snapshot file is written last; a missing or damaged world file is a cache miss.
 
 ## MCP runtime
 

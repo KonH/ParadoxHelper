@@ -277,6 +277,44 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task EveryCatalogPromptHasAButtonThatSendsAnExistingPlaybook()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var context = new RecordingContext();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, context, Options(fixture));
+        var view = ui.CreateMainView(fixture.Plugin, context);
+        await session.RefreshTask;
+        var window = new Window { Content = view };
+        window.Show();
+        view.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 5;
+        window.UpdateLayout();
+        var buttons = view.FindControl<ItemsControl>("PromptsList")!.GetVisualDescendants().OfType<Button>().ToArray();
+
+        Assert.Equal(Eu5Session.PromptCatalog.Select(prompt => prompt.Title), buttons.Select(button => button.Content));
+        var button = buttons.Single(button => (string?)button.Content == "Become a great power");
+        button.Command!.Execute(button.CommandParameter);
+        Assert.Contains("playbook: great-power", Assert.Single(context.Prompts));
+        window.Close();
+
+        var guide = Path.Combine(FindRepository(), "skills", "shared", "eu5-advisor");
+        Assert.All(Eu5Session.PromptCatalog, prompt =>
+        {
+            Assert.True(File.Exists(Path.Combine(guide, "references", prompt.Playbook + ".md")), prompt.Playbook);
+            Assert.Contains($"references/{prompt.Playbook}.md", File.ReadAllText(Path.Combine(guide, "GUIDE.md")));
+        });
+    }
+
+    private static string FindRepository()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ParadoxHelper.slnx")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new DirectoryNotFoundException("ParadoxHelper.slnx was not found above the test folder.");
+    }
+
+    [AvaloniaFact]
     public async Task DataAgeUsesCompactUnits()
     {
         using var fixture = new UiFixture();

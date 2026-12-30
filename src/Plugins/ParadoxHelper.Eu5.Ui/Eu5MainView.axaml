@@ -175,14 +175,14 @@
         </DockPanel>
       </TabItem>
       <TabItem Header="Quick prompts">
-        <StackPanel x:Name="PromptsList" Spacing="8" Margin="0,8">
-          <Button Content="Review my economy" Command="{Binding SendQuickPromptCommand}" CommandParameter="economy-debt" HorizontalAlignment="Left" />
-          <Button Content="Am I ready for war?" Command="{Binding SendQuickPromptCommand}" CommandParameter="war-readiness" HorizontalAlignment="Left" />
-          <Button Content="Stabilize estates" Command="{Binding SendQuickPromptCommand}" CommandParameter="estates-stability" HorizontalAlignment="Left" />
-          <Button Content="Expansion advice" Command="{Binding SendQuickPromptCommand}" CommandParameter="expansion" HorizontalAlignment="Left" />
-          <Button Content="Check diplomacy" Command="{Binding SendQuickPromptCommand}" CommandParameter="diplomacy" HorizontalAlignment="Left" />
-          <Button Content="Compare recent saves" Command="{Binding SendQuickPromptCommand}" CommandParameter="compare-saves" HorizontalAlignment="Left" />
-        </StackPanel>
+        <ItemsControl x:Name="PromptsList" Margin="0,8" ItemsSource="{Binding Prompts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PromptItem">
+              <Button Content="{Binding Title}" CommandParameter="{Binding Playbook}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                      Command="{Binding $parent[UserControl].((vm:Eu5Session)DataContext).SendQuickPromptCommand}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </TabItem>
     </TabControl>
   </Grid>

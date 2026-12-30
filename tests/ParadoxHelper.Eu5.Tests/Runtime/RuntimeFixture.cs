@@ -1,3 +1,4 @@
+using ParadoxHelper.Eu5.Install;
 using ParadoxHelper.Eu5.Logs;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
@@ -25,7 +26,7 @@ public sealed class RuntimeFixture : IDisposable
             return MeltOverride is null ? new StringReader(Text) : MeltOverride(path);
         });
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
-        Plugin = new(Service, Root, new StoppedProcess());
+        Plugin = new(Service, Root, new StoppedProcess(), gameFiles: new Eu5GameFiles(new Eu5InstallLocator(() => null, () => null)));
     }
 
     public string Save(string name = "latest.eu5", int daysAgo = 0)

@@ -22,6 +22,7 @@ public sealed class Eu5ToolsTests
         { nameof(Eu5Tools.GetWars), "NORMAL_WAR_NAME" },
         { nameof(Eu5Tools.GetEstates), "nobles_estate" },
         { nameof(Eu5Tools.GetMarket), "\"marketId\":3" },
+        { nameof(Eu5Tools.GetGreatPowerGap), "\"areasUnavailable\":\"The installed EU5 game was not found" },
         { nameof(Eu5Tools.GetStatus), "\"processRunning\":false" }
     };
 

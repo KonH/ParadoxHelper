@@ -4,9 +4,11 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
 
-    public Eu5Snapshot Extract(TextReader meltedText)
+    public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
+
+    public (Eu5Snapshot Snapshot, Eu5World World) ExtractAll(TextReader meltedText)
     {
         ArgumentNullException.ThrowIfNull(meltedText);
         using var reader = new ClausewitzReader(meltedText, leaveOpen: true);
@@ -99,7 +101,7 @@ public sealed class Eu5SnapshotExtractor
             }
         }
 
-        return Build(state, parse);
+        return (Build(state, parse), BuildWorld(state, parse));
     }
 
     private static void ReadMetadata(Eu5SnapshotParse parse, State state)
@@ -128,6 +130,29 @@ public sealed class Eu5SnapshotExtractor
                     break;
                 case "flag":
                     parse.Skip();
+                    break;
+                case "code_version_info":
+                    if (parse.Value().TryGet("game_code_info", out var code))
+                    {
+                        state.GameCodeHash = code.OptScalar("code_hash_long", parse);
+                    }
+
+                    break;
+                case "compatibility":
+                    parse.ReadObject(field =>
+                    {
+                        if (field == "locations")
+                        {
+                            parse.ReadObject(_ => throw parse.Error("Unexpected key in compatibility.locations"), state.LocationNames.Add);
+                        }
+                        else
+                        {
+                            parse.Skip();
+                        }
+                    });
+                    break;
+                case "playthrough_playset_info":
+                    state.HasPlayset = parse.Value().Children().Any();
                     break;
                 default:
                     parse.Skip();
@@ -318,6 +343,9 @@ public sealed class Eu5SnapshotExtractor
                     break;
                 case "great_power_rank":
                     country.GreatPowerRank = parse.ReadInt();
+                    break;
+                case "great_power_points":
+                    country.GreatPowerPoints = parse.ReadInt();
                     break;
                 case "units":
                     country.UnitCount = parse.CountScalars();
@@ -697,7 +725,6 @@ public sealed class Eu5SnapshotExtractor
 
     private static void ReadLocations(Eu5SnapshotParse parse, State state)
     {
-        var capitals = state.Countries.Values.Where(c => c.Capital is not null).Select(c => c.Capital!.Value).ToHashSet();
         parse.ReadObject(key =>
         {
             if (key != "locations")
@@ -708,23 +735,34 @@ public sealed class Eu5SnapshotExtractor
 
             parse.ReadObject(idText =>
             {
-                var id = parse.IsNone() ? -1 : parse.ParseInt(idText);
-                if (id < 0 || !capitals.Contains(id))
+                if (parse.IsNone())
                 {
                     parse.Skip();
                     return;
                 }
+
+                var id = parse.ParseInt(idText);
+                int? owner = null;
+                var possibleTax = 0d;
                 parse.ReadObject(field =>
                 {
-                    if (field == "market")
+                    switch (field)
                     {
-                        state.LocationMarket[id] = parse.ReadInt();
-                    }
-                    else
-                    {
-                        parse.Skip();
+                        case "market":
+                            state.LocationMarket[id] = parse.ReadInt();
+                            break;
+                        case "owner":
+                            owner = parse.ReadInt();
+                            break;
+                        case "possible_tax":
+                            possibleTax = parse.ReadDouble();
+                            break;
+                        default:
+                            parse.Skip();
+                            break;
                     }
                 });
+                state.Locations.Add(new(id, possibleTax, owner));
             });
         });
     }
@@ -901,6 +939,17 @@ public sealed class Eu5SnapshotExtractor
             market);
     }
 
+    private static Eu5World BuildWorld(State state, Eu5SnapshotParse parse) => new(
+        SchemaVersion,
+        state.HasPlayset,
+        state.LocationNames,
+        state.Locations,
+        state.Countries.Values
+            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.GreatPowerPoints, c.GreatPowerRank))
+            .ToArray(),
+        state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second)).ToArray(),
+        state.GameCodeHash);
+
     private static HashSet<int> AtWarWith(IReadOnlyList<Eu5War> wars, int playerId)
     {
         var ids = new HashSet<int>();
@@ -957,6 +1006,10 @@ public sealed class Eu5SnapshotExtractor
         public string SaveLabel { get; set; } = "";
         public string PlayerName { get; set; } = "";
         public bool? Ironman { get; set; }
+        public string? GameCodeHash { get; set; }
+        public bool HasPlayset { get; set; }
+        public List<string> LocationNames { get; } = [];
+        public List<Eu5WorldLocation> Locations { get; } = [];
         public int? PlayedCountryId { get; set; }
         public Dictionary<int, string> Tags { get; } = new();
         public Dictionary<int, string> Cultures { get; } = new();
@@ -1007,6 +1060,7 @@ public sealed class Eu5SnapshotExtractor
         public int LocationCount { get; set; }
         public bool GreatPower { get; set; }
         public int? GreatPowerRank { get; set; }
+        public int GreatPowerPoints { get; set; }
         public IReadOnlyList<Eu5NamedAmount> Maintenance { get; set; } = [];
         public IReadOnlyList<Eu5NamedAmount> Produced { get; set; } = [];
         public List<Eu5NamedAmount> IncomeParts { get; } = [];

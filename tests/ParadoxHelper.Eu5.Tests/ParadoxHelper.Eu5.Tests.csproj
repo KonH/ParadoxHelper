@@ -35,6 +35,7 @@
   </Target>
 
   <ItemGroup>
+    <None Include="Install\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Logs\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Snapshot\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Saves\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
