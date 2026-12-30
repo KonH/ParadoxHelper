@@ -21,6 +21,7 @@ Scores omitted when the save has none. `participation` is the sum of named `scor
 
 - Each point of **`warExhaustion`:** wiki **−2%** morale, **−1%** production/trade, **−0.03%** pop growth; **−0.1/month** at peace. Forced-peace threshold **not** in tools.
 - Low `manpower`/`sailors` vs max while at war: regulars stall.
+- `maxManpower` 0: no manpower capacity (usually no manpower buildings or advances), not missing data. Do not compute a ratio. Leftover `manpower` may remain but does not regrow, so look at levies and mercenaries.
 - Compare `expectedArmySize` via `eu5_find_country` — threat signal, not a battle predictor.
 - Estate `satisfaction` **< 0.25**: no levies (wiki).
 

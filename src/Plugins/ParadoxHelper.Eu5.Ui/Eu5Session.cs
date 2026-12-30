@@ -44,6 +44,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private string? saveName, inGameDate;
     private SavePair? pickedPair;
     private IReadOnlyDictionary<string, double?>? metrics;
+    private IReadOnlyDictionary<string, string?> unavailable = new Dictionary<string, string?>();
     private IReadOnlyList<GameLogEvent> allEvents = [];
 
     public Eu5Session(Eu5Plugin plugin, IGameUiContext context, Eu5SessionOptions? options = null)
@@ -362,7 +363,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             null => "Ironman unknown"
         };
         RefreshAgeText();
-        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics[id])));
+        unavailable = Eu5Metrics.All.ToDictionary(m => m.Id, m => Eu5Metrics.UnavailableReason(m.Id, loaded.Save.Snapshot));
+        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics[id], unavailable[id])));
         var wars = loaded.Save.Snapshot.Wars.Select(war =>
             new WarRow($"{war.Name} · {war.OriginalAttackerTag} vs {war.OriginalDefenderTag}")).ToArray();
         Replace(Wars, wars.Length == 0 ? [new WarRow("None")] : wars);
@@ -433,7 +435,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         foreach (var check in SelectedGoal.Checks)
         {
             var result = check.Evaluate(metrics);
-            GoalChecks.Add(new(check.Id, check.Title, result.Outcome.ToString(), check.Tip, null));
+            GoalChecks.Add(new(check.Id, check.Title, result.Outcome.ToString(), Tip(check), null));
         }
     }
 
@@ -442,7 +444,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         var rows = Eu5Rules.Health.Select(rule =>
         {
             var result = rule.Evaluate(values);
-            return new RuleRow(rule.Id, rule.Title, result.Outcome.ToString(), rule.Tip, rule.Severity?.ToString());
+            return new RuleRow(rule.Id, rule.Title, result.Outcome.ToString(), Tip(rule), rule.Severity?.ToString());
         }).OrderBy(row => row.Outcome == nameof(Eu5RuleOutcome.Failed) ? 0 : 1)
             .ThenBy(row => row.Severity switch { "Critical" => 0, "Warning" => 1, "Info" => 2, _ => 3 }).ToArray();
         Replace(HealthAlerts, rows);
@@ -554,7 +556,11 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         else dataRefreshTimer.Stop();
     }
 
-    private static MetricRow Row(Eu5MetricDefinition metric, double? value) => new(metric.Title, Format(value));
+    private string Tip(Eu5Rule rule) =>
+        unavailable[rule.Metric] is { } reason ? $"Not checked: {reason}. {rule.Tip}" : rule.Tip;
+
+    private static MetricRow Row(Eu5MetricDefinition metric, double? value, string? reason) =>
+        new(metric.Title, reason is null ? Format(value) : $"{Format(value)} ({reason})");
 
     private static string Format(double? value) =>
         value is { } number ? number.ToString("0.##", CultureInfo.InvariantCulture) : "—";

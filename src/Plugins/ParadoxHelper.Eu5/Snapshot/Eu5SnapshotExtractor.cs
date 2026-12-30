@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     public Eu5Snapshot Extract(TextReader meltedText)
     {
@@ -24,7 +24,13 @@ public sealed class Eu5SnapshotExtractor
                     ReadIronman(parse, state);
                     break;
                 case "loan_manager":
-                    parse.ReadDatabase((_, node) =>
+                    if (state.HasLoanManager)
+                    {
+                        throw parse.Error("loan_manager appears more than once");
+                    }
+
+                    state.HasLoanManager = true;
+                    state.HasLoanDatabase = parse.ReadStrictDatabase("loan_manager", node =>
                     {
                         var borrower = node.OptInt("borrower", parse)
                             ?? throw parse.Error("loan is missing borrower");
@@ -264,7 +270,15 @@ public sealed class Eu5SnapshotExtractor
             switch (key)
             {
                 case "currency_data":
-                    ReadCurrency(parse.Value(), parse, country);
+                    if (parse.IsNone())
+                    {
+                        parse.Skip();
+                    }
+                    else
+                    {
+                        ReadCurrency(parse.Value(), parse, country);
+                    }
+
                     break;
                 case "government":
                     ReadGovernment(parse, country);
@@ -334,19 +348,33 @@ public sealed class Eu5SnapshotExtractor
                     break;
             }
         });
+
+        // The game leaves out a zero maximum; without currency_data the record is incomplete, so it stays unknown.
+        if (country.HasCurrency)
+        {
+            country.MaxManpower ??= 0;
+            country.MaxSailors ??= 0;
+        }
+
         return country;
     }
 
     private static void ReadCurrency(ClausewitzNode node, Eu5SnapshotParse parse, CountryDraft country)
     {
+        if (node.Kind != ClausewitzNodeKind.Object)
+        {
+            throw parse.Error($"Expected object for 'currency_data', got {node.Kind}");
+        }
+
+        country.HasCurrency = true;
         country.Gold = node.OptDouble("gold", parse);
-        country.Manpower = node.OptDouble("manpower", parse);
-        country.Sailors = node.OptDouble("sailors", parse);
+        country.Manpower = node.NonZeroDouble("manpower", parse);
+        country.Sailors = node.NonZeroDouble("sailors", parse);
         country.Stability = node.OptDouble("stability", parse);
-        country.Prestige = node.OptDouble("prestige", parse);
-        country.GovernmentPower = node.OptDouble("government_power", parse);
-        country.WarExhaustion = node.OptDouble("war_exhaustion", parse);
-        country.Inflation = node.OptDouble("inflation", parse);
+        country.Prestige = node.NonZeroDouble("prestige", parse);
+        country.GovernmentPower = node.NonZeroDouble("government_power", parse);
+        country.WarExhaustion = node.NonZeroDouble("war_exhaustion", parse);
+        country.Inflation = node.NonZeroDouble("inflation", parse);
     }
 
     private static void ReadGovernment(Eu5SnapshotParse parse, CountryDraft country)
@@ -403,7 +431,9 @@ public sealed class Eu5SnapshotExtractor
                     case "goods":
                         parse.ReadObject(good =>
                         {
-                            double? price = null, supply = null, demand = null;
+                            double? price = null;
+                            // Left out by the game when zero, like the values read by NonZeroDouble.
+                            double supply = 0, demand = 0;
                             parse.ReadObject(member =>
                             {
                                 switch (member)
@@ -737,11 +767,11 @@ public sealed class Eu5SnapshotExtractor
             new Eu5Finances(
                 playerCountry.IncomeParts,
                 playerCountry.Maintenance,
-                loans,
+                state.HasLoanDatabase ? loans : null,
                 playerCountry.Gold,
                 playerCountry.Income,
                 playerCountry.Expense,
-                loans == 0 ? null : debt,
+                state.HasLoanDatabase ? debt : null,
                 playerCountry.Inflation),
             new Eu5Military(
                 playerCountry.UnitCount,
@@ -932,6 +962,8 @@ public sealed class Eu5SnapshotExtractor
         public Dictionary<int, string> Cultures { get; } = new();
         public Dictionary<int, string> Religions { get; } = new();
         public Dictionary<int, (string? First, string? Last)> Characters { get; } = new();
+        public bool HasLoanManager { get; set; }
+        public bool HasLoanDatabase { get; set; }
         public List<(int Borrower, double Amount)> Loans { get; } = [];
         public List<EstateDraft> Estates { get; } = [];
         public Dictionary<int, CountryDraft> Countries { get; } = new();
@@ -947,6 +979,7 @@ public sealed class Eu5SnapshotExtractor
     {
         public int Id { get; set; }
         public string CountryType { get; set; } = "";
+        public bool HasCurrency { get; set; }
         public double? Gold { get; set; }
         public double? Manpower { get; set; }
         public double? MaxManpower { get; set; }

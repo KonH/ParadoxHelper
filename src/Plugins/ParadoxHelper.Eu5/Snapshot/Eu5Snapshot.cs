@@ -47,7 +47,7 @@ public sealed record Eu5Ruler(int CharacterId, string? FirstName = null, string?
 public sealed record Eu5Finances(
     IReadOnlyList<Eu5NamedAmount> IncomeBreakdown,
     IReadOnlyList<Eu5NamedAmount> MaintenanceBreakdown,
-    int LoanCount,
+    int? LoanCount,
     double? Treasury = null,
     double? Income = null,
     double? Expenses = null,

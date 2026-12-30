@@ -86,6 +86,82 @@ internal sealed class Eu5SnapshotParse
         });
     }
 
+    /// <summary>
+    /// Like <see cref="ReadDatabase"/>, for totals where a skipped entry would give a wrong sum.
+    /// Returns whether a <c>database</c> block is written.
+    /// </summary>
+    public bool ReadStrictDatabase(string manager, Action<ClausewitzNode> onEntry)
+    {
+        if (IsNone())
+        {
+            Skip();
+            return false;
+        }
+
+        var seen = false;
+        var found = false;
+        void Reject() => throw Error($"{manager} database has an unkeyed entry");
+        _reader.ReadObject(key =>
+        {
+            if (key != "database")
+            {
+                Skip();
+                return;
+            }
+
+            if (seen)
+            {
+                throw Error($"{manager} has more than one database");
+            }
+
+            seen = true;
+            if (IsNone())
+            {
+                Skip();
+                return;
+            }
+
+            found = true;
+            var ids = new HashSet<int>();
+            _reader.ReadObject(idText =>
+            {
+                if (!TryParseInt(idText, out var id))
+                {
+                    throw Error($"{manager} entry id '{idText}' is not an integer");
+                }
+
+                if (!ids.Add(id))
+                {
+                    throw Error($"{manager} entry {id} appears more than once");
+                }
+
+                if (IsNone())
+                {
+                    Skip();
+                    return;
+                }
+
+                var node = Value();
+                if (node.Kind != ClausewitzNodeKind.Object)
+                {
+                    throw Error($"{manager} entry {idText} is not an object");
+                }
+
+                var fields = new HashSet<string?>();
+                foreach (var pair in node.Pairs)
+                {
+                    if (pair.Key is null || !fields.Add(pair.Key))
+                    {
+                        throw Error($"{manager} entry {id} has an unkeyed or duplicate field '{pair.Key}'");
+                    }
+                }
+
+                onEntry(node);
+            }, _ => Reject(), Reject);
+        }, _ => Reject(), Reject);
+        return found;
+    }
+
     public string ReadScalar()
     {
         var token = _reader.ReadToken();
@@ -207,6 +283,13 @@ internal static class Eu5Nodes
         var text = node.OptScalar(key, parse);
         return text is null ? null : parse.ParseDouble(text);
     }
+
+    /// <summary>
+    /// For numbers the game writes only when they are not zero: in a written block, a missing key is 0.
+    /// See docs/eu5-save-format.md for the evidence.
+    /// </summary>
+    public static double NonZeroDouble(this ClausewitzNode node, string key, Eu5SnapshotParse parse) =>
+        node.OptDouble(key, parse) ?? 0;
 
     public static bool? OptYesNo(this ClausewitzNode node, string key, Eu5SnapshotParse parse)
     {

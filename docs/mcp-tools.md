@@ -4,7 +4,7 @@ Server: `paradox-helper`, stdio (`ParadoxHelper.Mcp.exe`, or `dotnet ParadoxHelp
 
 ## Shared snapshot envelope
 
-Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted (for `eu5_get_market`, the market fields; `data` itself is always present). Numbers retain the save's units; manpower, sailors and population are not converted to individual people. Script keys and unlocalized tags remain unchanged.
+Snapshot section tools return `data` plus `dataAge`. Unavailable nullable fields are omitted (for `eu5_get_market`, the market fields; `data` itself is always present). Zeros the game leaves out of a save are returned as `0` ([which fields](eu5-save-format.md#values-the-game-leaves-out)). Numbers retain the save's units; manpower, sailors and population are not converted to individual people. Script keys and unlocalized tags remain unchanged.
 
 ```json
 {"dataAge":{"saveName":"autosave.eu5","saveWriteTimeUtc":"2026-12-27T12:00:00+00:00","ageSeconds":120,"inGameDate":"1530.4.1"},"data":{}}
@@ -36,7 +36,7 @@ Parameters: none. Check process state, phase from `debug.log`, bundled rakaly av
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 2: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 3: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
 {"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}
@@ -44,7 +44,7 @@ Parameters: none. Start country analysis. `data.metadata` contains date, version
 
 ## eu5_get_finances
 
-Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month income/expenses, non-exhaustive `incomeBreakdown`, partial `maintenanceBreakdown`, debt, loan count and inflation.
+Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month income/expenses, non-exhaustive `incomeBreakdown`, partial `maintenanceBreakdown`, debt, loan count and inflation. `debt` and `loanCount` are 0 without loans and omitted when the save has no loan database.
 
 ```json
 {"dataAge":{},"data":{"treasury":197468.6,"income":383.7,"expenses":939.4,"incomeBreakdown":[{"name":"last_months_tax_income","amount":98.6}],"maintenanceBreakdown":[{"name":"ArmyMaintenance","amount":75.2}],"debt":12.5,"loanCount":1,"inflation":0.001}}
@@ -52,7 +52,7 @@ Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month i
 
 ## eu5_get_military
 
-Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories.
+Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means the country has no such capacity, so no ratio can be computed.
 
 ```json
 {"dataAge":{},"data":{"manpower":1.4,"maxManpower":20.4,"sailors":2.9,"maxSailors":3.8,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09}}
@@ -84,7 +84,7 @@ Parameters: none. Estate satisfaction and captured wealth fields. Satisfaction i
 
 ## eu5_get_market
 
-Parameters: none. Capital market `foodPrice`, per-good `goods` (`price`/`supply`/`demand`), and country `producedGoods`. `data` omits market id/prices when the capital has no market join; missing fields are not zeros.
+Parameters: none. Capital market `foodPrice`, per-good `goods` (`price`/`supply`/`demand`), and country `producedGoods`. `data` omits market id/prices when the capital has no market join; missing fields are not zeros. A good always has `supply` and `demand`, 0 when there is none.
 
 ```json
 {"dataAge":{},"data":{"marketId":3,"centerLocationId":5272,"foodPrice":0.01163,"population":10,"goods":[{"name":"clay","price":0.35348,"supply":12.5,"demand":11.2}],"producedGoods":[{"name":"fur","amount":505.5}]}}

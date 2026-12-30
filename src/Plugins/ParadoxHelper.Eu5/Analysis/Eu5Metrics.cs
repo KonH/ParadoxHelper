@@ -44,8 +44,35 @@ public static class Eu5Metrics
     public static Eu5MetricDefinition Get(string id) => ById.TryGetValue(id, out var metric)
         ? metric : throw new ArgumentException($"Unknown EU5 metric '{id}'.", nameof(id));
 
+    /// <summary>Why <paramref name="id"/> has no value; null when it has one.</summary>
+    public static string? UnavailableReason(string id, Eu5Snapshot snapshot)
+    {
+        var metric = Get(id);
+        if (metric.Read(snapshot) is not null) return null;
+        return id switch
+        {
+            "balance" => MissingInputs(snapshot, "income", "expenses"),
+            "manpowerRatio" => MissingInputs(snapshot, "manpower", "maxManpower")
+                ?? (snapshot.Player.Military.MaxManpower < 0 ? "max manpower is negative" : "max manpower is 0"),
+            "debt" or "loanCount" => "the save has no loan data",
+            "lowestEstateSatisfaction" => "no estate has a recorded satisfaction",
+            _ => $"{metric.Title.ToLowerInvariant()} is missing from the save"
+        };
+    }
+
     public static IReadOnlyDictionary<string, double?> Compute(Eu5Snapshot snapshot) =>
         All.ToDictionary(m => m.Id, m => m.Read(snapshot), StringComparer.Ordinal);
+
+    private static string? MissingInputs(Eu5Snapshot snapshot, params string[] ids)
+    {
+        var missing = ids.Select(Get).Where(m => m.Read(snapshot) is null).Select(m => m.Title.ToLowerInvariant()).ToArray();
+        return missing.Length switch
+        {
+            0 => null,
+            1 => $"{missing[0]} is missing from the save",
+            _ => $"{string.Join(" and ", missing)} are missing from the save"
+        };
+    }
 
     private static double? Ratio(double? value, double? max) => value is null || max is null or <= 0 ? null : value / max;
 

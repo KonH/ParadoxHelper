@@ -44,6 +44,131 @@ public sealed class Eu5SnapshotExtractorTests
     }
 
     [Fact]
+    public void Keys_the_game_leaves_out_of_a_written_block_are_zero()
+    {
+        var snapshot = ExtractPlayer("currency_data={ gold=5 stability=30 } economy={ expense=2 } owned_locations={ 1 }",
+            "loan_manager={ database={ 1={ borrower=2 amount=9 } 2=none } }");
+
+        var player = snapshot.Player;
+        Assert.Equal(5, player.Finances.Treasury);
+        Assert.Equal(30, player.Stability);
+        Assert.Equal(0, player.Finances.Inflation);
+        Assert.Equal(2, player.Finances.Expenses);
+        Assert.Equal(0, player.Finances.Debt);
+        Assert.Equal(0, player.Prestige);
+        Assert.Equal(0, player.Government.GovernmentPower);
+        Assert.Equal(0, player.Military.Manpower);
+        Assert.Equal(0, player.Military.MaxManpower);
+        Assert.Equal(0, player.Military.Sailors);
+        Assert.Equal(0, player.Military.MaxSailors);
+        Assert.Equal(0, player.Military.WarExhaustion);
+    }
+
+    [Fact]
+    public void Empty_loan_database_means_no_debt()
+    {
+        var finances = ExtractPlayer("owned_locations={ 1 }", "loan_manager={ database={ } }").Player.Finances;
+
+        Assert.Equal(0, finances.Debt);
+        Assert.Equal(0, finances.LoanCount);
+    }
+
+    [Fact]
+    public void Keys_without_proven_zero_meaning_stay_unknown()
+    {
+        var player = ExtractPlayer("""
+            currency_data={ prestige=5 } economy={ coin_minting=0.281 } owned_locations={ 1 }
+            last_months_subject_tax=0.5 last_month_maintenance={ CourtMaintenance=0.1 }
+            """).Player;
+
+        Assert.Null(player.Finances.Treasury);
+        Assert.Null(player.Stability);
+        Assert.Null(player.Finances.Income);
+        Assert.Null(player.Finances.Expenses);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("currency_data=none economy=none", "loan_manager=none")]
+    [InlineData("currency_data=none", "loan_manager={ }")]
+    [InlineData("", "loan_manager={ database=none }")]
+    public void Values_of_a_missing_block_stay_unknown(string country, string sections)
+    {
+        var player = ExtractPlayer(country + " owned_locations={ 1 }", sections).Player;
+
+        Assert.Null(player.Finances.Treasury);
+        Assert.Null(player.Finances.Income);
+        Assert.Null(player.Finances.Expenses);
+        Assert.Null(player.Finances.Debt);
+        Assert.Null(player.Finances.LoanCount);
+        Assert.Null(player.Finances.Inflation);
+        Assert.Null(player.Prestige);
+        Assert.Null(player.Government.GovernmentPower);
+        Assert.Equal(new Eu5Military(0, 0), player.Military);
+        Assert.Null(player.Population);
+    }
+
+    [Theory]
+    [InlineData("loan_manager={ { borrower=1 amount=9 } }")]
+    [InlineData("loan_manager={ database={ { borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ 9 } }")]
+    [InlineData("loan_manager={ database={ 1=9 } }")]
+    [InlineData("loan_manager={ database={ bad_id=none } }")]
+    [InlineData("loan_manager={ database={ 1={ borrower=1 amount=9 } 1=none } }")]
+    [InlineData("loan_manager={ database={ 1=none 1={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ 1={ borrower=1 amount=9 amount=5 } } }")]
+    [InlineData("loan_manager={ database={ bad_id={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ 1={ borrower=1 amount=9 } 1={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ } database={ 1={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ } } loan_manager=none")]
+    public void Malformed_loan_database_throws(string sections)
+    {
+        var error = Assert.Throws<ClausewitzParseException>(() => ExtractPlayer("owned_locations={ 1 }", sections));
+        Assert.Contains("loan", error.Message);
+    }
+
+    [Fact]
+    public void Written_maximum_is_kept_without_currency_data()
+    {
+        var military = ExtractPlayer("max_manpower=4 owned_locations={ 1 }").Player.Military;
+
+        Assert.Equal(4, military.MaxManpower);
+        Assert.Null(military.MaxSailors);
+    }
+
+    [Fact]
+    public void Malformed_currency_data_throws()
+    {
+        var error = Assert.Throws<ClausewitzParseException>(() => ExtractPlayer("currency_data=7"));
+        Assert.Contains("currency_data", error.Message);
+    }
+
+    [Fact]
+    public void Market_supply_and_demand_left_out_by_the_game_are_zero()
+    {
+        var snapshot = ExtractPlayer("capital=7 owned_locations={ 7 }", """
+            market_manager={ database={ 3={ goods={ fur={ price=2 } } } } }
+            locations={ locations={ 7={ market=3 } } }
+            """);
+
+        var good = Assert.Single(snapshot.Market!.Goods);
+        Assert.Equal((0d, 0d), (good.Supply, good.Demand));
+    }
+
+    private static Eu5Snapshot ExtractPlayer(string country, string sections = "")
+    {
+        var text = $$"""
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=Pisa }
+            countries={ tags={ 1=PIS } database={ 1={ {{country}} } } }
+            {{sections}}
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        return new Eu5SnapshotExtractor().Extract(reader);
+    }
+
+    [Fact]
     public void Player_tag_comes_from_tags_not_original_tag()
     {
         const string text = """

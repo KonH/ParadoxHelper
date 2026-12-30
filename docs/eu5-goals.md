@@ -4,7 +4,7 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 
 ## Metrics
 
-`Eu5Metrics` computes a fixed set from one `Eu5Snapshot`. A metric is `null` when the snapshot lacks the data; it is never defaulted.
+`Eu5Metrics` computes a fixed set from one `Eu5Snapshot`. A metric is `null` when the snapshot lacks the data; it is never defaulted here. Zeros that the game leaves out of a save are already filled in by the extractor ([eu5-save-format.md](eu5-save-format.md#values-the-game-leaves-out)).
 
 | Id | Source | Null when |
 |---|---|---|
@@ -12,14 +12,14 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 | `income` | `Finances.Income` (last month) | missing |
 | `expenses` | `Finances.Expenses` (last month) | missing |
 | `balance` | `income − expenses` | either is missing |
-| `debt` | `Finances.Debt` | the player has no loans (the snapshot stores no total) |
-| `loanCount` | `Finances.LoanCount` | never |
+| `debt` | `Finances.Debt` (sum of the player loans, 0 without loans) | the save has no loan database |
+| `loanCount` | `Finances.LoanCount` | the save has no loan database |
 | `inflation` | `Finances.Inflation` | missing |
 | `stability` | `Stability` (−100…+100, not EU4 0–3) | missing |
 | `prestige` | `Prestige` | missing |
 | `governmentPower` | `Government.GovernmentPower` (meaning depends on government type) | missing |
 | `manpower` / `maxManpower` | `Military.Manpower` / `MaxManpower` (save units) | missing |
-| `manpowerRatio` | `manpower / maxManpower` | either is missing or `maxManpower ≤ 0` |
+| `manpowerRatio` | `manpower / maxManpower` | either is missing (data unknown), or `maxManpower ≤ 0` (no manpower capacity) |
 | `sailors` / `maxSailors` | `Military.Sailors` / `MaxSailors` | missing |
 | `expectedArmySize` / `expectedNavySize` | `Military.ExpectedArmySize` / `ExpectedNavySize` | missing |
 | `warExhaustion` | `Military.WarExhaustion` | missing |
@@ -40,6 +40,7 @@ Save comparison (`Eu5SaveComparison`, used by the Save diff view and `eu5_compar
 
 - A rule states the **healthy or desired** condition `metric comparison value`. `comparison` is one of `lt`, `le`, `gt`, `ge`, `eq` (lowercase).
 - Evaluation: **Passed** when the condition holds, **Failed** when it does not, **Unknown** when the metric is `null`.
+- `Eu5Metrics.UnavailableReason` explains every `null` metric: which input is missing from the save, that `maxManpower` is 0 or negative, that the save has no loan data, or that no estate has a recorded satisfaction. The dashboard prints it next to the dash and the goal or health tip starts with "Not checked: …".
 - Goal checks have no `severity`; their `title` names the target ("Treasury is not negative"). Health rules require `severity` (`info`, `warning`, `critical`); their `title` names the problem raised when the rule fails ("Monthly balance is negative").
 - Loading fails with `InvalidDataException` on an unknown metric, comparison or severity, a duplicate id (goal ids and check ids are unique per file), a missing or unknown field, a non-number value or a goal without checks.
 
@@ -51,7 +52,7 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 |---|---|---|---|---|
 | `get-out-of-debt` Get out of debt | economy-debt | `debt-treasury` | treasury ≥ 0 | Negative gold at month end takes an automatic loan; no lender means bankruptcy. |
 | | | `debt-balance` | balance ≥ 0 | A deficit drains gold into new loans. |
-| | | `debt-loans` | loanCount = 0 | The goal is no outstanding loans (60-month repayment, ~10% interest). `debt` is not used because it is null without loans. |
+| | | `debt-loans` | loanCount = 0 | The goal is no outstanding loans (60-month repayment, ~10% interest). |
 | `prepare-for-war` Prepare for war | war-readiness | `war-manpower` | manpowerRatio ≥ 0.5 | **Heuristic**: at war, low manpower stalls regular reinforcement; half of maximum is the app's readiness bar. |
 | | | `war-exhaustion` | warExhaustion < 1 | **Heuristic**: under one point costs less than 2% morale (−2% morale per point). |
 | | | `war-levies` | lowestEstateSatisfaction ≥ 0.25 | An estate below 25% gives no levies. |

@@ -47,6 +47,62 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task DashboardGoalsAndHealthSayWhyManpowerRatioIsMissing()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "monarchy_player.eu5"));
+        fixture.MeltOverride = _ => new StringReader(text);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = fixture.Root
+        });
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        session.SelectedGoal = session.Goals.Single(goal => goal.Id == "prepare-for-war");
+
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Manpower ratio", Value: "— (max manpower is 0)" });
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "War exhaustion", Value: "0" });
+        var check = session.GoalChecks.Single(row => row.Id == "war-manpower");
+        Assert.Equal("Unknown", check.Outcome);
+        Assert.StartsWith("Not checked: max manpower is 0. ", check.Tip);
+        Assert.StartsWith("Not checked: max manpower is 0. ", session.HealthAlerts.Single(row => row.Id == "low-manpower").Tip);
+        Assert.Equal("Passed", session.GoalChecks.Single(row => row.Id == "war-exhaustion").Outcome);
+    }
+
+    [AvaloniaFact]
+    public async Task DashboardGoalsAndHealthSayWhichDataIsMissing()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "monarchy_player.eu5"))
+            .Replace("currency_data=", "unused=");
+        fixture.MeltOverride = _ => new StringReader(text);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = fixture.Root
+        });
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        session.SelectedGoal = session.Goals.Single(goal => goal.Id == "prepare-for-war");
+
+        const string reason = "manpower and max manpower are missing from the save";
+        Assert.Contains(session.KeyMetrics, row => row.Title == "Manpower ratio" && row.Value == $"— ({reason})");
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "War exhaustion", Value: "— (war exhaustion is missing from the save)" });
+        Assert.DoesNotContain(session.KeyMetrics, row => row.Value == "—");
+        Assert.Contains(session.KeyMetrics, row => row is { Title: "Loans", Value: "— (the save has no loan data)" });
+        Assert.StartsWith("Not checked: the save has no loan data. ", session.HealthAlerts.Single(row => row.Id == "outstanding-loans").Tip);
+        Assert.StartsWith($"Not checked: {reason}. ", session.GoalChecks.Single(row => row.Id == "war-manpower").Tip);
+        Assert.StartsWith($"Not checked: {reason}. ", session.HealthAlerts.Single(row => row.Id == "low-manpower").Tip);
+        Assert.All(session.GoalChecks.Concat(session.HealthAlerts).Where(row => row.Outcome == "Unknown"),
+            row => Assert.StartsWith("Not checked: ", row.Tip));
+    }
+
+    [AvaloniaFact]
     public async Task MissingSavesShowErrorWithoutPartialData()
     {
         using var fixture = new UiFixture();
