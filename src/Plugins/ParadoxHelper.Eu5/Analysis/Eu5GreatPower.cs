@@ -18,12 +18,16 @@ public sealed record Eu5GreatPowerReport(
 
 public sealed record Eu5GreatPowerStanding(string Tag, bool GreatPower, int Points, int? Rank);
 
-/// <param name="PointsAboveGreatPower">Saved points minus the great power threshold; negative when points are missing.</param>
+/// <param name="StartPoints">Saved points, or for a subject the points its land would give after independence.</param>
+/// <param name="PointsAboveGreatPower">Start points minus the great power threshold; negative when points are missing.</param>
+/// <param name="PointsWithAllCandidates">Start points plus every candidate area. Below a threshold, there is no route to it in the regions in reach.</param>
 /// <param name="FewestLocationsRoute">Cheapest candidate areas, by number of locations, that reach the threshold; null when it is reached or cannot be.</param>
 public sealed record Eu5GreatPowerAreas(
     int GreatPowerThreshold,
     int RegionalPowerThreshold,
+    int StartPoints,
     int PointsAboveGreatPower,
+    int PointsWithAllCandidates,
     Eu5GreatPowerCheck Check,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<Eu5CountedArea> Counted,
@@ -35,12 +39,13 @@ public sealed record Eu5GreatPowerAreas(
 /// <summary>How well the recomputed points of independent countries match the points in the save.</summary>
 public sealed record Eu5GreatPowerCheck(bool SameGameBuild, int CountriesCompared, int CountriesExact, int LargestDifference, int PlayerRecomputedPoints);
 
-/// <param name="Spare">Locations that can be lost before the area stops counting.</param>
-/// <param name="DependsOnSubjects">Own locations alone do not reach the needed number.</param>
-public sealed record Eu5CountedArea(string Area, string Region, int Points, int Owned, int HeldBySubjects, int Needed, int Spare, bool DependsOnSubjects);
+/// <param name="Spare">Locations that can be lost before the area stops counting, with land of subjects counted in full.</param>
+/// <param name="SpareWithoutSubjects">The same for own land only; negative when the area counts only because of subjects.</param>
+public sealed record Eu5CountedArea(string Area, string Region, int Points, int Owned, int HeldBySubjects, int Needed, int Spare, int SpareWithoutSubjects);
 
 /// <param name="Missing">Locations still needed under direct ownership.</param>
-public sealed record Eu5CandidateArea(string Area, string Region, int Points, int Owned, int HeldBySubjects, int Needed, int Missing, IReadOnlyList<Eu5AreaHolder> Holders);
+/// <param name="MissingIfSubjectsCount">Locations still needed when land of subjects counts in full.</param>
+public sealed record Eu5CandidateArea(string Area, string Region, int Points, int Owned, int HeldBySubjects, int Needed, int Missing, int MissingIfSubjectsCount, IReadOnlyList<Eu5AreaHolder> Holders);
 
 /// <param name="Tag">Null for land without an owner.</param>
 /// <param name="Locations">Location keys; null when there are too many to list.</param>
@@ -53,12 +58,16 @@ public static class Eu5GreatPower
     private const int MaxCandidates = 12;
     private const int MaxListedLocations = 10;
     private const int MaxAreaPoints = 20;
+    // The checked saves of two game versions match for 84% of countries or more; the game refreshes points less often than land.
+    private const double MinimumExactShare = 0.75;
 
     public static Eu5GreatPowerReport Compute(Eu5SaveWorld loaded, Eu5GameFiles files)
     {
         var (snapshot, world) = (loaded.Save.Snapshot, loaded.World);
         var player = world.Countries.Single(country => country.Id == snapshot.Player.CountryId);
         var greatPowers = world.Countries.Where(country => country.GreatPower).ToArray();
+        if (greatPowers.FirstOrDefault(country => country.GreatPowerPoints == 0) is { } unknown)
+            throw new InvalidDataException($"The save marks {unknown.Tag} as a great power but has no points for it. The save format may have changed.");
         var weakest = greatPowers.OrderBy(country => country.GreatPowerPoints).ThenByDescending(country => country.GreatPowerRank).FirstOrDefault();
         Eu5GreatPowerAreas? areas = null;
         string? unavailable = null;
@@ -75,7 +84,7 @@ public static class Eu5GreatPower
     {
         var install = files.Locate();
         var map = files.GetMap(install);
-        RequireSameMap(world, map);
+        map.RequireSameMap(world);
         var rules = map.GreatPower;
         var countries = world.Countries.ToDictionary(country => country.Id);
         var overlords = world.Dependencies.ToLookup(link => link.SubjectId, link => link.OverlordId);
@@ -99,8 +108,9 @@ public static class Eu5GreatPower
         var differences = compared.Select(country => Math.Abs(country.GreatPowerPoints - totals.GetValueOrDefault(country.Id))).ToArray();
         var check = new Eu5GreatPowerCheck(world.GameCodeHash is { } hash && files.IsBuild(install, hash), compared.Length,
             differences.Count(difference => difference == 0), differences.DefaultIfEmpty().Max(), totals.GetValueOrDefault(player.Id));
-        if (check.CountriesExact * 2 < compared.Length)
-            throw new Eu5InstallException($"The great power area rule does not explain this save: only {check.CountriesExact} of {compared.Length} countries match their saved points.");
+        RequireMatchingRules(world, rules, check);
+        var isSubject = overlords.Contains(player.Id);
+        var start = isSubject ? check.PlayerRecomputedPoints : player.GreatPowerPoints;
 
         var counted = new List<Eu5CountedArea>();
         var open = new List<(Holding Area, int Owned, int Subjects)>();
@@ -110,7 +120,7 @@ public static class Eu5GreatPower
             var subjects = Controlled(area.Owners, overlords).GetValueOrDefault(player.Id) - owned;
             var needed = Needed(area.Area);
             if (owned + subjects >= needed)
-                counted.Add(new(area.Area.Name, area.Area.Region, points[area.Area], owned, subjects, needed, owned + subjects - needed, owned < needed));
+                counted.Add(new(area.Area.Name, area.Area.Region, points[area.Area], owned, subjects, needed, owned + subjects - needed, owned - needed));
             else
                 open.Add((area, owned, subjects));
         }
@@ -119,36 +129,43 @@ public static class Eu5GreatPower
         var regions = holdings.Where(area => Controlled(area.Owners, overlords).ContainsKey(player.Id)).Select(area => area.Area.Region).ToHashSet();
         var candidates = open.Where(item => regions.Contains(item.Area.Area.Region))
             .Select(item => new Eu5CandidateArea(item.Area.Area.Name, item.Area.Area.Region, points[item.Area.Area], item.Owned, item.Subjects,
-                Needed(item.Area.Area), Needed(item.Area.Area) - item.Owned, Holders(item.Area, snapshot, player.Id, countries, overlords, map)))
+                Needed(item.Area.Area), Needed(item.Area.Area) - item.Owned, Needed(item.Area.Area) - item.Owned - item.Subjects, Holders(item.Area, snapshot, player.Id, countries, overlords, map)))
             .OrderByDescending(area => (double)area.Points / area.Missing).ThenBy(area => area.Missing).ThenBy(area => area.Area, StringComparer.Ordinal)
             .ToArray();
-        return new(rules.GreatPowerPoints, rules.RegionalPowerPoints, player.GreatPowerPoints - rules.GreatPowerPoints, check,
-            Warnings(snapshot, check, player, counted), counted.OrderByDescending(area => area.Points).ThenBy(area => area.Spare).ToArray(),
-            candidates.Take(MaxCandidates).ToArray(), Math.Max(0, candidates.Length - MaxCandidates),
-            Route(rules.RegionalPowerPoints, player.GreatPowerPoints, candidates), Route(rules.GreatPowerPoints, player.GreatPowerPoints, candidates));
+        var regional = Route(rules.RegionalPowerPoints, start, candidates);
+        var great = Route(rules.GreatPowerPoints, start, candidates);
+        var inRoutes = new[] { regional, great }.SelectMany(route => route?.Areas ?? []).ToHashSet();
+        var shown = candidates.Where((area, index) => index < MaxCandidates || inRoutes.Contains(area.Area)).ToArray();
+        return new(rules.GreatPowerPoints, rules.RegionalPowerPoints, start, start - rules.GreatPowerPoints, start + candidates.Sum(area => area.Points), check,
+            Warnings(snapshot, world, check, player, isSubject, counted), counted.OrderByDescending(area => area.Points).ThenBy(area => area.Spare).ToArray(),
+            shown, candidates.Length - shown.Length, regional, great);
     }
 
-    private static void RequireSameMap(Eu5World world, Eu5MapCatalog map)
+    /// <summary>The installed rules must explain the status and points that the game itself saved.</summary>
+    private static void RequireMatchingRules(Eu5World world, Eu5GreatPowerRules rules, Eu5GreatPowerCheck check)
     {
-        if (world.HasPlayset)
-            throw new Eu5InstallException("The save was played with a mod playset. Area projections support the unmodified game only.");
-        if (world.LocationNames.Count == 0)
-            throw new Eu5InstallException("The save has no location list, so it cannot be matched to the installed game map.");
-        var same = world.LocationNames.Zip(map.LocationNames).TakeWhile(pair => pair.First == pair.Second).Count();
-        if (same != world.LocationNames.Count || same != map.LocationNames.Count)
-            throw new Eu5InstallException($"The map of the installed game differs from the map of this save from location {same + 1} on "
-                + $"({map.LocationNames.Count} and {world.LocationNames.Count} locations). Update EU5 or make a new save in the installed version.");
+        if (world.Countries.FirstOrDefault(country => country.GreatPower != country.GreatPowerPoints >= rules.GreatPowerPoints
+                || country.RegionalPower != (country.GreatPowerPoints >= rules.RegionalPowerPoints && !country.GreatPower)) is { } wrong)
+            throw new Eu5InstallException($"The great power thresholds of the installed game ({rules.GreatPowerPoints} and {rules.RegionalPowerPoints}) do not explain this save: {wrong.Tag} has {wrong.GreatPowerPoints} points.");
+        if (check.CountriesCompared == 0 || check.CountriesExact < check.CountriesCompared * MinimumExactShare)
+            throw new Eu5InstallException($"The great power area rule does not explain this save: only {check.CountriesExact} of {check.CountriesCompared} countries match their saved points.");
     }
 
-    private static List<string> Warnings(Eu5Snapshot snapshot, Eu5GreatPowerCheck check, Eu5WorldCountry player, List<Eu5CountedArea> counted)
+    private static List<string> Warnings(Eu5Snapshot snapshot, Eu5World world, Eu5GreatPowerCheck check, Eu5WorldCountry player, bool isSubject, List<Eu5CountedArea> counted)
     {
         var warnings = new List<string>();
-        if (!check.SameGameBuild)
-            warnings.Add($"The installed game is not the build that wrote this save ({snapshot.Metadata.GameVersion}). The map is the same, but the thresholds and the area rule come from the installed build.");
-        if (check.PlayerRecomputedPoints != player.GreatPowerPoints)
+        if (isSubject)
+            warnings.Add($"The country is a subject and has no points of its own. The projection starts from the {check.PlayerRecomputedPoints} points its land would give after independence.");
+        else if (check.PlayerRecomputedPoints != player.GreatPowerPoints)
             warnings.Add($"Recomputed points of the player are {check.PlayerRecomputedPoints}, the save has {player.GreatPowerPoints}. Area points can be off by the difference.");
-        if (counted.Any(area => area.DependsOnSubjects))
-            warnings.Add("Some counted areas depend on subjects. The game says subjects count at a reduced rate, but the exact rate is not confirmed.");
+        if (world.GameCodeHash is null)
+            warnings.Add("The save does not say which game build wrote it, so the installed rules may differ from it.");
+        else if (!check.SameGameBuild)
+            warnings.Add($"The installed game is not the build that wrote this save ({snapshot.Metadata.GameVersion}). The locations are the same, but areas, thresholds and the area rule come from the installed build.");
+        if (check.CountriesExact < check.CountriesCompared)
+            warnings.Add($"{check.CountriesCompared - check.CountriesExact} of {check.CountriesCompared} countries differ from their saved points, by up to {check.LargestDifference}.");
+        if (counted.Any(area => area.HeldBySubjects > 0))
+            warnings.Add("Some counted areas include land of subjects, counted in full. The game says subjects count at a reduced rate; the exact rate is not confirmed.");
         return warnings;
     }
 

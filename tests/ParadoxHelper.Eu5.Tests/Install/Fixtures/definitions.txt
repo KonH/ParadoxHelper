@@ -10,12 +10,18 @@ test_continent = {
 				near_province = { near_1 near_2 near_3 near_4 near_5 near_6 }
 			}
 			rich_area = {
-				rich_province = { rich_1 rich_2 rich_3 rich_4 rich_5 rich_6 }
+				rich_province = { rich_1 rich_2 rich_3 rich_4 rich_5 rich_6 rich_7 rich_8 rich_9 rich_10 rich_11 rich_12 }
+			}
+			mid_area = {
+				mid_province = { mid_1 mid_2 mid_3 }
 			}
 		}
 		other_region = {
 			other_area = {
 				other_province = { other_1 other_2 other_3 other_waste }
+			}
+			big_area = {
+				big_province = { big_1 big_2 big_3 }
 			}
 			sea_area = {
 				sea_province = { sea_1 }

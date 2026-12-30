@@ -341,6 +341,9 @@ public sealed class Eu5SnapshotExtractor
                 case "great_power":
                     country.GreatPower = parse.ReadYesNo();
                     break;
+                case "regional_power":
+                    country.RegionalPower = parse.ReadYesNo();
+                    break;
                 case "great_power_rank":
                     country.GreatPowerRank = parse.ReadInt();
                     break;
@@ -945,7 +948,7 @@ public sealed class Eu5SnapshotExtractor
         state.LocationNames,
         state.Locations,
         state.Countries.Values
-            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.GreatPowerPoints, c.GreatPowerRank))
+            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank))
             .ToArray(),
         state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second)).ToArray(),
         state.GameCodeHash);
@@ -1061,6 +1064,7 @@ public sealed class Eu5SnapshotExtractor
         public bool GreatPower { get; set; }
         public int? GreatPowerRank { get; set; }
         public int GreatPowerPoints { get; set; }
+        public bool RegionalPower { get; set; }
         public IReadOnlyList<Eu5NamedAmount> Maintenance { get; set; } = [];
         public IReadOnlyList<Eu5NamedAmount> Produced { get; set; } = [];
         public List<Eu5NamedAmount> IncomeParts { get; } = [];

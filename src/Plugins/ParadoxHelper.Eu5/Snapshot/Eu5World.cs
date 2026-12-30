@@ -17,6 +17,6 @@ public sealed record Eu5World(
 public sealed record Eu5WorldLocation(int Id, double PossibleTax, int? OwnerId = null);
 
 /// <param name="GreatPowerPoints">0 when the save has no value: the game leaves zero out.</param>
-public sealed record Eu5WorldCountry(int Id, string Tag, bool GreatPower, int GreatPowerPoints, int? GreatPowerRank = null);
+public sealed record Eu5WorldCountry(int Id, string Tag, bool GreatPower, bool RegionalPower, int GreatPowerPoints, int? GreatPowerRank = null);
 
 public sealed record Eu5Dependency(int OverlordId, int SubjectId);

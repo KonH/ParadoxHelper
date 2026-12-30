@@ -141,19 +141,19 @@ Cached next to the snapshot, for analysis in C# only.
 | `HasPlayset` | `metadata.playthrough_playset_info` | True when the block is not empty. Empty in every save seen, all without mods; a save with mods was not available. |
 | `LocationNames` | `metadata.compatibility.locations` | All 28,573 location keys in id order, first id 1. |
 | `Locations` | `locations.locations.<id>.owner` / `possible_tax` | `owner` is absent for unowned land. A missing `possible_tax` counts as 0. |
-| `Countries` | `great_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
+| `Countries` | `great_power`, `regional_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
 
 ### Great power points
 
-`great_power=yes` is written exactly for the countries with at least 40 points (`GREAT_POWER_POINTS_THRESHOLD`) in the checked saves. The rule that reproduces the points:
+`great_power=yes` is written exactly for the countries with at least 40 points (`GREAT_POWER_POINTS_THRESHOLD`) in the checked saves, `regional_power=yes` for those with 20 to 39 (`REGIONAL_POWER_POINTS_THRESHOLD`). The projection is refused when these flags and the installed thresholds disagree. The rule that reproduces the points:
 
 - An area (`map_data/definitions.txt`) counts for a country that holds at least two thirds of its ownable locations (all except `sea_zones`, `lakes`, `impassable_mountains` and `non_ownable` in `default.map`).
 - Its points are the sum of `possible_tax` divided by a fifth (`GREAT_POWER_AREA_WEALTH_DIVISOR`) of the median over areas with tax, rounded, from 1 to 20.
 - Locations of direct and indirect subjects count in full. The game text says "at a reduced rate", but lower weights fit the saves worse.
-- Subjects themselves have no points.
+- Subjects themselves have no points, whatever land they hold.
 
-Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
+Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. In older Novgorod autosaves 84% or more of the countries match and the worst miss is 10. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
 
 ## Intentionally omitted
 
@@ -175,6 +175,6 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
 
-`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 24 locations, five areas, five countries.
+`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 36 locations, six areas with ownable land, five countries.
 
 The developer format check (`Category=Developer`, `SaveShape`) reads the reference as a key tree, then streams each real melt guided by it and skips every key the reference lacks. Numeric ids become `#`; keys of goods, produced goods, maintenance categories and war score become `*`; unkeyed list items become `[]`; a scalar `none` is an empty slot. Entries are merged, so a field present in any entry counts. A reference key missing from the save fails, as does a scalar where the reference has only a block or vice versa; a key with both shapes in the reference (`war_name`) accepts either. Children are compared only where both sides have a block. Only `loan_manager.database.#` and `war_manager.database.#` may be absent (a world with no loans or wars).

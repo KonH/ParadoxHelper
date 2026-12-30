@@ -9,7 +9,7 @@ public sealed class GameInstallFixture : IDisposable
     public const string CodeHash = "0123456789abcdef0123456789abcdef01234567";
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "ParadoxHelper.InstallTests", Guid.NewGuid().ToString("N"));
-    public string SaveText { get; } = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "great_power.eu5"));
+    public string SaveText { get; } = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "great_power.eu5")).ReplaceLineEndings("\n");
     public Eu5Install Install => new(Path.Combine(Root, "game folder"));
     public Eu5GameFiles Files => new(new Eu5InstallLocator(() => Install.Root, () => null));
 

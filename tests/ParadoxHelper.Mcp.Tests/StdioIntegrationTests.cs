@@ -116,11 +116,11 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
                 return (await Call("eu5_great_power_gap")).GetProperty("data");
             }
             var gap = (await GreatPower(install)).GetProperty("areas");
-            Assert.Equal(-17, gap.GetProperty("pointsAboveGreatPower").GetInt32());
+            Assert.Equal(-13, gap.GetProperty("pointsAboveGreatPower").GetInt32());
             Assert.True(gap.GetProperty("check").GetProperty("sameGameBuild").GetBoolean());
             Assert.Equal("rich_area", gap.GetProperty("fewestLocationsRoute").GetProperty("areas")[0].GetString());
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
-            Assert.Equal(3, unavailable.GetProperty("player").GetProperty("points").GetInt32());
+            Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());
             Assert.Contains("is not an EU5 install", unavailable.GetProperty("areasUnavailable").GetString());
         }
         finally

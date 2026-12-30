@@ -118,8 +118,9 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Single(Directory.GetFiles(Path.Combine(_root, "cache"), "*.json"));
         var world = service.LoadLatestWorld().World;
         Assert.Equal("85ed39f3448d73faff9fff75502de4b16080401f", world.GameCodeHash);
-        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, 19, 18), world.Countries.Single(country => country.Id == 1583));
+        Assert.Equal(new Eu5WorldCountry(1583, "MOR", false, false, 19, 18), world.Countries.Single(country => country.Id == 1583));
         Assert.Equal(new Eu5WorldLocation(17905, 7.47203, 1583), world.Locations.Single(location => location.Id == 17905));
+        Assert.Equal(["TUN"], world.Countries.Where(country => country.RegionalPower).Select(country => country.Tag));
         Assert.Contains(new Eu5Dependency(1583, subject.CountryId), world.Dependencies);
         Assert.Equal(snapshot.Player.Tag, service.LoadSave(ReferenceSave.FileName).Snapshot.Player.Tag);
     }
