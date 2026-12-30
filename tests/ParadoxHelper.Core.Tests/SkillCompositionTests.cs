@@ -2,7 +2,7 @@ using ParadoxHelper.Core.Agents;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
-namespace ParadoxHelper.Agents.Claude.Tests;
+namespace ParadoxHelper.Core.Tests;
 
 public sealed class SkillCompositionTests : IDisposable
 {
@@ -15,10 +15,12 @@ public sealed class SkillCompositionTests : IDisposable
 
     private readonly string destination = Directory.CreateTempSubdirectory("paradox-skill-compose-").FullName;
 
-    [Fact]
-    public void RepoEu5AdvisorComposesWithValidFrontmatterLinksAndTools()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void RepoEu5AdvisorComposesWithValidFrontmatterLinksAndTools(string agent)
     {
-        SkillComposer.Compose(RepoSkills.Directory(), "claude", destination);
+        SkillComposer.Compose(RepoSkills.Directory(), agent, destination);
         var skill = Path.Combine(destination, "eu5-advisor");
         var skillMd = Path.Combine(skill, "SKILL.md");
         Assert.True(File.Exists(skillMd));
@@ -69,7 +71,7 @@ internal static class RepoSkills
             var skills = Path.Combine(dir, "skills");
             if (File.Exists(Path.Combine(dir, "ParadoxHelper.slnx")) &&
                 System.IO.Directory.Exists(Path.Combine(skills, "shared")) &&
-                System.IO.Directory.Exists(Path.Combine(skills, "agents", "claude")))
+                System.IO.Directory.Exists(Path.Combine(skills, "agents")))
                 return skills;
         }
         throw new DirectoryNotFoundException("Repository skills/ folder was not found.");

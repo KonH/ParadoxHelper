@@ -30,7 +30,7 @@ public sealed class ConnectionCheckTests
     [Fact]
     public async Task MissingCliFailsWithTheReason()
     {
-        var plugin = new CodexAgentPlugin(_ => throw new FileNotFoundException("Codex CLI was not found"));
+        var plugin = new CodexAgentPlugin(_ => throw new FileNotFoundException("Codex CLI was not found"), "unused");
         foreach (var check in plugin.ConnectionChecks)
             Assert.Equal(new CheckResult(CheckStatus.Failed, "Codex CLI was not found"), await check.RunAsync(CancellationToken.None));
     }
@@ -38,6 +38,6 @@ public sealed class ConnectionCheckTests
     private static async Task<CheckResult[]> RunChecks(FakeCodex codex)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        return await Task.WhenAll(new CodexAgentPlugin(codex.Command).ConnectionChecks.Select(check => check.RunAsync(timeout.Token)));
+        return await Task.WhenAll(codex.Plugin.ConnectionChecks.Select(check => check.RunAsync(timeout.Token)));
     }
 }

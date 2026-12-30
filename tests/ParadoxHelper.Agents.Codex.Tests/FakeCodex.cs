@@ -19,11 +19,13 @@ internal sealed class FakeCodex : IDisposable
         File.WriteAllText(Path.Combine(Skills, "shared", "advisor", "GUIDE.md"), "guide text");
         File.WriteAllText(Path.Combine(Skills, "shared", "advisor", "references", "debt.md"), "debt text");
         File.WriteAllText(Path.Combine(Skills, "agents", "codex", "advisor", "SKILL.md"), "wrapper text");
-        File.WriteAllText(Path.Combine(root, "scenario.json"), JsonSerializer.Serialize(scenario ?? new { }));
+        SetScenario(scenario ?? new { });
     }
 
     public string Workspace => Path.Combine(root, "workspace");
     public string Skills => Path.Combine(root, "skills");
+    public string UserSkills => Path.Combine(root, "user-skills");
+    public CodexAgentPlugin Plugin => new(Command, UserSkills);
     public AgentSessionOptions Options => new(Workspace, [new("paradox-helper", Executable, ["mcp-server"])], Skills);
     public JsonObject[] Requests => [.. File.ReadAllLines(Path.Combine(root, "requests.jsonl")).Select(line => JsonNode.Parse(line)!.AsObject())];
     public string[] Commands => File.Exists(Path.Combine(root, "commands.log")) ? File.ReadAllLines(Path.Combine(root, "commands.log")) : [];
@@ -31,7 +33,9 @@ internal sealed class FakeCodex : IDisposable
 
     public JsonObject Request(string method) => Requests.Single(request => (string?)request["method"] == method)["params"]!.AsObject();
 
-    public ProcessStartInfo Command(IReadOnlyList<string> arguments)
+    public void SetScenario(object scenario) => File.WriteAllText(Path.Combine(root, "scenario.json"), JsonSerializer.Serialize(scenario));
+
+    private ProcessStartInfo Command(IReadOnlyList<string> arguments)
     {
         var info = AgentProcess.CreateStartInfo(Executable, arguments, root);
         info.Environment["FAKE_CODEX_STATE"] = root;
@@ -41,7 +45,7 @@ internal sealed class FakeCodex : IDisposable
     public async Task<CodexSession> StartAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        return (CodexSession)await new CodexAgentPlugin(Command).StartSessionAsync(Options, timeout.Token);
+        return (CodexSession)await Plugin.StartSessionAsync(Options, timeout.Token);
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
