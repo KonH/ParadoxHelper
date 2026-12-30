@@ -186,6 +186,16 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public void RetiredGoalSelectsNothingAndIsReported()
+    {
+        using var fixture = new UiFixture();
+        new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")).SaveSelectedGoalId("retired-goal");
+        using var session = new Eu5GameUi().GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        Assert.Null(session.SelectedGoal);
+        Assert.Contains("retired-goal", session.StateError);
+    }
+
+    [AvaloniaFact]
     public async Task QuickPromptReachesContextAndBusyErrorIsShown()
     {
         using var fixture = new UiFixture();
@@ -292,6 +302,31 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task SaveFolderCreatedAfterStartIsWatched()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("first.eu5", 1);
+        var watched = Path.Combine(fixture.Root, "watched");
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(Path.Combine(fixture.Root, "ui-state.json")),
+            SaveGamesDirectory = watched
+        });
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Assert.Equal(0, session.WatcherStarts);
+        Directory.CreateDirectory(watched);
+        await session.RefreshCommand.ExecuteAsync(null);
+        await session.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(1, session.WatcherStarts);
+        var starts = session.RefreshStarts;
+        File.WriteAllText(Path.Combine(watched, "new.eu5"), "fixture save");
+        await WaitUntil(() => session.RefreshStarts > starts, TimeSpan.FromSeconds(10));
+        await session.RefreshTask;
+    }
+
+    [AvaloniaFact]
     public async Task WatcherFailureIsShownNextToOtherErrors()
     {
         using var fixture = new UiFixture();
@@ -390,6 +425,16 @@ public sealed class Eu5GameUiTests
             Assert.Contains("d.eu5", session.DataAge);
             Assert.Equal(("a.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
 
+            fixture.MeltOverride = _ => throw new IOException("save is being written");
+            var unreadable = fixture.Save("e.eu5");
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.NotNull(session.Error);
+            File.Delete(unreadable);
+            fixture.MeltOverride = null;
+            await session.RefreshCommand.ExecuteAsync(null);
+            Assert.Null(session.Error);
+            Assert.Equal(("a.eu5", "c.eu5"), (session.OlderSave, session.NewerSave));
+
             File.Delete(Path.Combine(fixture.Root, "a.eu5"));
             await session.RefreshCommand.ExecuteAsync(null);
             Assert.Null(session.ComparisonError);
@@ -435,6 +480,38 @@ public sealed class Eu5GameUiTests
         Assert.Equal(("oldest.eu5", "newer.eu5"), (session.OlderSave, session.NewerSave));
         await WaitUntil(() => session.ComparisonMetrics.Count > 0, TimeSpan.FromSeconds(5));
         Assert.Null(session.ComparisonError);
+    }
+
+    [AvaloniaFact]
+    public async Task SavePickedDuringRefreshAndDeletedFallsBackToTheLatestPair()
+    {
+        using var fixture = new UiFixture();
+        var oldest = fixture.Save("oldest.eu5", 5);
+        fixture.Save("older.eu5", 3);
+        fixture.Save("newer.eu5", 2);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        fixture.MeltOverride = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new StringReader(fixture.Text);
+        };
+        fixture.Save("latest.eu5", 1);
+        var refresh = session.RefreshCommand.ExecuteAsync(null);
+        await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.OlderSave = "oldest.eu5";
+        File.Delete(oldest);
+        release.Set();
+        await refresh;
+        Assert.Equal(("newer.eu5", "latest.eu5"), (session.OlderSave, session.NewerSave));
+        Assert.Null(session.ComparisonError);
+        Assert.NotEmpty(session.ComparisonMetrics);
     }
 
     private static Eu5SessionOptions Options(UiFixture fixture, TimeSpan? refresh = null, TimeSpan? poll = null) => new()
