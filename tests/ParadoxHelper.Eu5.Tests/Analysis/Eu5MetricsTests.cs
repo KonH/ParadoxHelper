@@ -29,7 +29,7 @@ public sealed class Eu5MetricsTests
         Assert.Equal(1, metrics["rivals"]);
         Assert.Equal(2, metrics["locationCount"]);
         Assert.Equal(0.5, metrics["lowestEstateSatisfaction"]);
-        Assert.Equal(20.4, metrics["maxManpower"]);
+        Assert.Equal(20_400, metrics["maxManpower"]);
         Assert.Equal(1.4 / 20.4, metrics["manpowerRatio"]!.Value, 9);
     }
 

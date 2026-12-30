@@ -1,0 +1,3 @@
+levy_generic_infantry_size = 0.02
+levy_generic_noble_cavalry_size = 0.1
+computed_value = { value = 1 multiply = 2 }

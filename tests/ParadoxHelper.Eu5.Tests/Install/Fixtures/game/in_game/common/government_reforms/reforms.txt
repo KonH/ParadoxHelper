@@ -1,0 +1,6 @@
+noble_reform = {
+	country_modifier = {
+		scale = { value = estate_satisfaction:nobles_estate }
+		nobles_estate_levy_size = 0.4
+	}
+}

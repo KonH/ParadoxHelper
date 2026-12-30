@@ -1,4 +1,5 @@
 using ParadoxHelper.Eu5;
+using ParadoxHelper.Eu5.Install;
 using ParadoxHelper.Eu5.Logs;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
@@ -26,7 +27,7 @@ public sealed class UiFixture : IDisposable
             MeltCount++;
             if (MeltOverride is not null) return MeltOverride(path);
             return new StringReader(Text);
-        });
+        }, new Eu5GameFiles(new Eu5InstallLocator(() => null, () => null)));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "debug_state_transitions.log"), Path.Combine(Root, "debug.log"));
         Process = new MutableProcess { IsRunning = gameRunning };

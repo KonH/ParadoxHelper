@@ -60,7 +60,9 @@ NativeAOT is not used: it has no JIT and cannot load managed assemblies at run t
 - Version check: the installed files do not state the game version. `eu5.exe` contains the commit hash that saves record in `metadata.code_version_info`, so the install is the build of the save when the executable contains that hash. Another build with the same map gives a result with a warning.
 - A plugin declares optional text settings through `IConfigurablePlugin`; Settings shows them before they have a value and removes them when cleared.
 
-World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points and subjects of every country) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because the dashboard never needs it. The snapshot file is written last; a missing or damaged world file is a cache miss.
+World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points, subjects and levy inputs of every country) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because its content is input for analysis and never shown. The snapshot file is written last; a missing or damaged world file is a cache miss.
+
+`Eu5SnapshotService` adds the levy estimate of every country to each snapshot it loads (`Eu5Levies`, rules from `Eu5GameFiles.GetLevyRules`). The estimate is not cached: it changes with the installed game. Without an install the snapshot carries the reason instead, and everything else works.
 
 ## MCP runtime
 

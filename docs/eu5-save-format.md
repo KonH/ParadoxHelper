@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 4).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 6).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -16,6 +16,16 @@ Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 4).
 | `SaveLabel` | `metadata.save_label` | |
 | `PlayerName` | `metadata.player_country_name` | Only localized country name in the save. Other countries have no display name. |
 | `Ironman` | `ironman_manager.ironman` or `is_ironman` | `bool?`. Sample has `ironman_manager={ date, storage=local }` only; searched top-level `ironman` / `is_ironman`. `null` = unknown (plan D7). |
+
+## People
+
+The save stores populations, manpower, sailors and regiment strength in thousands. The extractor converts them to people, rounded to one, so every such snapshot field is a headcount. Evidence:
+
+- `building_types/readme.txt`: "`employment_size` 1 = 1000 people"; `MIN_REBEL_POP_SIZE_THRESHOLD = 5 (in thousand)`.
+- Raising levies moves the same amount from the pop to the `strength` of the regiment. `prices/02_units.txt` says "All manpower costs scale by max_strength, so army units should be at 1 manpower", so strength and manpower share the unit too.
+- `max_manpower` and `max_sailors` have the same display format in `modifier_type_definitions` (`FormatManPower`).
+
+`expected_army_size` and `expected_navy_size` have no confirmed unit and stay as written.
 
 ## Values the game leaves out
 
@@ -64,13 +74,13 @@ Grouped as `Government`, `Finances`, `Military` plus identity fields.
 | `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. Both are `null` when `loan_manager.database` is absent or `none`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Every id, including those of `none` entries, must be a unique integer. Unkeyed or other malformed entries, duplicate fields and duplicate databases throw. Sample: no loan with `borrower=2020`. |
 | `Finances.Inflation` | `currency_data.inflation` | |
 | `Stability` / `Prestige` | `currency_data.stability` / `prestige` | Stability is not EU4 0–3 (sample ~28.95). |
-| `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Save units, not raw headcount (sample ~1.40 / 20.43). Same for sailors. |
+| `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Sample 1,396 / 20,429 people. A maximum of 0 is normal: 1,502 of 1,566 countries with land have it on 1337.4.1, because nothing in them produces manpower yet. |
 | `Military.ExpectedArmySize` / `ExpectedNavySize` | `expected_army_size` / `expected_navy_size` | |
 | `Military.UnitCount` | `units` list length | Stacks; land and navy mixed. |
 | `Military.SubunitCount` | `owned_subunits` list length | |
 | `Military.WarExhaustion` | `currency_data.war_exhaustion` | |
 | `LocationCount` | `owned_locations` length | Not `amount_of_location_rank`. |
-| `Population` | `last_months_population` | Save pop units (sample 5179.31). |
+| `Population` | `last_months_population` | Sample 5,179,310 people. |
 | `ProducedGoods` | `last_month_produced` | Country goods output. |
 | `GreatPower` / `GreatPowerRank` | `great_power` / `great_power_rank` | |
 
@@ -143,6 +153,7 @@ Cached next to the snapshot, for analysis in C# only.
 | `Locations` | `locations.locations.<id>.owner` / `possible_tax` | `owner` is absent for unowned land. A missing `possible_tax` counts as 0. |
 | `Countries` | `great_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
+| `Levies` | see [Army and levies](#army-and-levies) | Pops grouped by country, type, estate and culture, and the sources that can modify levies. |
 
 ### Great power points
 
@@ -154,6 +165,41 @@ Cached next to the snapshot, for analysis in C# only.
 - Subjects themselves have no points.
 
 Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
+
+## Army and levies
+
+### Regiments (`subunit_manager.database`)
+
+`Army` exists for the player and every other country; it is null when the save has no `subunit_manager`.
+
+| Field | Regiments with a `type` that starts with `a_` (ships start with `n_`) |
+|---|---|
+| `Regulars` | neither `levies` nor `mercenary`; summed for `owner` |
+| `RaisedLevies` | with `levies` (ids of the pops they came from); summed for `owner` |
+| `Mercenaries` | with `mercenary`; summed for `controller`, the country that hired them |
+
+`strength` is the current number of troops. The game leaves out a strength of exactly 1 and writes 0. Regiments with `prisoner=yes` are not counted. The in-game regular army size is the maximum strength, so it is higher after losses.
+
+### Levies that can still be raised
+
+The save has no total. `Eu5LevyEstimate` (`Available`, `Maximum`, or the reason in `Unavailable`) is an **estimate**: `Eu5Levies` applies the formula of the game's own tooltip (`POP_LEVY_CALC_*`) to the pops in the save, with the rules read from the installed game (`Eu5LevyRules`). It is computed when a save is loaded and never cached, so it follows game updates.
+
+Levies of a pop = size × levy size × culture × control × modifiers × recovery, cut down to a thousandth (the estimate subtracts half a thousandth per pop).
+
+| Factor | Source |
+|---|---|
+| Size, type, estate, culture | `population.database.<id>`; pops of a location in `locations.locations.<id>.population.pops` |
+| Levy size | `in_game/common/levies`: 2% for most pops, 10% for nobles, nothing for a type without a levy (clergy; burghers until gunpowder levies). Needs the unlocking advance, DLC (`metadata.enabled_dlcs`) and government type. The largest allowed size wins |
+| Culture | 1 for the primary and accepted cultures, otherwise 1 + `wrong_culture_levy_size` (−0.75 before bonuses) |
+| Control | `control` of the location, at least 0.10 (`MILITARY_CONTROL_FLOOR`) |
+| Modifiers | 1 + `global_levy_size_modifier` + `global_army_levy_size_modifier` + `<estate>_levy_size` from advances, laws, privileges, reforms, religion, societal values, timed modifiers and tribal cohesion |
+| Recovery | `provinces.database.<id>.army_levies.<country>`: `current / max`. No record: nothing was raised lately, so 1 |
+
+`Available` leaves out provinces below 20% recovery (`LEVY_RECRUIT_THRESHOLD`), locations whose levies are in the field, occupied locations and estates below 25% satisfaction (`ESTATE_LEVY_SATISFACTION_THRESHOLD`). `Maximum` counts all of them in full.
+
+Not modeled: levy modifiers of buildings, single locations, characters, chivalric orders, bureaucracies and parliament debates; modifiers with other conditions; levies with other conditions (regional units, which have the size of the common levy); sieges. Saves with a mod playset get no estimate.
+
+`army_levies.max` is the full number at the last time a province raised its levies, which gives values to compare with. On 1337.4.1 every country at war has just raised everything: 63 of 64 such countries are within 5% of the stored sum, median 0.975 (`RealLevyTests`, developer). In the 1530 Novgorod save 74% of the countries that raised levies lately are within 5% and 85% within 10% (one-off check of the provinces with a record); for Novgorod itself the stored sum of the 62 provinces with a record is 12,406, the estimate 12,220. The 1407 to 1523 saves have few recent records, and there the estimate tends to be higher than the stored number, because part of the levies was still in the field when they were recorded.
 
 ## Intentionally omitted
 
@@ -171,10 +217,10 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 
 ## Test saves
 
-`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~58 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
+`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~58 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names; pops, regiments and levy records cover only the capital province of Morocco). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
 
-Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
+Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): regiment `mercenary` and `prisoner`, `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
 
-`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 24 locations, five areas, five countries.
+`Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 24 locations, five areas, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
 
 The developer format check (`Category=Developer`, `SaveShape`) reads the reference as a key tree, then streams each real melt guided by it and skips every key the reference lacks. Numeric ids become `#`; keys of goods, produced goods, maintenance categories and war score become `*`; unkeyed list items become `[]`; a scalar `none` is an empty slot. Entries are merged, so a field present in any entry counts. A reference key missing from the save fails, as does a scalar where the reference has only a block or vice versa; a key with both shapes in the reference (`war_name`) accepts either. Children are compared only where both sides have a block. Only `loan_manager.database.#` and `war_manager.database.#` may be absent (a world with no loans or wars).
