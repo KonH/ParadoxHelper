@@ -37,6 +37,8 @@ The App and the MCP server are separate processes; both read the EU5 snapshot th
 
 `AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). The value must be an absolute path: a relative or blank value fails loudly, because the App and the MCP server start from different working directories and would otherwise use different data folders. This directory contains user plugins and `cache/eu5/`; it does not change game save or log locations.
 
+`Eu5Paths.GameDirectory` (parent of `save games/` and `logs/`) defaults to `<Documents>/Paradox Interactive/Europa Universalis V`. Set `PARADOX_HELPER_EU5_DIR` to an absolute path to override it, with the same rules as `PARADOX_HELPER_DATA_DIR` (tests point the out-of-process MCP server at a temp folder this way).
+
 ## MCP runtime
 
 `ParadoxHelper.Mcp` runs `paradox-helper` over stdio. Stdout carries MCP messages only; logging goes to stderr. It uses `PluginLoader` with UI loading disabled for `AppPaths.BuiltInPluginsDirectory` and `AppPaths.UserPluginsDirectory`. Each game plugin instance is registered as a singleton under its concrete type. Only `[McpServerToolType]` classes from manifest core assemblies supply tools. A plugin whose tool names collide with the host or an earlier plugin fails to load; the error names the tools and the owner. `get_server_status` reports loaded plugins and all load, discovery or construction failures; failures also go to stderr.
@@ -53,7 +55,15 @@ The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns 
 - Skill layout: `skills/shared/<skill>/GUIDE.md` (+ `references/`) holds the agent-independent text; `skills/agents/<agent>/<skill>/SKILL.md` holds the agent's frontmatter and specifics and links `GUIDE.md` relatively.
 - Skill composition: the installed skill folder is the shared folder plus the wrapper folder merged into one; a file present in both is an error.
 - Claude sessions use the existing Claude Code subscription login. `--setting-sources project` loads only the App-owned workspace (`<DataDirectory>/agents/claude/workspace`) so composed `.claude/skills` appear in the session; user-level settings, hooks and plugins stay excluded. Session start fails if the workspace contains anything other than `.claude/skills/` (including the composition manifest `.paradox-helper-skills.json`): for example `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/settings*.json`, `.claude/rules`, `.claude/agents`, or `.claude/commands`. Parent-directory `CLAUDE.md` files (for example `%USERPROFILE%\CLAUDE.md`) remain an accepted risk: Claude Code may still load them via the project source walk, and this plugin does not scan or block those parents. `--restricted` is not used: it ignores project settings and would hide those skills; built-in tools are already limited with `--tools`. `--allowedTools` pre-approves `mcp__paradox-helper`, `Skill`, and `Read`/`Glob`/`Grep` only under `//<workspace>/**`; `--permission-mode dontAsk` denies any other tool call that would prompt, including file tools outside the workspace. `--strict-mcp-config` loads only the generated MCP configuration, and `--no-session-persistence` avoids saving chat sessions. Other built-ins are excluded. Authentication and administrator-managed policy remain under Claude Code's control.
-- Paid model checks are opt-in tests marked `Category=Live`; ordinary integration tests do not call a model.
+- Tests never call a model. Session protocol tests replay the recorded fixture in `tests/ParadoxHelper.Agents.Claude.Tests/Fixtures`.
+
+## Tests
+
+- Unit tests: default; no category.
+- `Category=Integration`: real boundaries without machine data: the committed reference save through bundled rakaly, the snapshot service, the MCP server process, committed log fixtures, publish payload. Runs in CI.
+- `Category=Developer`: reads every save in this machine's EU5 save folder, compares its key structure with the reference save (see [eu5-save-format.md](eu5-save-format.md#test-saves)) and extracts a snapshot. Not in CI.
+
+Tests outside `Category=Developer` must not depend on local machine data.
 
 ## EU5 plugin UI
 

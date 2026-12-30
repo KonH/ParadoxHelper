@@ -1,7 +1,7 @@
 SAV0300
 metadata={
 	date=1530.4.1
-	playthrough_id="9d15d402-3003-43f1-9786-3bad4edd3748"
+	playthrough_id="00000000-0000-0000-0000-000000000000"
 	playthrough_name="Velikiy Novgorod #test"
 	save_label="Autosave"
 	version="1.4.7"
@@ -357,6 +357,6 @@ locations={
 	}
 }
 played_country={
-	name="KonH"
+	name="Player"
 	country=2020
 }

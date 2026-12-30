@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
-  <ItemGroup><Compile Include="../../src/ParadoxHelper.App/Overlay/Win32/Win32Native.cs" Link="Win32Native.cs" /></ItemGroup>
-</Project>

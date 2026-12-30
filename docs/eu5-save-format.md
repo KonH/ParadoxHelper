@@ -1,6 +1,6 @@
 # EU5 melted save → snapshot field map
 
-Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample `.tmp/sample_melted.eu5` (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
+Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
 Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 2).
 
@@ -70,7 +70,7 @@ War records in 1.4.10 also carry fields the snapshot skips, including `has_civil
 
 | Snapshot field | Save path | Notes |
 |---|---|---|
-| `Name` | `war_name.name` or scalar `war_name` | Loc key. Required on a war that has `all` participants; missing throws. 1.4.7 and most 1.4.10 wars use `war_name={ name=... ordinal=... bases={ First=TAG Second=TAG } }`. One 1.4.10 war uses a scalar: `war_name=SCALIGER_WAR_NAME`. |
+| `Name` | `war_name.name` or scalar `war_name` | Loc key. Required on a war that has `all` participants; missing throws. 1.4.7 and most 1.4.10 wars use `war_name={ name=... ordinal=... bases={ ... } }`; `bases.First` / `Second` is a tag (`First="MOR"`) or a block (`First={ name="HZR" override_adj="HZR_ADJ" }`) and is not read. One 1.4.10 war uses a scalar: `war_name=SCALIGER_WAR_NAME`. |
 | `OriginalAttackerTag` | `original_attacker` via tags | |
 | `OriginalDefenderTag` | `original_attacker_target` via tags | |
 | `AttackerScore` / `DefenderScore` | `attacker_score` / `defender_score` | Nullable when absent. |
@@ -118,3 +118,9 @@ Rows from `countries.database` except the player, **only if `owned_locations` le
 ## Streaming
 
 One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`, `estate`, `culture`, `religion`, diplomacy links, war `all` participants) use `ReadValue`. Large country and character bodies stream selected keys. `SkipValue` without a prior peek does not allocate quoted strings (DNA).
+
+## Test saves
+
+`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~53 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes. `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The save has no `attacker_score` / `defender_score`, regent, or player timed opinion.
+
+The developer format check (`Category=Developer`, `SaveShape`) reads the reference as a key tree, then streams each real melt guided by it and skips every key the reference lacks. Numeric ids become `#`; keys of goods, produced goods, maintenance categories and war score become `*`; unkeyed list items become `[]`; a scalar `none` is an empty slot. Entries are merged, so a field present in any entry counts. A reference key missing from the save fails, as does a scalar where the reference has only a block or vice versa; a key with both shapes in the reference (`war_name`) accepts either. Children are compared only where both sides have a block. Only `loan_manager.database.#` and `war_manager.database.#` may be absent (a world with no loans or wars).

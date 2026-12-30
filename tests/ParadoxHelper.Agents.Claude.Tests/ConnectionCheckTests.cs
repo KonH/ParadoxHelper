@@ -18,14 +18,4 @@ public sealed class ConnectionCheckTests
         Assert.Equal(expected, result.Status);
         Assert.Contains(message, result.Message);
     }
-
-    [Fact]
-    [Trait("Category", "Live")]
-    public async Task RealReadOnlyAuthCheckPasses()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var plugin = new ClaudeAgentPlugin();
-        var result = await plugin.ConnectionChecks[1].RunAsync(timeout.Token);
-        Assert.True(result.Status == CheckStatus.Ok, result.Message);
-    }
 }
