@@ -51,7 +51,8 @@ public sealed class ClaudeExternalInstaller
 
     private static bool IsMissingRegistration(ClaudeCommandException exception)
     {
-        var output = (exception.StandardOutput + exception.StandardError).Trim();
-        return output.StartsWith(MissingRegistrationPrefix, StringComparison.Ordinal) && !output.Contains('\n');
+        var error = exception.StandardError.Trim();
+        return string.IsNullOrWhiteSpace(exception.StandardOutput)
+            && error.StartsWith(MissingRegistrationPrefix, StringComparison.Ordinal) && !error.Contains('\n');
     }
 }

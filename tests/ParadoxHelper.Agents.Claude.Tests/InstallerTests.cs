@@ -11,6 +11,8 @@ public sealed class InstallerTests : IDisposable
             'get' {
                 $failure = Join-Path $PSScriptRoot 'fail-get'
                 if (Test-Path $failure) {
+                    $output = Join-Path $PSScriptRoot 'fail-get-output'
+                    if (Test-Path $output) { [Console]::Out.Write((Get-Content $output -Raw)) }
                     [Console]::Error.WriteLine((Get-Content $failure -Raw))
                     exit 1
                 }
@@ -130,6 +132,15 @@ public sealed class InstallerTests : IDisposable
         Assert.Contains(error, exception.Message);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+    }
+
+    [Fact]
+    public async Task ErrorAfterMissingMessageOnStandardOutputStopsInstall()
+    {
+        File.WriteAllText(Path.Combine(cli.Root, "fail-get-output"), "No MCP server named \"paradox-helper\"");
+        File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "Access denied");
+        await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        Assert.Equal(["mcp|get|paradox-helper;skills=False"], Commands);
     }
 
     [Fact]
