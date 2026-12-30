@@ -122,12 +122,23 @@ internal sealed class Eu5SnapshotParse
             }
 
             found = true;
+            var ids = new HashSet<int>();
             _reader.ReadObject(idText =>
             {
                 if (IsNone())
                 {
                     Skip();
                     return;
+                }
+
+                if (!TryParseInt(idText, out var id))
+                {
+                    throw Error($"{manager} entry id '{idText}' is not an integer");
+                }
+
+                if (!ids.Add(id))
+                {
+                    throw Error($"{manager} entry {id} appears more than once");
                 }
 
                 var node = Value();

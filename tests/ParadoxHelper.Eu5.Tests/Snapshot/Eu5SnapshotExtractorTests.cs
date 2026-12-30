@@ -113,6 +113,8 @@ public sealed class Eu5SnapshotExtractorTests
     [InlineData("loan_manager={ database={ { borrower=1 amount=9 } } }")]
     [InlineData("loan_manager={ database={ 9 } }")]
     [InlineData("loan_manager={ database={ 1=9 } }")]
+    [InlineData("loan_manager={ database={ bad_id={ borrower=1 amount=9 } } }")]
+    [InlineData("loan_manager={ database={ 1={ borrower=1 amount=9 } 1={ borrower=1 amount=9 } } }")]
     [InlineData("loan_manager={ database={ } database={ 1={ borrower=1 amount=9 } } }")]
     [InlineData("loan_manager={ database={ } } loan_manager=none")]
     public void Malformed_loan_database_throws(string sections)
