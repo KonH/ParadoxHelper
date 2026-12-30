@@ -5,11 +5,14 @@ namespace ParadoxHelper.Core.Agents;
 
 public static class ProcessTree
 {
-    /// <summary>Kills the process and its descendants and returns their ids for <see cref="WaitForExitAsync"/>.</summary>
+    /// <summary>
+    /// Kills the process and its descendants and returns their ids for <see cref="WaitForExitAsync"/>.
+    /// Works after the process itself has exited: its open handle keeps the id from being reused.
+    /// </summary>
     public static int[] Kill(Process process)
     {
         int[] tree;
-        try { tree = SelfAndDescendants(process.Id); } // snapshot before kill; Windows reparents children after the parent exits
+        try { tree = OperatingSystem.IsWindows() ? WindowsSelfAndDescendants(process.Id, process.StartTime) : [process.Id]; } // snapshot before kill; Windows reparents children after the parent exits
         catch (InvalidOperationException) { tree = [process.Id]; }
         foreach (var id in tree)
         {
@@ -26,7 +29,7 @@ public static class ProcessTree
     }
 
     public static int[] SelfAndDescendants(int pid) =>
-        OperatingSystem.IsWindows() ? WindowsSelfAndDescendants(pid) : [pid];
+        OperatingSystem.IsWindows() ? WindowsSelfAndDescendants(pid, TryStartTime(pid)) : [pid];
 
     public static async Task WaitForExitAsync(IReadOnlyList<int> ids, TimeSpan timeout)
     {
@@ -131,7 +134,7 @@ public static class ProcessTree
         return [.. tree];
     }
 
-    private static int[] WindowsSelfAndDescendants(int pid)
+    private static int[] WindowsSelfAndDescendants(int pid, DateTime? rootStart)
     {
         var snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
         if (snapshot is 0 or -1)
@@ -143,12 +146,12 @@ public static class ProcessTree
             if (!Process32First(snapshot, ref entry))
                 throw new InvalidOperationException($"Could not read process snapshot ({Marshal.GetLastPInvokeError()}).");
             do
-                entries.Add((entry.ProcessId, entry.ParentProcessId, TryStartTime(entry.ProcessId)));
+                if (entry.ProcessId != pid) entries.Add((entry.ProcessId, entry.ParentProcessId, TryStartTime(entry.ProcessId)));
             while (Process32Next(snapshot, ref entry));
         }
         finally { CloseHandle(snapshot); }
 
-        return SelfAndDescendants(pid, entries);
+        return SelfAndDescendants(pid, [.. entries, (pid, 0, rootStart)]);
     }
 
     private static DateTime? TryStartTime(int pid)

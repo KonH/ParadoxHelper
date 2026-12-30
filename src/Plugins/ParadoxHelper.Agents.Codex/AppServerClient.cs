@@ -56,7 +56,7 @@ internal sealed class AppServerClient : IAsyncDisposable
         try
         {
             if (failure is { } cause) throw Rethrow(cause);
-            await WriteAsync(new { id, method, @params = parameters }, cancellationToken);
+            await WriteAsync(new { id, method, @params = parameters }, cancellationToken).WaitAsync(cancellationToken);
             return await response.Task.WaitAsync(cancellationToken);
         }
         finally { pending.TryRemove(id, out _); }

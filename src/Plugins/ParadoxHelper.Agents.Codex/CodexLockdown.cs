@@ -39,8 +39,7 @@ internal static class CodexLockdown
     {
         foreach (var (key, expected) in Settings.Where(setting => !setting.Key.StartsWith(FeaturePrefix, StringComparison.Ordinal)))
         {
-            var actual = Find(config, key)?.GetRawText();
-            if (actual != expected) throw NotApplied(key, actual);
+            Require(config, key, expected, key);
         }
         // The file would replace Codex's base instructions, and no override can unset it.
         if (Find(config, "model_instructions_file") is { ValueKind: not JsonValueKind.Null } file)
@@ -57,14 +56,12 @@ internal static class CodexLockdown
 
     public static void VerifyThread(JsonElement started, string codexHome)
     {
-        var ephemeral = started.GetProperty("thread").GetProperty("ephemeral");
-        if (ephemeral.ValueKind != JsonValueKind.True) throw NotApplied("ephemeral", ephemeral.GetRawText());
-        var approval = started.GetProperty("approvalPolicy").GetRawText();
-        if (approval != Settings["approval_policy"]) throw NotApplied("approval_policy", approval);
-        var sandbox = started.GetProperty("sandbox");
-        if (sandbox.GetProperty("type").GetString() != "readOnly" || sandbox.GetProperty("networkAccess").ValueKind != JsonValueKind.False)
-            throw NotApplied("sandbox_mode", sandbox.GetRawText());
-        foreach (var source in started.GetProperty("instructionSources").EnumerateArray())
+        Require(started, "thread.ephemeral", "true", "ephemeral");
+        Require(started, "approvalPolicy", Settings["approval_policy"], "approval_policy");
+        Require(started, "sandbox.type", "\"readOnly\"", "sandbox_mode");
+        Require(started, "sandbox.networkAccess", "false", "sandbox_mode");
+        if (Find(started, "instructionSources") is not { ValueKind: JsonValueKind.Array } sources) throw NotApplied("project_doc_max_bytes", null);
+        foreach (var source in sources.EnumerateArray())
             if (!string.Equals(Path.GetDirectoryName(source.GetString()), Path.TrimEndingDirectorySeparator(codexHome), StringComparison.OrdinalIgnoreCase))
                 throw NotApplied("project_doc_max_bytes", source.GetString());
     }
@@ -75,16 +72,22 @@ internal static class CodexLockdown
         foreach (var server in servers)
         {
             var name = server.GetProperty("name").GetString()!;
-            var status = server.GetProperty("runtimeStatus").GetString();
+            var status = Find(server, "runtimeStatus")?.GetString();
             if (own.Contains(name))
             {
-                if (status != "connected" || !server.GetProperty("tools").EnumerateObject().Any())
-                    throw new InvalidOperationException($"Codex did not connect to the MCP server {name} (status: {status}, error: {server.GetProperty("toolsError")}).");
+                if (status != "connected" || Find(server, "tools") is not { ValueKind: JsonValueKind.Object } tools || !tools.EnumerateObject().Any())
+                    throw new InvalidOperationException($"Codex did not connect to the MCP server {name} (status: {status ?? "none"}, error: {Find(server, "toolsError")}).");
                 missing.Remove(name);
             }
             else if (status != "disabled") throw NotApplied($"mcp_servers.{name}.enabled", status);
         }
         if (missing.Count > 0) throw new InvalidOperationException($"Codex did not start the MCP server {string.Join(", ", missing)}.");
+    }
+
+    private static void Require(JsonElement element, string path, string expected, string setting)
+    {
+        var actual = Find(element, path)?.GetRawText();
+        if (actual != expected) throw NotApplied(setting, actual);
     }
 
     private static JsonElement? Find(JsonElement element, string path)

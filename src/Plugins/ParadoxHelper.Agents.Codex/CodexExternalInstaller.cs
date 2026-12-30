@@ -12,9 +12,9 @@ internal sealed class CodexExternalInstaller(Func<IReadOnlyList<string>, Process
         // Codex replaces an existing entry with the same name.
         await AgentProcess.RunAsync("Codex", command(["mcp", "add", "paradox-helper", "--", mcpExecutable]), cancellationToken);
         try { SkillComposer.Compose(skillsDirectory, "codex", skillsDestination); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception)
         {
-            throw new IOException($"The MCP server was added to Codex, but the skills were not copied to {skillsDestination}: {exception.Message} Install again to finish.", exception);
+            throw new InvalidOperationException($"The MCP server was added to Codex, but the skills were not copied to {skillsDestination}: {exception.Message} Install again to finish.", exception);
         }
     }
 }

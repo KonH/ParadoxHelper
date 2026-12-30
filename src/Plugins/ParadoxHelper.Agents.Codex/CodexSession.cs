@@ -19,9 +19,7 @@ internal sealed class CodexSession(AppServerClient client, string threadId) : IA
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // Not cancellable: a turn with an unknown id could not be interrupted.
-            var started = await client.CallAsync("turn/start", new { threadId, input = new[] { new { type = "text", text = message } } }, CancellationToken.None);
-            turnId = started.GetProperty("turn").GetProperty("id").GetString()!;
+            turnId = await StartTurnAsync(message, cancellationToken);
             string? textItem = null;
             while (!completed)
             {
@@ -59,6 +57,26 @@ internal sealed class CodexSession(AppServerClient client, string threadId) : IA
         }
     }
 
+    /// <summary>A turn with an unknown id cannot be interrupted, so a cancelled start still waits a little for the id.</summary>
+    private async Task<string> StartTurnAsync(string message, CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource();
+        await using var registration = cancellationToken.Register(() => timeout.CancelAfter(InterruptTimeout));
+        try
+        {
+            var started = await client.CallAsync("turn/start", new { threadId, input = new[] { new { type = "text", text = message } } }, timeout.Token);
+            return started.GetProperty("turn").GetProperty("id").GetString()!;
+        }
+        catch (OperationCanceledException)
+        {
+            await client.FailAsync(TurnDidNotStop());
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    private static InvalidOperationException TurnDidNotStop() =>
+        new($"The Codex session ended: the stopped turn did not finish within {InterruptTimeout.TotalSeconds:0} seconds.");
+
     /// <summary>Stops the turn and keeps the session. A turn that does not stop ends the session.</summary>
     private async Task InterruptAsync(string turnId)
     {
@@ -75,7 +93,7 @@ internal sealed class CodexSession(AppServerClient client, string threadId) : IA
         }
         catch (OperationCanceledException)
         {
-            await client.FailAsync(new InvalidOperationException($"The Codex session ended: the stopped turn did not finish within {InterruptTimeout.TotalSeconds:0} seconds."));
+            await client.FailAsync(TurnDidNotStop());
         }
         catch (Exception exception) when (client.HasFailed && exception is InvalidOperationException) { } // the next message reports why
     }

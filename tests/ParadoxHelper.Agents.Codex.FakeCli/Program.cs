@@ -15,6 +15,11 @@ switch (args[0])
         return 0;
     case "mcp":
         File.AppendAllLines(Path.Combine(state, "commands.log"), [string.Join('|', args)]);
+        if (scenario["createDuringMcpAdd"] is { } foreign)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName((string)foreign!)!);
+            File.WriteAllText((string)foreign!, "foreign");
+        }
         if (scenario["failMcpAdd"] is null) return 0;
         Console.Error.WriteLine("Error: cannot write config.toml");
         return 1;
@@ -96,7 +101,10 @@ internal sealed class AppServer(string state, JsonObject scenario)
                     { ["name"] = feature.Key, ["enabled"] = feature.Value.Enabled, ["defaultEnabled"] = feature.Value.Default })], 100);
                 break;
             case "model/list": Page(id, parameters!, [.. Fixture("model-list.json")["data"]!.AsArray().Select(model => model!.DeepClone())], 4); break;
-            case "mcpServerStatus/list": Page(id, parameters!, [.. servers.Select(server => Status(server.Key, server.Value!))], 1); break;
+            case "mcpServerStatus/list":
+                Page(id, parameters!, [.. servers.Select(server => Status(server.Key, server.Value!))], 1);
+                if (scenario["stopsReading"] is not null) Thread.Sleep(TimeSpan.FromMinutes(1));
+                break;
             case "turn/start": return Turn(id, (string)parameters!["input"]![0]!["text"]!);
             case "turn/interrupt":
                 if (scenario["ignoreInterrupt"] is not null) break;
@@ -142,6 +150,11 @@ internal sealed class AppServer(string state, JsonObject scenario)
         if (scenario["threadSandbox"] is { } sandbox) result["sandbox"] = sandbox.DeepClone();
         var home = (string)Fixture("initialize.json")["codexHome"]!;
         result["instructionSources"] = new JsonArray([$@"{home}\AGENTS.md", .. scenario["projectInstructions"] is { } project ? new[] { (JsonNode?)(string)project! } : []]);
+        if (scenario["withoutThreadField"] is { } path)
+        {
+            var parts = ((string)path!).Split('.');
+            parts[..^1].Aggregate(result, (parent, part) => parent[part]!.AsObject()).Remove(parts[^1]);
+        }
         return result;
     }
 
@@ -149,6 +162,11 @@ internal sealed class AppServer(string state, JsonObject scenario)
     {
         var status = Fixture("mcp-status.json");
         status["name"] = name;
+        if (scenario["withoutServerStatus"] is not null)
+        {
+            status.Remove("runtimeStatus");
+            return status;
+        }
         if ((bool?)server["enabled"] != false && scenario["unavailableServer"] is null) return status;
         status["runtimeStatus"] = (bool?)server["enabled"] == false ? "disabled" : "failed";
         status["tools"] = new JsonObject();
@@ -164,6 +182,7 @@ internal sealed class AppServer(string state, JsonObject scenario)
 
     private int? Turn(JsonNode? id, string text)
     {
+        if (text == "no answer") return null;
         Reply(id, new JsonObject { ["turn"] = new JsonObject { ["id"] = Recorded.TurnId, ["status"] = "inProgress" } });
         switch (text)
         {

@@ -90,6 +90,19 @@ public sealed class SessionStartTests
     public Task WiderThreadSandboxStopsTheStart(string type, bool networkAccess) =>
         AssertStartFails(new { threadSandbox = new { type, networkAccess } }, "sandbox_mode");
 
+    [Theory]
+    [InlineData("thread.ephemeral", "restriction ephemeral (actual value: none)")]
+    [InlineData("approvalPolicy", "restriction approval_policy (actual value: none)")]
+    [InlineData("sandbox.networkAccess", "restriction sandbox_mode (actual value: none)")]
+    [InlineData("sandbox", "restriction sandbox_mode (actual value: none)")]
+    [InlineData("instructionSources", "restriction project_doc_max_bytes (actual value: none)")]
+    public Task RestrictionThatCodexNoLongerReportsStopsTheStart(string field, string expected) =>
+        AssertStartFails(new { withoutThreadField = field }, expected);
+
+    [Fact]
+    public Task ServerWithoutAStatusStopsTheStart() =>
+        AssertStartFails(new { withoutServerStatus = true }, "did not connect to the MCP server paradox-helper-app (status: none");
+
     [Fact]
     public Task ProjectInstructionsStopTheStart() => AssertStartFails(new { projectInstructions = @"C:\Users\player\AGENTS.md" }, @"C:\Users\player\AGENTS.md");
 

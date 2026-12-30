@@ -44,10 +44,20 @@ public sealed class InstallerTests : IDisposable
     public async Task FailedSkillCopyReportsThePartialInstallAndARetryCompletesIt()
     {
         using (File.Open(Path.Combine(codex.Skills, "agents", "codex", "advisor", "SKILL.md"), FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.Contains("MCP server was added to Codex, but the skills were not copied", (await Assert.ThrowsAsync<IOException>(InstallAsync)).Message);
+            Assert.Contains("MCP server was added to Codex, but the skills were not copied", (await Assert.ThrowsAsync<InvalidOperationException>(InstallAsync)).Message);
         await InstallAsync();
         Assert.Equal("wrapper text", File.ReadAllText(Path.Combine(Skill, "SKILL.md")));
         Assert.Equal([AddCommand, AddCommand], codex.Commands);
+    }
+
+    [Fact]
+    public async Task ForeignSkillThatAppearsDuringRegistrationIsKeptAndReportedAsPartialInstall()
+    {
+        codex.SetScenario(new { createDuringMcpAdd = Path.Combine(Skill, "SKILL.md") });
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(InstallAsync)).Message;
+        Assert.Contains("MCP server was added to Codex, but the skills were not copied", message);
+        Assert.Contains("not owned by ParadoxHelper", message);
+        Assert.Equal("foreign", File.ReadAllText(Path.Combine(Skill, "SKILL.md")));
     }
 
     private async Task InstallAsync()

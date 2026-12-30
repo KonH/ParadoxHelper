@@ -76,6 +76,25 @@ public sealed class SessionTests
         Assert.Contains("did not finish within", next.Message);
     }
 
+    [Fact]
+    public async Task StopWorksWhenCodexNeverAcceptsTheTurn()
+    {
+        using var codex = new FakeCodex();
+        await using var session = await codex.StartAsync();
+        using var process = Process.GetProcessById(session.ProcessId);
+        await AssertStops(session, "no answer");
+        Assert.True(process.HasExited);
+        Assert.Contains("did not finish within", (await Assert.ThrowsAsync<InvalidOperationException>(() => Collect(session, "recorded"))).Message);
+    }
+
+    [Fact]
+    public async Task StopWorksWhenCodexNoLongerReadsItsInput()
+    {
+        using var codex = new FakeCodex(new { stopsReading = true });
+        await using var session = await codex.StartAsync();
+        await AssertStops(session, new string('x', 1_000_000));
+    }
+
     [Theory]
     [InlineData("crash", "Exit code: 17", "diagnostic evidence")]
     [InlineData("garbage", "Invalid Codex stream", "")]
@@ -92,17 +111,13 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public async Task CrashIsReportedWhileAChildProcessKeepsTheOutputOpen()
+    public async Task CrashIsReportedAndEndsAChildProcessThatKeepsTheOutputOpen()
     {
         using var codex = new FakeCodex(new { lingeringServer = true });
         await using var session = await codex.StartAsync();
         using var mcp = codex.McpServer;
-        try { Assert.Contains("Exit code: 17", (await Assert.ThrowsAsync<InvalidOperationException>(() => Collect(session, "crash"))).Message); }
-        finally
-        {
-            mcp.Kill();
-            await mcp.WaitForExitAsync();
-        }
+        Assert.Contains("Exit code: 17", (await Assert.ThrowsAsync<InvalidOperationException>(() => Collect(session, "crash"))).Message);
+        Assert.True(mcp.HasExited);
     }
 
     [Fact]
@@ -134,6 +149,15 @@ public sealed class SessionTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => next);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => Collect(session, "recorded"));
         await session.DisposeAsync();
+    }
+
+    private static async Task AssertStops(CodexSession session, string message)
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in session.SendAsync(message, cancellation.Token)) { }
+        }).WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static async Task CancelAfterFirstEvent(CodexSession session)
