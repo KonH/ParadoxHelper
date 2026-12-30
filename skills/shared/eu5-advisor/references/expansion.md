@@ -13,7 +13,7 @@ Wiki: [Diplomacy](https://eu5.paradoxwikis.com/Diplomacy) (antagonism), [Warfare
 | `player.stability`, `player.military.warExhaustion`, `player.finances` | Pause-for-control if already bad |
 | diplomacy / wars | tags and subject types; war `attackerScore`/`defenderScore` |
 
-No adjacency. Never invent neighbors. Other countries: tags only.
+Neighbors and their strength: `eu5_weakest_enemies` ([weakest-enemy](weakest-enemy.md)). Never invent neighbors.
 
 ## Warnings
 
@@ -28,7 +28,7 @@ No adjacency. Never invent neighbors. Other countries: tags only.
 - Subjects for land you cannot control — **loyalty in game**.
 - Log events can be newer than `inGameDate`; do not merge them into save metrics.
 
-**Not in tools:** cores, integration, control, antagonism, coalitions, neighbors, CB list, AI names.
+**Not in tools:** cores, integration, control, antagonism.
 
 ## Chart
 

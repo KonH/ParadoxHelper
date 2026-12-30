@@ -109,6 +109,26 @@ Area rule and evidence: [eu5-save-format.md](eu5-save-format.md#great-power-poin
 {"dataAge":{},"data":{"player":{"tag":"PIS","greatPower":false,"points":0,"rank":1397},"greatPowerCount":9,"weakestGreatPower":{"tag":"ENG","greatPower":true,"points":46,"rank":9},"pointsVersusWeakest":-46,"areas":{"greatPowerThreshold":40,"regionalPowerThreshold":20,"startPoints":0,"pointsAboveGreatPower":-40,"pointsWithAllCandidates":125,"check":{"sameGameBuild":true,"countriesCompared":65,"countriesExact":65,"largestDifference":0,"playerRecomputedPoints":0},"warnings":[],"counted":[],"candidates":[{"area":"tuscany_area","region":"italy_region","points":16,"owned":4,"heldBySubjects":0,"needed":16,"missing":12,"missingIfSubjectsCount":12,"holders":[{"tag":"LUC","count":3,"overlordTag":"VER","locations":["lucca","massa","pescia"]}]}],"candidatesOmitted":2,"regionalPowerRoute":{"targetPoints":20,"projectedPoints":24,"locations":21,"areas":["tuscany_area","lazio_area"]},"fewestLocationsRoute":{"targetPoints":40,"projectedPoints":40,"locations":42,"areas":["tuscany_area","campania_area","lazio_area","liguria_area"]}}}}
 ```
 
+## eu5_weakest_enemies
+
+Parameters: none. Neighbors of the player ordered by how weak they are in a war that the player starts. Needs the [installed game files](architecture.md#installed-game-files) for borders, war rules, levies and names; without them, or with another map or mods, the call fails with the reason.
+
+- A side (`you`, `expected`, `worstCase`) has `regulars` (mercenaries included), `levies` (raised plus the estimate of those available), `total` and `parties` with `role`, `certain` and `yourAlly`. All troops are people.
+- `you`: the player and the subjects that follow it. `yourAllies` are listed apart because they may refuse.
+- `targets`: the 12 weakest by `worstCase.total`, then `expected.total`; `targetsOmitted` counts the rest. `expected` = countries that join by the rules of the game (subjects, overlord, union partners, a coalition against the player). `worstCase` adds allies and guarantors of the target and of an overlord that joins. Neighbors with the same two sides are one entry, the others are in `sameWar`.
+- `strengthRatio`, `worstCaseRatio`: `you.total` divided by the total of the side; omitted when it has no troops.
+- `contact`: touching pairs of locations by land and across straits; `throughSubjects` when only land of subjects touches. Countries across open sea are not neighbors.
+- `possibleTruce`: the save has no end date, so `endsNotBefore` and `endsNotAfter` are the end of the last war plus the shortest and longest truce. Before `endsNotBefore` the neighbor is in `blocked`.
+- `casusBelli`: stored ones of the player against the target. The game can offer more by script.
+- `unresolved`: organizations of the target with defense rules that depend on facts outside the save.
+- `blocked[].reason`: `atWar`, `ally`, `overlord`, `sameOverlord`, `truce`, or the type of a shared organization that defends its members.
+
+How a rule is evaluated: [eu5-save-format.md](eu5-save-format.md#who-joins-a-war).
+
+```json
+{"dataAge":{},"data":{"you":{"regulars":4646,"levies":22619,"total":27265,"parties":[{"tag":"NOV","name":"Velikiy Novgorod","role":"self","certain":true,"regulars":4646,"levies":19642,"yourAlly":false}]},"yourAllies":[],"coalitionAgainstYou":[],"warnings":["Levies that are not raised yet are an estimate."],"targets":[{"tag":"LIV","name":"Livonia","locations":10,"contact":{"landBorders":2,"straits":0,"throughSubjects":false},"manpower":4850,"expected":{"regulars":2100,"levies":9991,"total":12091,"parties":[]},"worstCase":{"regulars":3500,"levies":15268,"total":18768,"parties":[]},"strengthRatio":2.25,"worstCaseRatio":1.45,"unresolved":[],"atWarWith":[],"casusBelli":[],"rival":false,"sameWar":[{"tag":"AAA73","name":"Semigalia"}]}],"targetsOmitted":5,"blocked":[{"tag":"SMO","name":"Smolensk","reason":"truce","truce":{"lastWarEnded":"1530.2.10","endsNotBefore":"1535.2.10","endsNotAfter":"1545.2.10"}}]}}
+```
+
 ## eu5_get_recent_events
 
 Parameters: `category` (optional, case-insensitive enum name; numbers are rejected), `limit` (integer, default 50, range 1-500). Categories: `General`, `WarDeclared`, `Colonisation`, `Exploration`, `NewYear`, `Religion`, `CivilWar`, `Revolt`. Invalid filters or limits are errors.

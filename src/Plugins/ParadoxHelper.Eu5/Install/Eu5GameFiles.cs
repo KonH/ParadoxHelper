@@ -8,6 +8,8 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
     private (string Stamp, Eu5MapCatalog Value)? map;
     private (string Stamp, Eu5MapBorders Value)? borders;
     private (string Stamp, Eu5LevyRules Value)? levyRules;
+    private (string Stamp, Eu5WarRules Value)? warRules;
+    private (string Stamp, IReadOnlyDictionary<string, string> Value)? countryNames;
     private (string Stamp, bool Value)? build;
 
     public Eu5Install Locate() => locator.Locate();
@@ -43,6 +45,28 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
             if (levyRules?.Stamp != stamp)
                 levyRules = (stamp, Eu5LevyRules.Read(install));
             return levyRules.Value.Value;
+        }
+    }
+
+    public Eu5WarRules GetWarRules(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([install.DefinesPath, ..Eu5WarRules.Files(install).Select(file => file.FullName)]);
+            if (warRules?.Stamp != stamp)
+                warRules = (stamp, Eu5WarRules.Read(install));
+            return warRules.Value.Value;
+        }
+    }
+
+    public IReadOnlyDictionary<string, string> GetCountryNames(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([..install.CountryNamePaths]);
+            if (countryNames?.Stamp != stamp)
+                countryNames = (stamp, Eu5CountryNames.Read(install));
+            return countryNames.Value.Value;
         }
     }
 

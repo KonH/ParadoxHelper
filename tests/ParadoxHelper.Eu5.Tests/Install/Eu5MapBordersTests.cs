@@ -48,16 +48,7 @@ public sealed class Eu5MapBordersTests : IDisposable
         string Error() => Assert.Throws<Eu5InstallException>(() => fixture.Files.GetBorders(fixture.Install)).Message;
     }
 
-    private void Draw(params string[] rows)
-    {
-        var names = fixture.Files.GetMap(fixture.Install).LocationNames;
-        Directory.CreateDirectory(Path.GetDirectoryName(fixture.Install.LocationColorsPath)!);
-        File.WriteAllLines(fixture.Install.LocationColorsPath, names.Select((name, index) => $"{name} = {Color(index):x} # comment").Prepend("#Test"));
-        File.WriteAllText(fixture.Install.AdjacenciesPath, "From;To;Type;Through\nnear_1;home_3;sea;sea_1\nhome_1;other_1;canal;sea_1\n");
-        MapImage.Write(fixture.Install.LocationImagePath, rows.Select(row => row.Split(' ').Select(name => Color(names.ToList().IndexOf(name))).ToArray()).ToArray());
-
-        static int Color(int index) => (index + 1) * 0x0F1B07 & 0xFFFFFF;
-    }
+    private void Draw(params string[] rows) => fixture.DrawMap(rows, "near_1;home_3;sea;sea_1\nhome_1;other_1;canal;sea_1\n");
 
     private string[] Names(IEnumerable<(int First, int Second)> pairs)
     {

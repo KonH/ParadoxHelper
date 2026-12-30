@@ -1,0 +1,6 @@
+alliance = {
+	called_in_defensively = mutual
+	called_in_offensively = mutual
+}
+guarantee = { called_in_defensively = giving }
+food_access = { type = diplomacy }

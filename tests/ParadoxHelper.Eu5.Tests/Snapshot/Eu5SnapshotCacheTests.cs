@@ -182,7 +182,7 @@ public sealed class Eu5SnapshotCacheTests
         Assert.Equal((36, "home_1"), (world.LocationNames.Count, world.LocationNames[0]));
         Assert.Equal([new(1, 2, 1), new(4, 0), new(5, 2, 2)], world.Locations.Where(location => location.Id is 1 or 4 or 5));
         Assert.Equal(new Eu5WorldCountry(4, "ALY", true, false, 20, 2), world.Countries.Single(country => country.Tag == "ALY"));
-        Assert.Equal([new Eu5Dependency(1, 2)], world.Dependencies);
+        Assert.Equal([new Eu5Dependency(1, 2, "vassal")], world.Dependencies);
 
         var path = Assert.Single(Directory.GetFiles(dir.Cache, "*.world"));
         if (damage == "missing") File.Delete(path);

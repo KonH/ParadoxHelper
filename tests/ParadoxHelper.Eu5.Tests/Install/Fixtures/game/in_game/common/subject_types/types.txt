@@ -1,0 +1,44 @@
+# Rules in the shape of the installed 1.4.10 files.
+vassal = {
+	join_offensive_wars_always = {
+		NOR = {
+			scope:actor ?= { is_subject_of = scope:recipient }
+			custom_tooltip = {
+				text = prevented_tt
+				scope:recipient ?= { modifier:prevented_from_call_to_war = yes }
+			}
+		}
+	}
+	join_defensive_wars_always = {
+		custom_tooltip = {
+			text = prevented_tt
+			NOT = { scope:recipient ?= { modifier:prevented_from_call_to_war = yes } }
+		}
+	}
+}
+dominion = {
+	join_offensive_wars_always = { NOT = { scope:actor ?= { is_subject_of = scope:recipient } } }
+	join_defensive_wars_always = { always = yes }
+}
+tributary = {
+	join_defensive_wars_always = {
+		custom_tooltip = {
+			text = tributary_tt
+			scope:actor ?= {
+				is_subject_of = scope:recipient
+			}
+			trigger_if = {
+				limit = { exists = scope:target }
+				scope:target = {
+					OR = {
+						NOT = { is_subject_of = scope:recipient }
+						AND = {
+							is_subject_of = scope:recipient
+							NOT = { is_subject_type = tributary }
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed partial class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 6;
+    public const int SchemaVersion = 7;
 
     public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
 
@@ -72,6 +72,9 @@ public sealed partial class Eu5SnapshotExtractor
                     break;
                 case "diplomacy_manager":
                     ReadDiplomacy(parse, state);
+                    break;
+                case "international_organization_manager":
+                    ReadOrganizations(parse, state);
                     break;
                 case "war_manager":
                     ReadWars(parse, state);
@@ -354,6 +357,10 @@ public sealed partial class Eu5SnapshotExtractor
                 case "last_months_burgher_tariff_revenue":
                     country.IncomeParts.Add(new Eu5NamedAmount(key, parse.ReadDouble()));
                     break;
+                case "country_name":
+                    var name = parse.Value();
+                    country.NameKey = name.Kind == ClausewitzNodeKind.Scalar ? name.Scalar : name.OptScalar("name", parse);
+                    break;
                 case "great_power":
                     country.GreatPower = parse.ReadYesNo();
                     break;
@@ -548,6 +555,9 @@ public sealed partial class Eu5SnapshotExtractor
                 case "dependency":
                     ReadLink(parse, state, key);
                     break;
+                case "casus_belli":
+                    ReadCasusBelli(parse, state);
+                    break;
                 default:
                     if (parse.TryParseInt(key, out var id))
                     {
@@ -596,11 +606,18 @@ public sealed partial class Eu5SnapshotExtractor
                     {
                         var other = parse.ParseInt(otherText);
                         string? disposition = null;
-                        double? opinion = null;
+                        double? opinion = null, warScore = null;
+                        string? lastWar = null;
                         parse.ReadObject(field =>
                         {
                             switch (field)
                             {
+                                case "last_war":
+                                    lastWar = parse.ReadScalar();
+                                    break;
+                                case "war_score":
+                                    warScore = parse.ReadDouble();
+                                    break;
                                 case "disposition":
                                     disposition = parse.ReadScalar();
                                     break;
@@ -638,6 +655,11 @@ public sealed partial class Eu5SnapshotExtractor
                                     break;
                             }
                         });
+                        if (lastWar is not null)
+                        {
+                            state.LastWars[(countryId, other)] = (lastWar, warScore);
+                        }
+
                         if (disposition is not null || opinion is not null)
                         {
                             state.Relations[(countryId, other)] = (disposition, opinion);
@@ -1016,9 +1038,10 @@ public sealed partial class Eu5SnapshotExtractor
         state.LocationNames,
         state.Locations,
         state.Countries.Values
-            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank))
+            .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank, c.Manpower, c.NameKey))
             .ToArray(),
-        state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second)).ToArray(),
+        state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second, link.Relation ?? "subject")).ToArray(),
+        BuildDiplomacy(state),
         state.GameCodeHash,
         BuildLevies(state));
 
@@ -1124,6 +1147,7 @@ public sealed partial class Eu5SnapshotExtractor
         public List<string> Reforms { get; } = [];
         public int? RulerId { get; set; }
         public int? RegentId { get; set; }
+        public string? NameKey { get; set; }
         public int? Capital { get; set; }
         public int? CultureId { get; set; }
         public int? ReligionId { get; set; }

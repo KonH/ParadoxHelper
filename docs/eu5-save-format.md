@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 6).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 7).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -147,7 +147,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 
 ## Other countries
 
-Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbor is not modeled.
+Rows from `countries.database` except the player, **only if `owned_locations` length > 0** (about 1800 sample rows are dead tags with stale population). `Rival` from the player rival list. `AtWar` is true when that country is an **Active** participant on the opposite side of a player **Active** war (`enemies` is not used; it is an attitude list). No adjacency in the save: neighbors come from the installed map ([architecture.md](architecture.md#installed-game-files)).
 
 ## World data (`Eu5World`)
 
@@ -162,6 +162,23 @@ Cached next to the snapshot, for analysis in C# only.
 | `Countries` | `great_power`, `regional_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
 | `Levies` | see [Army and levies](#army-and-levies) | Pops grouped by country, type, estate and culture, and the sources that can modify levies. |
+
+### Who joins a war
+
+`Eu5World.Diplomacy` holds the treaties, `Eu5WarRules` the rules of the installed game.
+
+| Field | EU5 path | Notes |
+|---|---|---|
+| `Relations` | `diplomacy_manager.scripted_mutual` / `scripted_oneway` | In a one-way relation `first` gives, for example the guarantor. |
+| `Organizations` | `international_organization_manager.database.<id>` | `type`, `all_members`; `target` is the country a `coalition` is against. |
+| `CasusBelli` | `diplomacy_manager.casus_belli` | `first` holds it against `second`; the type is the target flagged `casus_belli`. |
+| `Wars` | `war_manager.database.<id>.all` | Active participants by `side`. |
+| `PlayerLastWars` | `diplomacy_manager.<player>.relations.<id>.last_war` / `war_score` | End of the last war between the two, the same date on both sides. |
+| `NameKey` | `countries.database.<id>.country_name` | A scalar, or an object with `name`. Localized from `country_names`, `province_names` and `area`. |
+
+The save has no truces. Defines give 5 years (`TRUCE_YEARS`) plus up to 10 by war score (`SCALED_TRUCE_YEARS`); how the score scales is not known, so the tool reports the range.
+
+Subject types and international organizations have triggers such as `join_defensive_wars_always` (`scope:actor` is the country in the war, `scope:recipient` the one that may join, `scope:target` the enemy). `Eu5JoinCheck` evaluates the conditions the save answers: `always`, `exists`, `is_subject`, `is_subject_of`, `is_subject_type` and the logic around them. Any other condition is an exception by event or modifier: it counts as absent, and the result is marked as not certain. Scripted relations call their parties through `called_in_defensively` and `called_in_offensively`; a called country may refuse.
 
 ### Great power points
 
@@ -212,7 +229,6 @@ Not modeled: levy modifiers of buildings, single locations, characters, chivalri
 ## Intentionally omitted
 
 - Estate power.
-- Localized names for AI countries.
 - Land adjacency (not in the save).
 - Character DNA, dead characters.
 - Non-Active war participants.
@@ -229,6 +245,8 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 `ironman.eu5` and `not_ironman.eu5` in the same folder are hand-written uncompressed binary saves (header type `01`) that differ only by `metadata.ironman`; they test the ironman flag through real rakaly. `reference.eu5` was melted without `--retain`, so it reads as not ironman despite its `save_label`. The developer format check does not cover `metadata.ironman`; it prints the value of each real save.
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): regiment `mercenary` and `prisoner`, `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
+
+`country_name` as an object (Scotland) has the shape of a later 1.4.7 save: none exists on 1337.4.1. Other fields absent from the reference for the same reason: `casus_belli` and the `target` of a coalition.
 
 `Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 36 locations, six areas with ownable land, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
 

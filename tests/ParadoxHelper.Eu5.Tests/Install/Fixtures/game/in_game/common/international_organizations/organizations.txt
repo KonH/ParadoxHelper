@@ -1,0 +1,13 @@
+coalition = {
+	join_defensive_wars_always = { scope:target ?= { this = root.international_organization_target } }
+}
+union = {
+	join_defensive_wars_always = {
+		always = yes
+	}
+}
+hre = {
+	join_defensive_wars_always = { free_cities_protection = yes }
+	join_defensive_wars_auto_call = { exists = scope:target }
+}
+sect = { }

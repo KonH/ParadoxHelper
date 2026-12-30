@@ -39,7 +39,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
             Assert.Equal("paradox-helper", client.ServerInfo!.Name);
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            Assert.Equal(13, tools.Count);
+            Assert.Equal(14, tools.Count);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
             using var serverJson = Parse(server);
@@ -122,6 +122,9 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());
             Assert.Contains("is not an EU5 install", unavailable.GetProperty("areasUnavailable").GetString());
+            var enemies = await client.CallToolAsync("eu5_weakest_enemies", cancellationToken: timeout.Token);
+            Assert.True(enemies.IsError);
+            Assert.Contains("is not an EU5 install", string.Join("", enemies.Content.OfType<TextContentBlock>().Select(block => block.Text)));
         }
         finally
         {

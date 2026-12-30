@@ -74,6 +74,13 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { dataAge = Age(loaded.Save), data = Eu5GreatPower.Compute(loaded, plugin.GameFiles) };
     });
 
+    [McpServerTool(Name = "eu5_weakest_enemies"), Description("Get neighbors ranked from the weakest: troops of each side with expected and worst-case helpers, possible truce, stored casus belli, and neighbors that cannot be attacked now. Needs the installed game. Use for 'whom can I attack'.")]
+    public string GetWeakestEnemies() => Run(() =>
+    {
+        var loaded = plugin.Snapshots.LoadLatestWorld();
+        return new { dataAge = Age(loaded.Save), data = Eu5Enemies.Compute(loaded, plugin.Snapshots.GameFiles) };
+    });
+
     [McpServerTool(Name = "eu5_get_recent_events"), Description("Get newest game.log world events (war declarations, colonisation, revolts...) from the current session, optionally by category.")]
     public string GetRecentEvents(
         [Description("Optional category name, case-insensitive: General, WarDeclared, Colonisation, Exploration, NewYear, Religion, CivilWar, Revolt.")] string? category = null,

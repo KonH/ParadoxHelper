@@ -30,6 +30,18 @@ public sealed class GameInstallFixture : IDisposable
         File.WriteAllText(Install.ExecutablePath, new string('.', hashOffset) + codeHash + "...");
     }
 
+    /// <summary>Draws the location map: one location name per pixel.</summary>
+    public void DrawMap(string[] rows, string straits = "")
+    {
+        var names = Files.GetMap(Install).LocationNames;
+        Directory.CreateDirectory(Path.GetDirectoryName(Install.LocationColorsPath)!);
+        File.WriteAllLines(Install.LocationColorsPath, names.Select((name, index) => $"{name} = {Color(index):x} # comment").Prepend("#Test"));
+        File.WriteAllText(Install.AdjacenciesPath, "From;To;Type;Through\n" + straits);
+        MapImage.Write(Install.LocationImagePath, rows.Select(row => row.Split(' ').Select(name => Color(names.ToList().IndexOf(name))).ToArray()).ToArray());
+
+        static int Color(int index) => (index + 1) * 0x0F1B07 & 0xFFFFFF;
+    }
+
     private static void Copy(string name, string target)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

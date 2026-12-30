@@ -3,6 +3,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 /// <summary>World-wide data that analysis needs and an agent never reads directly; cached next to the snapshot of the same save.</summary>
 /// <param name="GameCodeHash">Commit hash of the game build that wrote the save.</param>
 /// <param name="HasPlayset">The save records a mod playset.</param>
+/// <param name="Diplomacy">Who fights with and against whom.</param>
 /// <param name="Levies">Null when the save has no population data.</param>
 /// <param name="LocationNames">Every location in id order, first id 1. Empty when the save has no such list.</param>
 public sealed record Eu5World(
@@ -12,16 +13,40 @@ public sealed record Eu5World(
     IReadOnlyList<Eu5WorldLocation> Locations,
     IReadOnlyList<Eu5WorldCountry> Countries,
     IReadOnlyList<Eu5Dependency> Dependencies,
+    Eu5WorldDiplomacy Diplomacy,
     string? GameCodeHash = null,
     Eu5LevyData? Levies = null);
 
 /// <param name="PossibleTax">Tax base without control losses; 0 when the save has no value.</param>
 public sealed record Eu5WorldLocation(int Id, double PossibleTax, int? OwnerId = null);
 
+/// <param name="NameKey">Localization key of the country name.</param>
+/// <param name="Manpower">People; null without currency data.</param>
 /// <param name="GreatPowerPoints">0 when the save has no value: the game leaves zero out.</param>
-public sealed record Eu5WorldCountry(int Id, string Tag, bool GreatPower, bool RegionalPower, int GreatPowerPoints, int? GreatPowerRank = null);
+public sealed record Eu5WorldCountry(int Id, string Tag, bool GreatPower, bool RegionalPower, int GreatPowerPoints, int? GreatPowerRank = null, double? Manpower = null, string? NameKey = null);
 
-public sealed record Eu5Dependency(int OverlordId, int SubjectId);
+public sealed record Eu5Dependency(int OverlordId, int SubjectId, string Type);
+
+/// <param name="PlayerLastWars">Ended wars of the player, the last one per opponent.</param>
+public sealed record Eu5WorldDiplomacy(
+    IReadOnlyList<Eu5WorldRelation> Relations,
+    IReadOnlyList<Eu5WorldOrganization> Organizations,
+    IReadOnlyList<Eu5CasusBelli> CasusBelli,
+    IReadOnlyList<Eu5WorldWar> Wars,
+    IReadOnlyList<Eu5LastWar> PlayerLastWars);
+
+/// <summary>A scripted relation such as <c>alliance</c>; in a one-way relation the first country is the giver.</summary>
+public sealed record Eu5WorldRelation(string Type, int FirstId, int SecondId);
+
+/// <param name="TargetId">The country a coalition is against.</param>
+public sealed record Eu5WorldOrganization(string Type, IReadOnlyList<int> MemberIds, int? TargetId = null);
+
+public sealed record Eu5CasusBelli(string Type, int HolderId, int TargetId, string? Expires = null);
+
+/// <summary>Active participants of a running war.</summary>
+public sealed record Eu5WorldWar(IReadOnlyList<int> AttackerIds, IReadOnlyList<int> DefenderIds);
+
+public sealed record Eu5LastWar(int CountryId, string Date, double? Score = null);
 
 /// <summary>What the save says about army levies; the rules to turn it into troops come from the installed game.</summary>
 /// <param name="SourceNames">Things that can modify levies, as <c>game folder/name</c>.</param>
