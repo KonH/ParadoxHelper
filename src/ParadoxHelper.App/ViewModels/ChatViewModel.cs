@@ -15,6 +15,12 @@ public partial class ChatLine(ChatRole role, string text) : ObservableObject
     [ObservableProperty] private string text = text;
 }
 
+/// <summary>An agent answer: Markdown that grows until <see cref="IsComplete"/>.</summary>
+public sealed partial class AnswerLine() : ChatLine(ChatRole.Assistant, "")
+{
+    [ObservableProperty] private bool isComplete;
+}
+
 /// <summary>A model or effort in the chat pickers; a null value is the agent's own default.</summary>
 public sealed record AgentOption(string? Value, string Label);
 
@@ -240,25 +246,30 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         turnCancellation = cancellation;
         turnCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         IsBusy = true;
+        AnswerLine? answer = null;
+        void EndAnswer()
+        {
+            if (answer is not null) answer.IsComplete = true;
+            answer = null;
+        }
         try
         {
             // A running session keeps its agent; a changed choice waits for New session.
             session ??= await StartSessionAsync(cancellation.Token);
-            ChatLine? assistant = null;
             await foreach (var item in session.SendAsync(prompt, cancellation.Token))
             {
                 switch (item)
                 {
                     case AgentMessageEvent message:
-                        if (assistant is null) { assistant = new(ChatRole.Assistant, ""); Lines.Add(assistant); }
-                        assistant.Text += message.Text;
+                        if (answer is null) Lines.Add(answer = new());
+                        answer.Text += message.Text;
                         break;
                     case AgentToolCallEvent tool:
+                        EndAnswer();
                         Lines.Add(new(ChatRole.Tool, $"{tool.ToolName}  {tool.InputJson.ReplaceLineEndings(" ")}"));
-                        assistant = null;
                         break;
                     case AgentTurnCompletedEvent:
-                        assistant = null;
+                        EndAnswer();
                         break;
                 }
             }
@@ -270,6 +281,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         catch (Exception exception) { Lines.Add(new(ChatRole.Error, exception.Message)); }
         finally
         {
+            EndAnswer();
             turnCancellation = null;
             IsBusy = false;
             turnCompleted.TrySetResult();

@@ -20,6 +20,8 @@ public partial class ChatView : UserControl
         AttachedToVisualTree += (_, _) => { attached = true; WatchModel(); };
         DetachedFromVisualTree += (_, _) => { attached = false; WatchModel(); };
         DataContextChanged += (_, _) => WatchModel();
+        // Answers are rendered after their text changes, so the end moves once more.
+        AddHandler(AnswerView.RenderedEvent, (_, _) => QueueScroll());
     }
 
     private void WatchModel()
@@ -34,7 +36,11 @@ public partial class ChatView : UserControl
     }
 
     private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => WatchLines();
-    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => QueueScroll();
+    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        // The end of an answer must not move a reader who scrolled up.
+        if (args.PropertyName == nameof(ChatLine.Text)) QueueScroll();
+    }
 
     private void WatchLines()
     {
