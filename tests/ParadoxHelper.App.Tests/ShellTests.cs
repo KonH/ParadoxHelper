@@ -248,6 +248,8 @@ public sealed class ShellTests : IDisposable
         Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), options.McpServers[0].Command);
         Assert.Equal(Path.Combine(root, "skills"), options.SkillsDirectory);
         Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
+        await shell.Chat.PostAsync("/eu5-advisor");
+        Assert.Equal("/eu5-advisor", File.ReadAllLines(Path.Combine(workspace, "messages.txt"))[^1]);
         await shell.Chat.PostAsync("fail");
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text == "Model failure evidence");
         Assert.False(shell.Chat.IsBusy);

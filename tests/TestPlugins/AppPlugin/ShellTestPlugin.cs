@@ -99,6 +99,7 @@ internal sealed class FakeModelSession(string workspace) : IAgentSession
     }
     public async IAsyncEnumerable<AgentEvent> SendAsync(string message, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        File.AppendAllText(Path.Combine(workspace, "messages.txt"), message + "\n");
         yield return new AgentMessageEvent("Hello ");
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
