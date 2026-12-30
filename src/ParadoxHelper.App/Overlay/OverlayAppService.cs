@@ -69,7 +69,7 @@ public sealed class OverlayAppService : IDisposable
         _controller.ConfigureHotkeys(visibilityHotkey, interactiveHotkey);
 
         var processName = OverlayProcessNames.MapGameId(gameId);
-        var startError = _controller.Start(processName, content);
+        var startError = _controller.Start(processName, content, _controller.UserWantsVisible);
         _lastApplyError = startError;
     }
 

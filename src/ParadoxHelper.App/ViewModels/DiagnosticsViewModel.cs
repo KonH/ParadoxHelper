@@ -10,6 +10,7 @@ public sealed record DiagnosticRow(string Source, string Name, CheckStatus Statu
 
 public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, string skillsDirectory) : ObservableObject
 {
+    private const string OverlayCheckName = "In-game overlay";
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
     public ObservableCollection<DiagnosticRow> Checks { get; } = [];
     private string? overlayMessage;
@@ -19,22 +20,19 @@ public partial class DiagnosticsViewModel(PluginHost host, string mcpPath, strin
     {
         overlayMessage = message;
         overlayRunning = running;
+        var shown = Checks.FirstOrDefault(row => row.Name == OverlayCheckName);
+        if (shown is not null) Checks[Checks.IndexOf(shown)] = OverlayRow();
     }
+
+    private DiagnosticRow OverlayRow() => new("Host", OverlayCheckName,
+        overlayMessage is null ? CheckStatus.Ok : CheckStatus.Failed,
+        overlayMessage ?? (overlayRunning ? "Overlay host running." : "Overlay disabled."));
 
     [RelayCommand]
     private async Task RefreshAsync()
     {
         Checks.Clear();
-        if (OperatingSystem.IsWindows())
-        {
-            var overlayStatus = overlayRunning && overlayMessage is null
-                ? CheckStatus.Ok
-                : overlayMessage is not null
-                    ? CheckStatus.Failed
-                    : CheckStatus.Ok;
-            var overlayText = overlayMessage ?? (overlayRunning ? "Overlay host running." : "Overlay disabled.");
-            Checks.Add(new("Host", "In-game overlay", overlayStatus, overlayText));
-        }
+        if (OperatingSystem.IsWindows()) Checks.Add(OverlayRow());
         Checks.Add(new("Host", "MCP server", File.Exists(mcpPath) ? CheckStatus.Ok : CheckStatus.Failed, mcpPath));
         Checks.Add(new("Host", "Skills folder", Directory.Exists(skillsDirectory) ? CheckStatus.Ok : CheckStatus.Failed, skillsDirectory));
         foreach (var problem in host.Problems)

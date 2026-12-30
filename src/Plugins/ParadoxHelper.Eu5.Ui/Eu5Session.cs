@@ -221,7 +221,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             if (match is null)
             {
                 StateError = $"Saved goal '{id}' is not in the EU5 goal list. Pick a goal; the file is not rewritten until you do.";
-                SelectedGoal = Goals[0];
                 return;
             }
             SelectedGoal = match;
@@ -229,7 +228,6 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         catch (Exception exception)
         {
             StateError = exception.Message;
-            SelectedGoal = Goals[0];
         }
         finally
         {

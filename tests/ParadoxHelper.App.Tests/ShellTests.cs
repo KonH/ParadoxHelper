@@ -303,6 +303,20 @@ public sealed class ShellTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task DiagnosticsOverlayRowFollowsSettings()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await using var shell = CreateShell();
+        await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Overlay disabled.", Assert.Single(shell.Diagnostics.Checks, row => row.Name == "In-game overlay").Message);
+        Store.Save(new AppSettings { OverlayEnabled = true, OverlayHotkeys = new() { ["ToggleVisibility"] = "NotAHotkey" } });
+        shell.Settings.ReloadCommand.Execute(null);
+        var row = Assert.Single(shell.Diagnostics.Checks, row => row.Name == "In-game overlay");
+        Assert.Equal(CheckStatus.Failed, row.Status);
+        Assert.Equal(shell.OverlayError, row.Message);
+    }
+
+    [AvaloniaFact]
     public async Task NoAgentsAndSettingsReadFailuresAreVisible()
     {
         Directory.CreateDirectory(root);

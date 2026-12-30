@@ -82,4 +82,4 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 
 ## UI state
 
-The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json` (`{"selectedGoalId": "expand"}`) by `Eu5UiStateStore`. A corrupt file or a goal id that no longer exists is shown as an error; the file is not rewritten until the user picks a goal.
+The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json` (`{"selectedGoalId": "expand"}`) by `Eu5UiStateStore`. A corrupt file or a goal id that no longer exists is shown as an error on the EU5 page and in the overlay; no goal is selected and the file is not rewritten until the user picks one.

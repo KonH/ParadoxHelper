@@ -8,6 +8,7 @@
     <StackPanel Spacing="8">
       <TextBlock x:Name="OverlayAgeText" Text="{Binding DataAge}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" Foreground="White" />
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#FF8A80" TextWrapping="Wrap" />
+      <TextBlock x:Name="OverlayStateError" Text="{Binding StateError}" IsVisible="{Binding HasStateError}" Foreground="#FF8A80" TextWrapping="Wrap" />
       <TextBlock Text="{Binding GoalTitle}" FontWeight="SemiBold" FontSize="16" Foreground="White" />
       <ItemsControl x:Name="OverlayChecks" ItemsSource="{Binding GoalChecks}">
         <ItemsControl.ItemTemplate>

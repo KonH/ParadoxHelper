@@ -174,6 +174,13 @@ public sealed class Eu5GameUiTests
             SaveGamesDirectory = fixture.Root
         });
         Assert.Contains(path, corrupt.StateError);
+        Assert.Null(corrupt.SelectedGoal);
+        var overlay = uiCorrupt.CreateOverlayView(fixture.Plugin, context)!;
+        await corrupt.RefreshTask;
+        Assert.Empty(corrupt.GoalChecks);
+        var error = overlay.FindControl<TextBlock>("OverlayStateError")!;
+        Assert.True(error.IsVisible);
+        Assert.Contains(path, error.Text);
         Assert.Equal("{not json", File.ReadAllText(path));
     }
 
@@ -331,6 +338,7 @@ public sealed class Eu5GameUiTests
         File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-3));
         var refresh = session.RefreshCommand.ExecuteAsync(null);
         await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
+        session.ComparisonMetrics.Clear();
         session.OlderSave = "oldest.eu5";
         release.Set();
         await refresh;

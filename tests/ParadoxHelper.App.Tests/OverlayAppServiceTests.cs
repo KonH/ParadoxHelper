@@ -27,6 +27,28 @@ public sealed class OverlayAppServiceTests
     }
 
     [AvaloniaFact]
+    public void Applying_settings_again_keeps_the_overlay_shown()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        InstallShellPlugin();
+        var host = new PluginHost([Path.Combine(root, "plugins")]);
+        var controller = new OverlayController(new FakeForegroundWindowSource(new ForegroundInfo(IntPtr.Zero, "shell-game")), registerHotkeys: false);
+        using var service = new OverlayAppService(controller);
+        var settings = new AppSettings { OverlayEnabled = true };
+        service.Apply(host, new NullUiContext(), settings);
+        Assert.False(controller.IsEffectivelyVisible);
+        controller.ToggleVisibility();
+        Assert.True(controller.IsEffectivelyVisible);
+
+        service.Apply(host, new NullUiContext(), settings with { SelectedAgentPluginId = "claude" });
+        Assert.True(controller.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
     public void Disabled_overlay_does_not_start()
     {
         InstallShellPlugin();
