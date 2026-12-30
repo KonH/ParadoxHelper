@@ -14,7 +14,12 @@ See `docs/architecture.md`.
 
 The project version lives in `Directory.Build.props` as the `<Version>` element. The client shows that value on the sidebar and the Diagnostics page.
 
-To bump the patch number locally, increment `<Version>` (for example `0.1.0` to `0.1.1`). The GitHub Release workflow can do the same bump on `workflow_dispatch` when **Bump the patch version** is enabled: it rewrites `<Version>` in `Directory.Build.props` and commits that file. Tag builds (`v*`) use the version already in the repository.
+To release a version:
+
+1. Set the new `<Version>` (for example `0.1.1`) and commit it.
+2. Tag that commit `v0.1.1` and push the tag.
+
+The Release workflow checks that the tag matches `<Version>`, runs the tests, builds the Windows zip and creates a GitHub Release with `ParadoxHelper-win-x64.zip`. It never changes the repository.
 
 ## Diagnostic logs
 
@@ -32,7 +37,6 @@ The Diagnostics page has **Open logs folder**. If that folder cannot be opened, 
 ## Builds
 
 - Self-contained Windows publish: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1` (output under `artifacts\`)
-- Local NativeAOT publish: `powershell -ExecutionPolicy Bypass -File tools/publish-nativeaot.ps1` (output under `.tmp\native-aot\`)
 
 ## License
 
