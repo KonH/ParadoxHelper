@@ -103,7 +103,9 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(34, snapshot.Market.MarketId);
         Assert.Equal(53, snapshot.Market.Goods.Count);
 
-        Assert.Equal(16, snapshot.OtherCountries.Count);
+        Assert.Equal(18, snapshot.OtherCountries.Count);
+        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "BYZ");
+        Assert.Contains(snapshot.OtherCountries, c => c.Tag == "SCO");
         Assert.All(snapshot.OtherCountries, c => Assert.True(c.LocationCount > 0));
         Assert.Equal(["TLE"], snapshot.OtherCountries.Where(c => c.AtWar).Select(c => c.Tag));
         Assert.Equal(["CAS", "TLE"], snapshot.OtherCountries.Where(c => c.Rival).Select(c => c.Tag).Order());

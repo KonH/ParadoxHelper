@@ -27,6 +27,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
                 "Reference save is a Git LFS pointer. Run 'git lfs pull', then rebuild.");
             Directory.CreateDirectory(Path.Combine(game, "logs"));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "game_events.log"), Path.Combine(game, "logs", "game.log"));
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Logs", "debug_state_transitions.log"), Path.Combine(game, "logs", "debug.log"));
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
