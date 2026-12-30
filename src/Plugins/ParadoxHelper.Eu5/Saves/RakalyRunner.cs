@@ -31,6 +31,8 @@ public sealed class RakalyRunner
         };
         startInfo.ArgumentList.Add("melt");
         startInfo.ArgumentList.Add("--to-stdout");
+        // Without --retain rakaly drops metadata.ironman, the only sign of an ironman save.
+        startInfo.ArgumentList.Add("--retain");
         startInfo.ArgumentList.Add("--format");
         startInfo.ArgumentList.Add("eu5");
         startInfo.ArgumentList.Add("-u");

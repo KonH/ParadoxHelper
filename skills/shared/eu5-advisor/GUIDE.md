@@ -8,7 +8,7 @@ EU5 1.4.x only. No EU4 0–3 stability, no estate influence, no AI country displ
 
 1. Call `eu5_get_status` first. Always returned: `processRunning`, `phase`, `rakalyPresent`. Use `get_server_status` only if game tools are missing (`loadedPlugins` / `failedPlugins`).
 2. If **`snapshotError`** is set, tell the player that text as the reason the save cannot be read. Do **not** guess, and do not call other snapshot tools until they save or fix rakaly. `dataAge` and `ironman` are omitted in that case.
-3. Otherwise state **`dataAge.inGameDate`**, **`saveName`**, and **`ageSeconds`**. `ironman` is omitted when unknown.
+3. Otherwise state **`dataAge.inGameDate`**, **`saveName`**, and **`ageSeconds`**. `ironman` is `true` or `false`; when it is omitted, the state is unknown: do not assume either.
 4. Ask the player to **save and retry** when `ageSeconds` is many hours of wall time while they were playing, they describe events after `inGameDate`, or the gap is about a year of game time. Do not invent what happened since.
 5. **Ironman** (when `true`): advice only. No console, no file edits.
 

@@ -32,11 +32,11 @@ Parameters: none. Check process state, phase from `debug.log`, bundled rakaly av
 {"processRunning":false,"phase":"NoGame","rakalyPresent":true,"snapshotError":"No EU5 saves found. Create a manual save or enable autosaves in EU5."}
 ```
 
-`ironman` is omitted when the save does not confirm it (`null` / unknown).
+`ironman` is `true` or `false` from the save metadata; it is omitted when there is no readable save or the save has no metadata block.
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 3: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 4: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
 {"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}

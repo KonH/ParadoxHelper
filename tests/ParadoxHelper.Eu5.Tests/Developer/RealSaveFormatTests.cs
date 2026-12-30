@@ -62,6 +62,7 @@ public sealed class RealSaveFormatTests(ITestOutputHelper output) : IDisposable
             output.WriteLine($"{save.FileName}: {snapshot.Metadata.GameVersion} {snapshot.Metadata.Date} {snapshot.Player.Tag}, {problems.Count} format problems");
             if (string.IsNullOrWhiteSpace(snapshot.Metadata.GameVersion)) failures.Add($"{save.FileName}: no game version");
             if (string.IsNullOrWhiteSpace(snapshot.Player.Tag)) failures.Add($"{save.FileName}: no player tag");
+            if (snapshot.Metadata.Ironman is null) failures.Add($"{save.FileName}: ironman unknown");
             if (snapshot.OtherCountries.Count == 0) failures.Add($"{save.FileName}: no other countries");
         }
 
