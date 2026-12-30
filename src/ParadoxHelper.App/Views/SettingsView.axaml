@@ -52,9 +52,9 @@
             <StackPanel Spacing="8" Margin="0,12,0,0">
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
               <TextBlock Text="{Binding Description}" Opacity="0.7" TextWrapping="Wrap" />
-              <Button x:Name="InstallExternalAgentButton" Content="{Binding ButtonText}" Command="{Binding InstallCommand}" />
               <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <SelectableTextBlock Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <Button x:Name="InstallExternalAgentButton" Content="{Binding ButtonText}" Command="{Binding InstallCommand}" />
             </StackPanel>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
