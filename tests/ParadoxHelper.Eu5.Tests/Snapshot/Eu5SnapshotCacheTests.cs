@@ -202,7 +202,8 @@ public sealed class Eu5SnapshotCacheTests
         Directory.CreateDirectory(dir.Cache);
         foreach (var name in new[] { "kept.json", "kept.world", "orphan.world", "fresh.world" })
             File.WriteAllText(Path.Combine(dir.Cache, name), "{}");
-        File.SetLastWriteTimeUtc(Path.Combine(dir.Cache, "orphan.world"), DateTime.UtcNow.AddHours(-2));
+        foreach (var name in new[] { "kept.world", "orphan.world" })
+            File.SetLastWriteTimeUtc(Path.Combine(dir.Cache, name), DateTime.UtcNow.AddHours(-2));
 
         new Eu5SnapshotCache(dir.Cache).Prune();
 

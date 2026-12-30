@@ -153,7 +153,7 @@ Cached next to the snapshot, for analysis in C# only.
 - Locations of direct and indirect subjects count in full. The game text says "at a reduced rate", but lower weights fit the saves worse.
 - Subjects themselves have no points, whatever land they hold.
 
-Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. In older Novgorod autosaves 84% or more of the countries match and the worst miss is 10. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
+Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 77, 74 of 77 and 63 of 75 in the last three 1.4.7 Novgorod saves, where the other countries differ by 1 to 3 points. Over all 17 checked saves (1.4.6, 1.4.7, 1.4.10) at least 84% of the countries match and the worst miss is 10. The game probably refreshes points less often than ownership and tax. `RealGreatPowerTests` (developer) repeats this check.
 
 ## Intentionally omitted
 

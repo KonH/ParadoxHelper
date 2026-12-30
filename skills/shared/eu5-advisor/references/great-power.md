@@ -19,7 +19,7 @@ Rules below come from the installed game files and were checked against saves of
 | `areas.warnings` | Repeat each one in the answer, in your own words |
 | `areas.counted[]` | Areas that give points now. `spare` = locations that can be lost before all the area's points go; `spareWithoutSubjects` = the same without land of subjects, negative = counts only because of them |
 | `areas.candidates[]` | Ranked by points per missing location, only in regions where the country already holds land. `missing` = own locations to add; `missingIfSubjectsCount` = the same if land of subjects (`heldBySubjects`) counts in full. `holders[].relation`: `ally`, `rival`, `atWar`, `subject`, `overlord`, `unowned`; `overlordTag` = overlord of the holder, may join a war |
-| `areas.fewestLocationsRoute`, `regionalPowerRoute` | Fewest **locations**, not the easiest or fastest way. Omitted when already reached, or when `pointsWithAllCandidates` is below the threshold: then the regions in reach are not enough |
+| `areas.fewestLocationsRoute`, `regionalPowerRoute` | Fewest **locations**, not the easiest or fastest way. Omitted when already reached, or when `pointsWithAllCandidates` is below the threshold: then the regions where the country or its subjects hold land are not enough; other regions were not checked |
 
 The gap to the threshold and the gap to the weakest great power are different numbers. The threshold decides. Without `areas` it is unknown.
 
@@ -27,7 +27,7 @@ The gap to the threshold and the gap to the weakest great power are different nu
 
 - **Not a great power:** the gap in points, then two or three candidate areas with `missing` and holders. Give the route with its holders, and say that it is the shortest, not the easiest. Name the regional power milestone when it comes first.
 - **Already a great power:** the margin first, then counted areas with a low `spare` and high `points`, then the cheapest candidates to widen the margin.
-- Land of own subjects: annexation only works for some types. Check `subjectType` in `eu5_get_diplomacy`; marches, tributaries, tusi, samanta, colonial nations, trade companies and HRE or Hanseatic members cannot be annexed.
+- Land of own subjects: annexation only works for some types. Check `subjectType` in `eu5_get_diplomacy`; these cannot be annexed: `colonial_nation`, `familial_governor`, `hanseatic_member`, `imperial_free_city`, `march`, `pradhana_maha_samanta`, `samanta`, `state_bank`, `trade_company`, `tributary`, `tusi`. Subjects of subjects are not listed there, so their type is unknown. A route that needs such land may be out of reach: say so.
 - Do not propose land of an ally or overlord without saying what it costs.
 - Development raises the points of an area below 20, but points are relative to the world, so the gain is not guaranteed.
 - Losing an area removes all its points at once. When the game takes the status away after that is not known: watch the in-game alert.
