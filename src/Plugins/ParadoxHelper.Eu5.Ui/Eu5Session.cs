@@ -82,6 +82,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private string? error;
     [ObservableProperty] private string? copyErrorStatus;
     [ObservableProperty] private string? stateError;
+    [ObservableProperty] private string? watcherError;
     [ObservableProperty] private string? agentError;
     [ObservableProperty] private string? comparisonError;
     [ObservableProperty] private string? eventsError;
@@ -97,12 +98,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     public Eu5UiStateStore Store => store;
     public bool HasError => Error is not null;
     public bool HasCopyErrorStatus => !string.IsNullOrEmpty(CopyErrorStatus);
-    public bool HasVisibleError => HasError || HasStateError || HasAgentError;
+    public bool HasVisibleError => HasError || HasStateError || HasWatcherError || HasAgentError;
     public bool HasStateError => StateError is not null;
+    public bool HasWatcherError => WatcherError is not null;
     public bool HasAgentError => AgentError is not null;
     public string VisibleErrorText => string.Join(
         Environment.NewLine,
-        new[] { Error, StateError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        new[] { Error, StateError, WatcherError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
     public bool HasComparisonError => ComparisonError is not null;
     public bool HasEventsError => EventsError is not null;
     public bool HasIronmanText => !string.IsNullOrEmpty(IronmanText);
@@ -122,6 +124,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     partial void OnStateErrorChanged(string? value)
     {
         OnPropertyChanged(nameof(HasStateError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
+    partial void OnWatcherErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasWatcherError));
         OnPropertyChanged(nameof(HasVisibleError));
         OnPropertyChanged(nameof(VisibleErrorText));
     }
@@ -180,6 +189,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         if (watcher is not null)
         {
             watcher.SaveReady -= OnSaveReady;
+            watcher.Error -= OnWatcherError;
             watcher.Dispose();
         }
     }
@@ -242,16 +252,27 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             if (!Directory.Exists(saveGamesDirectory)) return;
             watcher = new Eu5SaveWatcher(saveGamesDirectory);
             watcher.SaveReady += OnSaveReady;
+            watcher.Error += OnWatcherError;
             WatcherStarts++;
         }
         catch (Exception exception)
         {
-            StateError = string.IsNullOrEmpty(StateError) ? exception.Message : StateError;
+            ShowWatcherError(exception);
         }
     }
 
     private void OnSaveReady(object? sender, Eu5SaveInfo save) =>
-        Dispatcher.UIThread.Post(() => _ = RefreshAsync());
+        Dispatcher.UIThread.Post(() =>
+        {
+            WatcherError = null;
+            _ = RefreshAsync();
+        });
+
+    private void OnWatcherError(object? sender, ErrorEventArgs args) =>
+        Dispatcher.UIThread.Post(() => ShowWatcherError(args.GetException()));
+
+    private void ShowWatcherError(Exception exception) =>
+        WatcherError = $"New saves may not load automatically, use Refresh. Save folder watcher failed: {exception.Message}";
 
     private async Task RefreshCoreAsync()
     {

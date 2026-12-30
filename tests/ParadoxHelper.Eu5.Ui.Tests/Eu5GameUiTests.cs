@@ -277,6 +277,46 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task NewSaveIsLoadedWithoutRefresh()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save("first.eu5", 1);
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), Options(fixture));
+        ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Assert.Contains("first.eu5", session.DataAge);
+        fixture.Save("second.eu5");
+        await WaitUntil(() => session.DataAge.Contains("second.eu5"), TimeSpan.FromSeconds(10));
+        await session.RefreshTask;
+    }
+
+    [AvaloniaFact]
+    public async Task WatcherFailureIsShownNextToOtherErrors()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var watched = Path.Combine(fixture.Root, "watched");
+        Directory.CreateDirectory(watched);
+        var state = Path.Combine(fixture.Root, "ui-state.json");
+        File.WriteAllText(state, "{not json");
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, new RecordingContext(), new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(state),
+            SaveGamesDirectory = watched
+        });
+        var main = (Eu5MainView)ui.CreateMainView(fixture.Plugin, new RecordingContext());
+        await session.RefreshTask;
+        Directory.Delete(watched);
+        var error = main.FindControl<TextBlock>("WatcherErrorText")!;
+        await WaitUntil(() => error.IsVisible, TimeSpan.FromSeconds(10));
+        Assert.Contains("use Refresh", error.Text);
+        Assert.Contains(state, session.VisibleErrorText);
+        Assert.Contains(error.Text!, session.VisibleErrorText);
+    }
+
+    [AvaloniaFact]
     public async Task PassedChecksAreStruckThrough()
     {
         using var fixture = new UiFixture();
