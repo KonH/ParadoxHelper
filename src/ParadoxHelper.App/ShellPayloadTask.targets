@@ -45,10 +45,8 @@
             {
                 if (!identical(source, hostSource))
                 {
-                    if (name.StartsWith("System.", comparison) || name.StartsWith("Microsoft.", comparison) ||
-                        name.Equals("mscorlib.dll", comparison) || name.Equals("netstandard.dll", comparison))
-                        continue;
-                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content.");
+                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content. " +
+                        "Reference the package version that MCP resolves from ParadoxHelper.App.csproj.");
                     return false;
                 }
                 continue;

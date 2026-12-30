@@ -33,6 +33,8 @@ tests/
 
 App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin output ship in one folder (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
 
+The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build; fix it by referencing the MCP version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
+
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
 
 `AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). The value must be an absolute path: a relative or blank value fails loudly, because the App and the MCP server start from different working directories and would otherwise use different data folders. This directory contains user plugins and `cache/eu5/`; it does not change game save or log locations.
@@ -62,7 +64,7 @@ The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns 
 ## Tests
 
 - Unit tests: default; no category.
-- `Category=Integration`: real boundaries without machine data: the committed reference save through bundled rakaly, the snapshot service, the MCP server process, committed log fixtures, publish payload. Runs in CI.
+- `Category=Integration`: real boundaries without machine data: the committed reference save through bundled rakaly, the snapshot service, the MCP server process, committed log fixtures, publish payload, the release zip started without an installed .NET. Runs in CI.
 - `Category=Developer`: reads every save in this machine's EU5 save folder, compares its key structure with the reference save (see [eu5-save-format.md](eu5-save-format.md#test-saves)) and extracts a snapshot. Not in CI.
 
 Tests outside `Category=Developer` must not depend on local machine data.
