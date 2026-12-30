@@ -363,10 +363,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             null => "Ironman unknown"
         };
         RefreshAgeText();
-        unavailable = DashboardMetrics.Concat(Eu5Rules.Health.Select(rule => rule.Metric))
-            .Concat(Goals.SelectMany(goal => goal.Checks).Select(check => check.Metric))
-            .Distinct()
-            .ToDictionary(id => id, id => Eu5Metrics.UnavailableReason(id, loaded.Save.Snapshot));
+        unavailable = Eu5Metrics.All.ToDictionary(m => m.Id, m => Eu5Metrics.UnavailableReason(m.Id, loaded.Save.Snapshot));
         Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics[id], unavailable[id])));
         var wars = loaded.Save.Snapshot.Wars.Select(war =>
             new WarRow($"{war.Name} · {war.OriginalAttackerTag} vs {war.OriginalDefenderTag}")).ToArray();

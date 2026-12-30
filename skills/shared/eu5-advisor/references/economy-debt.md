@@ -11,7 +11,7 @@ Wiki: [Economy](https://eu5.paradoxwikis.com/Economy); [Patch 1.4](https://eu5.p
 | `treasury`, `income`, `expenses` | `eu5_get_finances` (`data` = `Player.Finances`) |
 | `incomeBreakdown[]` (`name`, `amount`) | last-month tax/tariff/trade keys; **non-exhaustive** |
 | `maintenanceBreakdown[]` | partial vs `expenses` |
-| `debt`, `loanCount`, `inflation` | |
+| `debt`, `loanCount`, `inflation` | `debt` 0 = no loans |
 | `foodPrice`, `goods[]` (`name`,`price`,`supply`,`demand`), `producedGoods[]` | `eu5_get_market`; `data` always present, market fields omitted if no capital join |
 
 If a key is omitted, say **missing**, not 0. `loanCount` is not on compare-saves.

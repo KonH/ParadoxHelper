@@ -12,14 +12,14 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 | `income` | `Finances.Income` (last month) | missing |
 | `expenses` | `Finances.Expenses` (last month) | missing |
 | `balance` | `income − expenses` | either is missing |
-| `debt` | `Finances.Debt` (sum of the player loans, 0 without loans) | never |
+| `debt` | `Finances.Debt` (sum of the player loans, 0 without loans) | the save has no loan database |
 | `loanCount` | `Finances.LoanCount` | never |
 | `inflation` | `Finances.Inflation` | missing |
 | `stability` | `Stability` (−100…+100, not EU4 0–3) | missing |
 | `prestige` | `Prestige` | missing |
 | `governmentPower` | `Government.GovernmentPower` (meaning depends on government type) | missing |
 | `manpower` / `maxManpower` | `Military.Manpower` / `MaxManpower` (save units) | missing |
-| `manpowerRatio` | `manpower / maxManpower` | either is missing or `maxManpower ≤ 0`: the country has no manpower capacity yet |
+| `manpowerRatio` | `manpower / maxManpower` | either is missing (data unknown), or `maxManpower ≤ 0` (no manpower capacity) |
 | `sailors` / `maxSailors` | `Military.Sailors` / `MaxSailors` | missing |
 | `expectedArmySize` / `expectedNavySize` | `Military.ExpectedArmySize` / `ExpectedNavySize` | missing |
 | `warExhaustion` | `Military.WarExhaustion` | missing |
@@ -40,7 +40,7 @@ Save comparison (`Eu5SaveComparison`, used by the Save diff view and `eu5_compar
 
 - A rule states the **healthy or desired** condition `metric comparison value`. `comparison` is one of `lt`, `le`, `gt`, `ge`, `eq` (lowercase).
 - Evaluation: **Passed** when the condition holds, **Failed** when it does not, **Unknown** when the metric is `null`.
-- When a metric is unknown for a reason the save shows, `Eu5Metrics.UnavailableReason` names it: the dashboard prints it next to the dash and the goal or health tip starts with "Not checked: …". The only case is `manpowerRatio` with `maxManpower = 0`.
+- `Eu5Metrics.UnavailableReason` explains every `null` metric: which input is missing from the save, that `maxManpower` is 0 or negative, that the save has no loan data, or that no estate has a recorded satisfaction. The dashboard prints it next to the dash and the goal or health tip starts with "Not checked: …".
 - Goal checks have no `severity`; their `title` names the target ("Treasury is not negative"). Health rules require `severity` (`info`, `warning`, `critical`); their `title` names the problem raised when the rule fails ("Monthly balance is negative").
 - Loading fails with `InvalidDataException` on an unknown metric, comparison or severity, a duplicate id (goal ids and check ids are unique per file), a missing or unknown field, a non-number value or a goal without checks.
 

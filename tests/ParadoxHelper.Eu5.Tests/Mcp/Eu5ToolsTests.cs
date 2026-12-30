@@ -41,6 +41,32 @@ public sealed class Eu5ToolsTests
         Assert.DoesNotContain(":null", json);
     }
 
+    [Fact]
+    public void MilitaryToolReturnsOmittedZerosAndOmitsUnknownValues()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save();
+        var sparse = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Snapshot", "Fixtures", "monarchy_player.eu5"));
+        fixture.MeltOverride = _ => new StringReader(sparse);
+        var tools = new Eu5Tools(fixture.Plugin);
+
+        using (var doc = JsonDocument.Parse(tools.GetMilitary()))
+        {
+            var data = doc.RootElement.GetProperty("data");
+            foreach (var name in new[] { "manpower", "maxManpower", "warExhaustion" })
+                Assert.Equal(0, data.GetProperty(name).GetDouble());
+        }
+
+        fixture.Save("newer.eu5", daysAgo: -1);
+        fixture.MeltOverride = _ => new StringReader(sparse.Replace("currency_data=", "unused="));
+        using (var doc = JsonDocument.Parse(tools.GetMilitary()))
+        {
+            var data = doc.RootElement.GetProperty("data");
+            foreach (var name in new[] { "manpower", "maxManpower", "warExhaustion" })
+                Assert.False(data.TryGetProperty(name, out _));
+        }
+    }
+
     public static TheoryData<string, string> SectionTools
     {
         get

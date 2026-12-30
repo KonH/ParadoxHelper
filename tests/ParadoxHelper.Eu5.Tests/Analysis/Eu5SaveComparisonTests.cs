@@ -37,6 +37,21 @@ public sealed class Eu5SaveComparisonTests
     }
 
     [Fact]
+    public void ComparesValuesTheGameLeftOutAsZero()
+    {
+        using var fixture = new RuntimeFixture();
+        fixture.Save("previous.eu5", daysAgo: 1);
+        fixture.Save();
+        var cleared = fixture.Text.Replace("war_exhaustion=0.09", "").Replace("borrower=2020", "borrower=3");
+        fixture.MeltOverride = path => new StringReader(path.EndsWith("latest.eu5") ? cleared : fixture.Text);
+
+        var result = Eu5SaveComparison.Compare(fixture.Service, null, null);
+
+        Assert.Contains(new Eu5MetricChange("warExhaustion", 0.09, 0), result.Metrics);
+        Assert.Contains(new Eu5MetricChange("debt", 12.5, 0), result.Metrics);
+    }
+
+    [Fact]
     public void OmitsMetricsMissingOnEitherSideAndRejectsOtherPlaythroughs()
     {
         using var fixture = new RuntimeFixture();

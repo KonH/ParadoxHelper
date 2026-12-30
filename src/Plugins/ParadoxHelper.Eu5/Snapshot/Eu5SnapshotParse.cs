@@ -60,19 +60,22 @@ internal sealed class Eu5SnapshotParse
         _reader.ReadObject(onMember, onUnkeyedScalar, onUnkeyedObject);
     }
 
-    public void ReadDatabase(Action<int, ClausewitzNode> onEntry) =>
+    /// <summary>Returns whether the manager has a written <c>database</c> block.</summary>
+    public bool ReadDatabase(Action<int, ClausewitzNode> onEntry) =>
         ReadDatabaseEntries(id => onEntry(id, Value()));
 
-    public void ReadDatabaseEntries(Action<int> onEntry)
+    public bool ReadDatabaseEntries(Action<int> onEntry)
     {
+        var found = false;
         ReadObject(key =>
         {
-            if (key != "database")
+            if (key != "database" || IsNone())
             {
                 Skip();
                 return;
             }
 
+            found = true;
             ReadObject(idText =>
             {
                 if (IsNone())
@@ -84,6 +87,7 @@ internal sealed class Eu5SnapshotParse
                 onEntry(ParseInt(idText));
             });
         });
+        return found;
     }
 
     public string ReadScalar()
@@ -209,8 +213,8 @@ internal static class Eu5Nodes
     }
 
     /// <summary>
-    /// For numbers the game writes only when they are not zero (currency_data, economy): in a written block,
-    /// a missing key is 0. See docs/eu5-save-format.md for the evidence.
+    /// For numbers the game writes only when they are not zero: in a written block, a missing key is 0.
+    /// See docs/eu5-save-format.md for the evidence.
     /// </summary>
     public static double NonZeroDouble(this ClausewitzNode node, string key, Eu5SnapshotParse parse) =>
         node.OptDouble(key, parse) ?? 0;

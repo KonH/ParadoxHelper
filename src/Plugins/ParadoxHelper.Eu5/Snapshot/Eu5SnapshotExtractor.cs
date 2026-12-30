@@ -24,7 +24,7 @@ public sealed class Eu5SnapshotExtractor
                     ReadIronman(parse, state);
                     break;
                 case "loan_manager":
-                    parse.ReadDatabase((_, node) =>
+                    state.HasLoanDatabase = parse.ReadDatabase((_, node) =>
                     {
                         var borrower = node.OptInt("borrower", parse)
                             ?? throw parse.Error("loan is missing borrower");
@@ -264,15 +264,23 @@ public sealed class Eu5SnapshotExtractor
             switch (key)
             {
                 case "currency_data":
-                    ReadCurrency(parse.Value(), parse, country);
+                    if (parse.IsNone())
+                    {
+                        parse.Skip();
+                    }
+                    else
+                    {
+                        ReadCurrency(parse.Value(), parse, country);
+                    }
+
                     break;
                 case "government":
                     ReadGovernment(parse, country);
                     break;
                 case "economy":
                     var economy = parse.Value();
-                    country.Income = economy.NonZeroDouble("income", parse);
-                    country.Expense = economy.NonZeroDouble("expense", parse);
+                    country.Income = economy.OptDouble("income", parse);
+                    country.Expense = economy.OptDouble("expense", parse);
                     break;
                 case "primary_culture":
                     country.CultureId = parse.ReadInt();
@@ -334,15 +342,29 @@ public sealed class Eu5SnapshotExtractor
                     break;
             }
         });
+
+        // The game leaves out a zero maximum; without currency_data the record is incomplete, so it stays unknown.
+        if (country.HasCurrency)
+        {
+            country.MaxManpower ??= 0;
+            country.MaxSailors ??= 0;
+        }
+
         return country;
     }
 
     private static void ReadCurrency(ClausewitzNode node, Eu5SnapshotParse parse, CountryDraft country)
     {
-        country.Gold = node.NonZeroDouble("gold", parse);
+        if (node.Kind != ClausewitzNodeKind.Object)
+        {
+            throw parse.Error($"Expected object for 'currency_data', got {node.Kind}");
+        }
+
+        country.HasCurrency = true;
+        country.Gold = node.OptDouble("gold", parse);
         country.Manpower = node.NonZeroDouble("manpower", parse);
         country.Sailors = node.NonZeroDouble("sailors", parse);
-        country.Stability = node.NonZeroDouble("stability", parse);
+        country.Stability = node.OptDouble("stability", parse);
         country.Prestige = node.NonZeroDouble("prestige", parse);
         country.GovernmentPower = node.NonZeroDouble("government_power", parse);
         country.WarExhaustion = node.NonZeroDouble("war_exhaustion", parse);
@@ -743,7 +765,7 @@ public sealed class Eu5SnapshotExtractor
                 playerCountry.Gold,
                 playerCountry.Income,
                 playerCountry.Expense,
-                debt,
+                state.HasLoanDatabase ? debt : null,
                 playerCountry.Inflation),
             new Eu5Military(
                 playerCountry.UnitCount,
@@ -934,6 +956,7 @@ public sealed class Eu5SnapshotExtractor
         public Dictionary<int, string> Cultures { get; } = new();
         public Dictionary<int, string> Religions { get; } = new();
         public Dictionary<int, (string? First, string? Last)> Characters { get; } = new();
+        public bool HasLoanDatabase { get; set; }
         public List<(int Borrower, double Amount)> Loans { get; } = [];
         public List<EstateDraft> Estates { get; } = [];
         public Dictionary<int, CountryDraft> Countries { get; } = new();
@@ -949,12 +972,12 @@ public sealed class Eu5SnapshotExtractor
     {
         public int Id { get; set; }
         public string CountryType { get; set; } = "";
+        public bool HasCurrency { get; set; }
         public double? Gold { get; set; }
         public double? Manpower { get; set; }
-        // max_manpower and max_sailors are left out by the game when zero.
-        public double MaxManpower { get; set; }
+        public double? MaxManpower { get; set; }
         public double? Sailors { get; set; }
-        public double MaxSailors { get; set; }
+        public double? MaxSailors { get; set; }
         public double? Stability { get; set; }
         public double? Prestige { get; set; }
         public double? GovernmentPower { get; set; }

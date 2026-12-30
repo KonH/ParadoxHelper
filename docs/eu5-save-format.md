@@ -19,21 +19,29 @@ Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 3).
 
 ## Values the game leaves out
 
-EU5 does not write a number that is zero in the places below. Inside a written block a missing key is therefore 0; without the block the value stays unknown (`null`).
+EU5 does not write a number that is zero in the places below, so a missing key there is read as 0.
 
-| Snapshot field | Save path |
-|---|---|
-| every `currency_data` value (`Treasury`, `Inflation`, `Stability`, `Prestige`, `GovernmentPower`, `Manpower`, `Sailors`, `WarExhaustion`) | `currency_data.*` |
-| `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` |
-| `Military.MaxManpower` / `MaxSailors` | `max_manpower` / `max_sailors` (country field) |
-| market good `Supply` / `Demand` | `goods.<good>.supply` / `demand` |
+| Snapshot field | Save path | Read as 0 only when |
+|---|---|---|
+| `Inflation`, `Prestige`, `GovernmentPower`, `Manpower`, `Sailors`, `WarExhaustion` | `currency_data.*` | `currency_data` is a written block |
+| `Military.MaxManpower` / `MaxSailors` | `max_manpower` / `max_sailors` (country field) | `currency_data` is a written block |
+| market good `Supply` / `Demand` | `goods.<good>.supply` / `demand` | the good has a `price` (other goods are skipped) |
 
-Evidence, from 16 Novgorod saves (1370.5.30–1530.4.1, not ironman) and one Pisa ironman save (1337.4.1), 1.4.x:
+Without `currency_data`, or with `currency_data=none`, these country values stay unknown (`null`); a written maximum is still kept. Any other non-block `currency_data` throws.
 
-- None of these keys is ever written as `0`, among tens of thousands of values each, while many countries lack them. `war_exhaustion` is present for 9 of 2354 countries in 1337, and the Novgorod player has it in some saves and not in others.
-- `max_manpower` is about 60 months of `monthly_manpower`. Every country with locations and a positive monthly gain has it; a country with locations but without it has no gain, and its stored manpower usually stays unchanged from save to save. The same holds for sailors. Manpower comes from buildings and advances, so most countries have none in 1337.
+Evidence, from 16 Novgorod saves (1370.5.30–1530.4.1, not ironman) and one Pisa ironman save (1337.4.1), 1.4.6–1.4.10, 42,716 country records:
 
-This is not a general rule. `expected_army_size`, estate `satisfaction` and `wealth_impact` are written as explicit zeros, so a missing key there stays unknown, as does `last_months_population`.
+- None of these keys is ever written as `0`, among thousands of values each, while countries lack them. `war_exhaustion` is present for 9 of 2354 countries in 1337, and the Novgorod player has it in some saves and not in others.
+- Each of these `currency_data` keys disappears and reappears for the same country between saves; its median before disappearing is below the overall median (prestige 3.3 vs 19.1, government power 5.3 vs 100).
+- `max_manpower` is about 60 months of gross income, `last_month_manpower_income` (within 2% in 4499 of 4606 cases; 1530 Novgorod: 20.43 vs 0.342). `monthly_manpower` is net and can be negative (−1.51 there). Every country with locations, and every `army` or `building` country, that has gross income has `max_manpower`. Only `location` countries that have lost all their locations keep an income without it. A country with locations but without the maximum has no income, and its stored manpower usually stays unchanged from save to save. The same holds for sailors. Manpower comes from buildings and advances, so most countries have none in 1337.
+- A good's `supply` is missing exactly when its `supplied` breakdown is missing, and `demand` exactly when `demanded` is (checked in the 1337 and 1407 saves).
+
+Other missing keys stay unknown:
+
+- `currency_data.gold` and `stability` are present in every record, so there is no evidence for their omission.
+- `economy.income` and `economy.expense` are sometimes missing although the country records a positive income part or maintenance (in 1337, CYA has maintenance but no `expense`, LIN has `last_months_subject_tax` but no `income`).
+- `expected_army_size`, estate `satisfaction` and `wealth_impact` are written as explicit zeros.
+- `last_months_population` is missing for some countries with locations.
 
 ## Player country (`countries.database.<id>`)
 
@@ -53,7 +61,7 @@ Grouped as `Government`, `Finances`, `Military` plus identity fields.
 | `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` | Last-month totals. |
 | `Finances.IncomeBreakdown` | `last_months_tax_income`, `last_months_tariff_income`, `last_months_subject_tax`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue` | Non-exhaustive. |
 | `Finances.MaintenanceBreakdown` | `last_month_maintenance` | Partial vs `expense` (sample ~800 of 939). |
-| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
+| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. `Debt` is `null` when `loan_manager.database` is absent or `none`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
 | `Finances.Inflation` | `currency_data.inflation` | |
 | `Stability` / `Prestige` | `currency_data.stability` / `prestige` | Stability is not EU4 0–3 (sample ~28.95). |
 | `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Save units, not raw headcount (sample ~1.40 / 20.43). Same for sailors. |
@@ -117,7 +125,7 @@ Only wars where the player is an **Active** participant are kept. The sample pla
 | `CenterLocationId` | `center` | |
 | `FoodPrice` | `price` | Sits with the `food*` keys; food price, not a generic market price. |
 | `Population` | `population` | |
-| `Goods` | `goods.<good>.price` / `supply` / `demand` | Per-good prices. `history` and other sub-objects skipped. |
+| `Goods` | `goods.<good>.price` / `supply` / `demand` | Per-good prices; a missing `supply` or `demand` is 0. `history` and other sub-objects skipped. |
 
 ## Other countries
 
