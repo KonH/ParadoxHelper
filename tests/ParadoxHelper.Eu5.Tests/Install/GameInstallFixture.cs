@@ -18,6 +18,9 @@ public sealed class GameInstallFixture : IDisposable
         Copy("definitions.txt", Install.DefinitionsPath);
         Copy("default.map", Install.DefaultMapPath);
         Copy("00_defines.txt", Install.DefinesPath);
+        var scripts = Path.Combine(AppContext.BaseDirectory, "Install", "Fixtures", "game");
+        foreach (var file in Directory.EnumerateFiles(scripts, "*", SearchOption.AllDirectories))
+            Copy(Path.GetRelativePath(Path.GetDirectoryName(scripts)!, file), Path.Combine(Install.Root, "game", Path.GetRelativePath(scripts, file)));
         WriteExecutable(CodeHash);
     }
 

@@ -7,6 +7,7 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
     private readonly Lock gate = new();
     private (string Stamp, Eu5MapCatalog Value)? map;
     private (string Stamp, Eu5MapBorders Value)? borders;
+    private (string Stamp, Eu5LevyRules Value)? levyRules;
     private (string Stamp, bool Value)? build;
 
     public Eu5Install Locate() => locator.Locate();
@@ -31,6 +32,17 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
             if (borders?.Stamp != stamp)
                 borders = (stamp, Eu5MapBorders.Read(install, GetMap(install)));
             return borders.Value.Value;
+        }
+    }
+
+    public Eu5LevyRules GetLevyRules(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([install.ScriptValuesPath, ..Eu5LevyRules.Files(install).Select(file => file.FullName)]);
+            if (levyRules?.Stamp != stamp)
+                levyRules = (stamp, Eu5LevyRules.Read(install));
+            return levyRules.Value.Value;
         }
     }
 

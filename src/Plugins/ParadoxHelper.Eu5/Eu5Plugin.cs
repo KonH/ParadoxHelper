@@ -20,11 +20,10 @@ public sealed class Eu5Plugin : IGamePlugin, IConfigurablePlugin
     private Eu5Plugin(RakalyRunner rakaly) : this(new Eu5SnapshotService(melt: rakaly.Melt), rakaly: rakaly) { }
 
     public Eu5Plugin(Eu5SnapshotService snapshots, string? logsDirectory = null,
-        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null, Eu5GameFiles? gameFiles = null)
+        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null)
     {
         Snapshots = snapshots;
         Rakaly = rakaly ?? new RakalyRunner();
-        GameFiles = gameFiles ?? new Eu5GameFiles();
         this.logsDirectory = logsDirectory ?? Eu5LogsPaths.LogsDirectory;
         this.processDetector = processDetector ?? new Eu5ProcessDetector();
         gameState = new Eu5GameStateReader(this.processDetector, Path.Combine(this.logsDirectory, "debug.log"));
@@ -49,7 +48,7 @@ public sealed class Eu5Plugin : IGamePlugin, IConfigurablePlugin
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     public Eu5SnapshotService Snapshots { get; }
     public RakalyRunner Rakaly { get; }
-    public Eu5GameFiles GameFiles { get; }
+    public Eu5GameFiles GameFiles => Snapshots.GameFiles;
     public IReadOnlyList<PluginSettingDefinition> Settings { get; } =
     [
         new(Eu5InstallLocator.SettingKey, "EU5 install folder",

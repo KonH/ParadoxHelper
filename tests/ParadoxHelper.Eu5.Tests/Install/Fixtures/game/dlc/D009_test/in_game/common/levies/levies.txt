@@ -1,0 +1,8 @@
+levy_camels = {
+	size = 0.07
+	allowed_pop_type = tribesmen
+	allowed_culture = desert_people
+	country_allow = { has_dlc = "d009_test" }
+	allow = { has_dlc = "d009_test" }
+	unit = a_camels
+}

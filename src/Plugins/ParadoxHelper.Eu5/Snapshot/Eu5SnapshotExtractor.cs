@@ -2,9 +2,9 @@ using ParadoxHelper.Eu5.Clausewitz;
 
 namespace ParadoxHelper.Eu5.Snapshot;
 
-public sealed class Eu5SnapshotExtractor
+public sealed partial class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 5;
+    public const int SchemaVersion = 6;
 
     public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
 
@@ -76,6 +76,15 @@ public sealed class Eu5SnapshotExtractor
                 case "war_manager":
                     ReadWars(parse, state);
                     break;
+                case "population":
+                    ReadPops(parse, state);
+                    break;
+                case "subunit_manager":
+                    ReadRegiments(parse, state);
+                    break;
+                case "provinces":
+                    ReadLevyRecovery(parse, state);
+                    break;
                 case "locations":
                     ReadLocations(parse, state);
                     break;
@@ -132,6 +141,9 @@ public sealed class Eu5SnapshotExtractor
                     break;
                 case "flag":
                     parse.Skip();
+                    break;
+                case "enabled_dlcs":
+                    parse.ReadObject(_ => parse.Skip(), state.EnabledDlcs.Add);
                     break;
                 case "code_version_info":
                     if (parse.Value().TryGet("game_code_info", out var code))
@@ -264,7 +276,7 @@ public sealed class Eu5SnapshotExtractor
                         }
 
                         var id = parse.ParseInt(idText);
-                        state.Countries[id] = ReadCountry(parse, id);
+                        state.Countries[id] = ReadCountry(parse, state, id);
                     });
                     break;
                 default:
@@ -274,7 +286,7 @@ public sealed class Eu5SnapshotExtractor
         });
     }
 
-    private static CountryDraft ReadCountry(Eu5SnapshotParse parse, int id)
+    private static CountryDraft ReadCountry(Eu5SnapshotParse parse, State state, int id)
     {
         var country = new CountryDraft { Id = id };
         parse.ReadObject(key =>
@@ -293,7 +305,7 @@ public sealed class Eu5SnapshotExtractor
 
                     break;
                 case "government":
-                    ReadGovernment(parse, country);
+                    ReadGovernment(parse, state, country);
                     break;
                 case "economy":
                     var economy = parse.Value();
@@ -303,14 +315,31 @@ public sealed class Eu5SnapshotExtractor
                 case "primary_culture":
                     country.CultureId = parse.ReadInt();
                     break;
+                case "accepted_cultures":
+                    parse.ReadObject(_ => parse.Skip(), culture => country.AcceptedCultures.Add(parse.ParseInt(culture)));
+                    break;
                 case "primary_religion":
                     country.ReligionId = parse.ReadInt();
+                    break;
+                case "researched_advances":
+                    parse.ReadObject(advance =>
+                    {
+                        parse.Skip();
+                        country.LevySources.Add(state.LevySource("advances/" + advance));
+                    });
+                    break;
+                case "timed_modifiers":
+                    if (parse.Value().TryGet("timed_modifiers", out var modifiers))
+                    {
+                        ReadTimedModifiers(modifiers, parse, country);
+                    }
+
                     break;
                 case "capital":
                     country.Capital = parse.ReadInt();
                     break;
                 case "last_months_population":
-                    country.Population = parse.ReadDouble();
+                    country.Population = People(parse.ReadDouble());
                     break;
                 case "last_month_maintenance":
                     country.Maintenance = parse.Value().NamedAmounts(parse);
@@ -353,10 +382,10 @@ public sealed class Eu5SnapshotExtractor
                     country.ExpectedNavySize = parse.ReadDouble();
                     break;
                 case "max_manpower":
-                    country.MaxManpower = parse.ReadDouble();
+                    country.MaxManpower = People(parse.ReadDouble());
                     break;
                 case "max_sailors":
-                    country.MaxSailors = parse.ReadDouble();
+                    country.MaxSailors = People(parse.ReadDouble());
                     break;
                 case "country_type":
                     country.CountryType = parse.ReadScalar();
@@ -386,8 +415,8 @@ public sealed class Eu5SnapshotExtractor
 
         country.HasCurrency = true;
         country.Gold = node.OptDouble("gold", parse);
-        country.Manpower = node.NonZeroDouble("manpower", parse);
-        country.Sailors = node.NonZeroDouble("sailors", parse);
+        country.Manpower = People(node.NonZeroDouble("manpower", parse));
+        country.Sailors = People(node.NonZeroDouble("sailors", parse));
         country.Stability = node.OptDouble("stability", parse);
         country.Prestige = node.NonZeroDouble("prestige", parse);
         country.GovernmentPower = node.NonZeroDouble("government_power", parse);
@@ -395,7 +424,7 @@ public sealed class Eu5SnapshotExtractor
         country.Inflation = node.NonZeroDouble("inflation", parse);
     }
 
-    private static void ReadGovernment(Eu5SnapshotParse parse, CountryDraft country)
+    private static void ReadGovernment(Eu5SnapshotParse parse, State state, CountryDraft country)
     {
         parse.ReadObject(key =>
         {
@@ -417,7 +446,22 @@ public sealed class Eu5SnapshotExtractor
                         if (name is not null)
                         {
                             country.Reforms.Add(name);
+                            country.LevySources.Add(state.LevySource("government_reforms/" + name));
                         }
+                    }
+
+                    break;
+                case "implemented_laws":
+                    AddLevySources("laws/");
+                    break;
+                case "implemented_privileges":
+                    AddLevySources("estate_privileges/");
+                    break;
+                case "societal_values":
+                    foreach (var value in parse.Value().NamedAmounts(parse).Where(value => value.Amount != NoSocietalValue))
+                    {
+                        var side = value.Amount < 0 ? "left_modifier" : "right_modifier";
+                        country.ScaledLevySources.Add(new($"societal_values/{value.Name}/{side}", Math.Abs(value.Amount) / 100));
                     }
 
                     break;
@@ -426,6 +470,14 @@ public sealed class Eu5SnapshotExtractor
                     break;
             }
         });
+
+        void AddLevySources(string prefix)
+        {
+            foreach (var name in parse.Value().Children().Select(child => child.OptScalar("object", parse)).OfType<string>())
+            {
+                country.LevySources.Add(state.LevySource(prefix + name));
+            }
+        }
     }
 
     private static void ReadMarkets(Eu5SnapshotParse parse, State state)
@@ -444,7 +496,7 @@ public sealed class Eu5SnapshotExtractor
                         market.FoodPrice = parse.ReadDouble();
                         break;
                     case "population":
-                        market.Population = parse.ReadDouble();
+                        market.Population = People(parse.ReadDouble());
                         break;
                     case "goods":
                         parse.ReadObject(good =>
@@ -732,8 +784,9 @@ public sealed class Eu5SnapshotExtractor
                 }
 
                 var id = parse.ParseInt(idText);
-                int? owner = null;
-                var possibleTax = 0d;
+                int? owner = null, controller = null, province = null;
+                double possibleTax = 0, control = 0;
+                List<uint> pops = [];
                 parse.ReadObject(field =>
                 {
                     switch (field)
@@ -747,12 +800,38 @@ public sealed class Eu5SnapshotExtractor
                         case "possible_tax":
                             possibleTax = parse.ReadDouble();
                             break;
+                        case "controller":
+                            controller = parse.ReadInt();
+                            break;
+                        case "province":
+                            province = parse.ReadInt();
+                            break;
+                        case "control":
+                            control = parse.ReadDouble();
+                            break;
+                        case "population":
+                            parse.ReadObject(member =>
+                            {
+                                if (member == "pops")
+                                {
+                                    parse.ReadObject(_ => parse.Skip(), pop => pops.Add(parse.ParseId(pop)));
+                                }
+                                else
+                                {
+                                    parse.Skip();
+                                }
+                            });
+                            break;
                         default:
                             parse.Skip();
                             break;
                     }
                 });
                 state.Locations.Add(new(id, possibleTax, owner));
+                if (owner is { } ownerId && pops.Count > 0)
+                {
+                    state.LevyLocations.Add(new(ownerId, controller, province, control, pops));
+                }
             });
         });
     }
@@ -810,7 +889,8 @@ public sealed class Eu5SnapshotExtractor
                 playerCountry.MaxSailors,
                 playerCountry.ExpectedArmySize,
                 playerCountry.ExpectedNavySize,
-                playerCountry.WarExhaustion),
+                playerCountry.WarExhaustion,
+                ArmyOf(state, playerId)),
             playerCountry.LocationCount,
             playerCountry.GreatPower,
             playerCountry.Produced,
@@ -903,7 +983,8 @@ public sealed class Eu5SnapshotExtractor
                 c.Gold,
                 c.Population,
                 c.ExpectedArmySize,
-                c.ExpectedNavySize))
+                c.ExpectedNavySize,
+                ArmyOf(state, c.Id)))
             .ToArray();
 
         return new Eu5Snapshot(
@@ -938,7 +1019,8 @@ public sealed class Eu5SnapshotExtractor
             .Select(c => new Eu5WorldCountry(c.Id, TagOf(state, c.Id, parse), c.GreatPower, c.RegionalPower, c.GreatPowerPoints, c.GreatPowerRank))
             .ToArray(),
         state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second)).ToArray(),
-        state.GameCodeHash);
+        state.GameCodeHash,
+        BuildLevies(state));
 
     private static HashSet<int> AtWarWith(IReadOnlyList<Eu5War> wars, int playerId)
     {
@@ -987,7 +1069,7 @@ public sealed class Eu5SnapshotExtractor
     private static string? Lookup(Dictionary<int, string> map, int? id) =>
         id is { } value && map.TryGetValue(value, out var name) ? name : null;
 
-    private sealed class State
+    private sealed partial class State
     {
         public string Date { get; set; } = "";
         public string GameVersion { get; set; } = "";
@@ -1045,6 +1127,9 @@ public sealed class Eu5SnapshotExtractor
         public int? Capital { get; set; }
         public int? CultureId { get; set; }
         public int? ReligionId { get; set; }
+        public HashSet<int> AcceptedCultures { get; } = [];
+        public List<int> LevySources { get; } = [];
+        public List<Eu5NamedAmount> ScaledLevySources { get; } = [];
         public int UnitCount { get; set; }
         public int SubunitCount { get; set; }
         public int LocationCount { get; set; }

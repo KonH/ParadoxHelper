@@ -35,6 +35,12 @@ public sealed class ClausewitzReader : IDisposable
         _ownsReader = !leaveOpen;
     }
 
+    /// <summary>
+    /// Accepts comparison operators between a key and its value and keeps them in <see cref="ClausewitzPair.Operator"/>.
+    /// Game scripts use them; saves do not, so there they are an error.
+    /// </summary>
+    public bool AllowComparisons { get; init; }
+
     public int Line => _line;
     public int Column => _column;
 
@@ -156,7 +162,7 @@ public sealed class ClausewitzReader : IDisposable
                     var after = PeekToken();
                     if (after.IsOperator)
                     {
-                        ConsumeEquals(after);
+                        ConsumeOperator(after);
                         SkipValue();
                     }
                 }
@@ -177,7 +183,7 @@ public sealed class ClausewitzReader : IDisposable
             var next = PeekToken();
             if (next.IsOperator)
             {
-                ConsumeEquals(next);
+                ConsumeOperator(next);
                 onMember(token.Text);
             }
             else
@@ -226,8 +232,8 @@ public sealed class ClausewitzReader : IDisposable
                 var after = PeekToken();
                 if (after.IsOperator)
                 {
-                    ConsumeEquals(after);
-                    members.Add(new ClausewitzPair(nested, ReadValue()));
+                    var op = ConsumeOperator(after);
+                    members.Add(new ClausewitzPair(nested, ReadValue(), op));
                     keyed = true;
                 }
                 else
@@ -247,8 +253,8 @@ public sealed class ClausewitzReader : IDisposable
             var next = PeekToken();
             if (next.IsOperator)
             {
-                ConsumeEquals(next);
-                members.Add(new ClausewitzPair(token.Text, ReadValue()));
+                var op = ConsumeOperator(next);
+                members.Add(new ClausewitzPair(token.Text, ReadValue(), op));
                 keyed = true;
             }
             else
@@ -418,14 +424,15 @@ public sealed class ClausewitzReader : IDisposable
         return _text.ToString();
     }
 
-    private void ConsumeEquals(ClausewitzToken op)
+    private ClausewitzTokenKind ConsumeOperator(ClausewitzToken op)
     {
-        if (op.Kind != ClausewitzTokenKind.Equals)
+        if (op.Kind != ClausewitzTokenKind.Equals && !AllowComparisons)
         {
             throw new ClausewitzParseException($"Unexpected {op.Kind} inside block", op.Line, op.Column);
         }
 
         ReadToken();
+        return op.Kind;
     }
 
     private void SkipRestOfBlock()

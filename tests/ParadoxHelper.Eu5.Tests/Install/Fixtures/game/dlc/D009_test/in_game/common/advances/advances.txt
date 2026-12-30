@@ -1,0 +1,1 @@
+camel_advance = { unlock_levy = levy_camels }

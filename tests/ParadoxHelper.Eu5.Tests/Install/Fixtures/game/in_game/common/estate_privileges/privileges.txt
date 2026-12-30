@@ -1,0 +1,7 @@
+conditional_privilege = {
+	estate = nobles_estate
+	country_modifier = {
+		potential_trigger = { has_estate_privilege = estate_privilege:liberum_veto }
+		nobles_estate_levy_size = 5
+	}
+}

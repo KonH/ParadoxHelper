@@ -17,11 +17,11 @@ public sealed record Eu5MapCatalog(IReadOnlyList<string> LocationNames, IReadOnl
     /// <exception cref="Eu5InstallException">A game file is missing or has an unexpected structure.</exception>
     public static Eu5MapCatalog Read(Eu5Install install)
     {
-        var notOwnable = Read(install.DefaultMapPath).Where(pair => NotOwnable.Contains(pair.Key))
+        var notOwnable = Eu5ScriptFile.Read(install.DefaultMapPath).Where(pair => NotOwnable.Contains(pair.Key))
             .SelectMany(pair => Entries(pair.Value)).ToHashSet(StringComparer.Ordinal);
         var names = new List<string>();
         var areas = new List<Eu5MapArea>();
-        foreach (var region in Read(install.DefinitionsPath).SelectMany(continent => Blocks(continent.Value)).SelectMany(part => Blocks(part.Value)))
+        foreach (var region in Eu5ScriptFile.Read(install.DefinitionsPath).SelectMany(continent => Blocks(continent.Value)).SelectMany(part => Blocks(part.Value)))
         foreach (var area in Blocks(region.Value))
         {
             var ids = new List<int>();
@@ -38,7 +38,7 @@ public sealed record Eu5MapCatalog(IReadOnlyList<string> LocationNames, IReadOnl
 
         if (areas.Count == 0)
             throw new Eu5InstallException($"No areas found in '{install.DefinitionsPath}'.");
-        var defines = Read(install.DefinesPath).SelectMany(section => section.Value.Pairs).ToLookup(pair => pair.Key);
+        var defines = Eu5ScriptFile.Read(install.DefinesPath).SelectMany(section => section.Value.Pairs).ToLookup(pair => pair.Key);
         double Define(string key) => defines[key].ToArray() is [{ Value.Kind: ClausewitzNodeKind.Scalar } pair]
             && double.TryParse(pair.Value.Scalar, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0
                 ? value : throw new Eu5InstallException($"'{key}' is not a single positive number in '{install.DefinesPath}'.");
@@ -66,26 +66,4 @@ public sealed record Eu5MapCatalog(IReadOnlyList<string> LocationNames, IReadOnl
     private static IEnumerable<string> Entries(ClausewitzNode node) => node.Kind == ClausewitzNodeKind.Array
         ? node.Items.Select(item => item.Scalar)
         : node.Pairs.Where(pair => pair.Key is null).Select(pair => pair.Value.Scalar);
-
-    private static List<ClausewitzPair> Read(string path)
-    {
-        try
-        {
-            using var reader = new ClausewitzReader(File.OpenText(path));
-            var pairs = new List<ClausewitzPair>();
-            while (reader.PeekToken().Kind != ClausewitzTokenKind.End)
-            {
-                var key = reader.ReadToken();
-                if (!key.IsScalar || !reader.ReadToken().IsOperator)
-                    throw new ClausewitzParseException("Expected 'key ='", key.Line, key.Column);
-                pairs.Add(new(key.Text, reader.ReadValue()));
-            }
-
-            return pairs;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ClausewitzParseException)
-        {
-            throw new Eu5InstallException($"Cannot read the EU5 game file '{path}': {exception.Message}", exception);
-        }
-    }
 }

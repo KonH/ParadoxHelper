@@ -1,0 +1,10 @@
+knights_advance = {
+	potential = { government_type ?= government_type:monarchy }
+	unlock_levy = levy_knights
+}
+gunpowder_advance = { unlock_levy = levy_gunners }
+drill_advance = {
+	global_army_levy_size_modifier = 0.1
+	levy_recovery_modifier = 0.5
+	global_navy_levy_size_modifier = 5
+}

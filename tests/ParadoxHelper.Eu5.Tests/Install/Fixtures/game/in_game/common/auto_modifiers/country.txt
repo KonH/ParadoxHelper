@@ -1,0 +1,6 @@
+country_base_values = { wrong_culture_levy_size = -0.75 }
+high_tribal_cohesion = {
+	potential_trigger = { uses_government_power = tribal_cohesion }
+	scales_with = { value = tribal_cohesion multiply = 0.01 }
+	global_levy_size_modifier = 0.25
+}

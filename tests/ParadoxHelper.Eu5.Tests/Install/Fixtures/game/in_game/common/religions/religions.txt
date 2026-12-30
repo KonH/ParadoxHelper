@@ -1,0 +1,3 @@
+test_faith = {
+	definition_modifier = { global_levy_size_modifier = 0.1 }
+}
