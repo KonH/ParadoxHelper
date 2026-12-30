@@ -483,12 +483,13 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaTheory]
-    [InlineData(null, "newer.eu5", "latest.eu5")]
-    [InlineData("pinned.eu5", "pinned.eu5", "newer.eu5")]
-    public async Task SavePickedDuringRefreshAndDeletedFallsBackToThePreviousChoice(string? pinned, string older, string newer)
+    [InlineData(null, "oldest.eu5", "newer.eu5", "latest.eu5")]
+    [InlineData("pinned.eu5", "oldest.eu5", "pinned.eu5", "newer.eu5")]
+    [InlineData("pinned.eu5", "older.eu5", "pinned.eu5", "newer.eu5")]
+    public async Task SavePickedDuringRefreshAndDeletedFallsBackToThePreviousChoice(string? pinned, string picked, string older, string newer)
     {
         using var fixture = new UiFixture();
-        var oldest = fixture.Save("oldest.eu5", 5);
+        fixture.Save("oldest.eu5", 5);
         fixture.Save("pinned.eu5", 4);
         fixture.Save("older.eu5", 3);
         fixture.Save("newer.eu5", 2);
@@ -513,8 +514,8 @@ public sealed class Eu5GameUiTests
         fixture.Save("latest.eu5", 1);
         var refresh = session.RefreshCommand.ExecuteAsync(null);
         await WaitUntil(() => entered.IsSet, TimeSpan.FromSeconds(5));
-        session.OlderSave = "oldest.eu5";
-        File.Delete(oldest);
+        session.OlderSave = picked;
+        File.Delete(Path.Combine(fixture.Root, picked));
         release.Set();
         await refresh;
         Assert.Equal((older, newer), (session.OlderSave, session.NewerSave));
