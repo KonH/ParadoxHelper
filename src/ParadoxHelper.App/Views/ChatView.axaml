@@ -3,6 +3,12 @@
   <UserControl.Styles>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/ChatTheme.axaml" />
+    <Style Selector="Border.markdown-mermaid > Image">
+      <Setter Property="StretchDirection" Value="DownOnly" />
+    </Style>
+    <Style Selector="Border.markdown-mermaid-fallback > StackPanel > TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
     <StackPanel Spacing="8">

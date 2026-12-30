@@ -29,3 +29,15 @@ Do not call every other tool unless a field the player asked about is not in thi
 - Wrong pair: ask for two file names.
 
 **Not in this tool:** causes, occupations, antagonism, estate satisfaction, AI names.
+
+## Chart
+
+For several changes with the same units, plot `metrics.*.change` as signed bars and include zero on the axis. For a trend line, use three or more dated observations of one metric if the tools supplied them. Replace these example dates and values with tool data.
+
+```mermaid
+xychart-beta
+    title "Treasury across saves"
+    x-axis ["1444-11", "1444-12", "1445-01"]
+    y-axis "Ducats" 0 --> 300
+    line [120, 180, 240]
+```

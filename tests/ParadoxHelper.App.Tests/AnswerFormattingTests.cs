@@ -374,6 +374,35 @@ public sealed class AnswerFormattingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task AStreamedChartPreservesTheWideTableScrollPosition()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        var turn = chat.Send();
+        await chat.DeltaAsync("Report\n\n" + WideTable("cell"));
+        var answer = chat.Answers.Single();
+        TableBar(answer).Value = 500;
+
+        await chat.DeltaAsync("\n\n```mermaid\npie\n    \"Taxes\" : 42\n    \"Trade\" : 18\n");
+        Assert.Empty(Styled(answer, "markdown-mermaid"));
+        Assert.Equal(500, TableBar(answer).Value);
+
+        await chat.DeltaAsync("```\n");
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!ChartReady() && DateTime.UtcNow < deadline) await Task.Delay(20);
+        Assert.True(ChartReady(), "The chart did not render before the end of the turn.");
+        Assert.Equal(500, TableBar(answer).Value);
+
+        await chat.DeltaAsync("\nAfter the chart.");
+        await chat.EndTurnAsync(turn);
+        Assert.True(ChartReady());
+        Assert.Equal(500, TableBar(answer).Value);
+        Assert.Contains("After the chart.", ShownText(answer));
+
+        bool ChartReady() => Styled(answer, "markdown-mermaid").OfType<Border>()
+            .Any(border => border.Child is Image { Source: not null });
+    }
+
+    [AvaloniaFact]
     public async Task ALinkFocusedByTabIsScrolledIntoView()
     {
         await using var chat = await ChatHost.StartAsync(root);
@@ -460,105 +489,5 @@ public sealed class AnswerFormattingTests : IDisposable
             result.AppendLine();
         }
         return result.ToString();
-    }
-
-    private sealed class ChatHost : IAsyncDisposable
-    {
-        private readonly FakeAgent agent = new();
-        private readonly AgentDirectory directory;
-
-        private ChatHost(string root)
-        {
-            var store = new SettingsStore(root);
-            store.Save(new AppSettings { SelectedAgentPluginId = agent.Id });
-            directory = new AgentDirectory([agent]);
-            Model = new(directory, new SettingsViewModel(store, agents: directory), root, "mcp.exe", "skills");
-            Window = new() { Width = 800, Height = 2000, Content = new ChatView { DataContext = Model } };
-        }
-
-        public ChatViewModel Model { get; }
-        public Window Window { get; }
-        public IEnumerable<AnswerView> Answers => Window.GetVisualDescendants().OfType<AnswerView>();
-
-        public static async Task<ChatHost> StartAsync(string root)
-        {
-            var host = new ChatHost(root);
-            await host.directory.RefreshCommand.ExecuteAsync(null);
-            host.Window.Show();
-            return host;
-        }
-
-        public Task Send() => Model.PostAsync("hello");
-
-        public async Task AnswerAsync(params string[] pieces)
-        {
-            var turn = Send();
-            foreach (var piece in pieces) await DeltaAsync(piece);
-            await EndTurnAsync(turn);
-        }
-
-        public async Task DeltaAsync(string text)
-        {
-            await EmitAsync(new AgentMessageEvent(text));
-            // Rendering is timed; a cold first update takes longer than the pause above.
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (Answers.LastOrDefault() is { } answer && answer.Markdown != answer.Text && clock.Elapsed < TimeSpan.FromSeconds(5))
-                await Task.Delay(10);
-            Window.UpdateLayout();
-        }
-
-        public Task ToolAsync(string name, string input) => EmitAsync(new AgentToolCallEvent(name, input));
-
-        public void Fail(string message) => agent.Events.Writer.TryWrite(new InvalidOperationException(message));
-
-        public async Task EndTurnAsync(Task turn)
-        {
-            agent.Events.Writer.TryWrite(new AgentTurnCompletedEvent());
-            await turn.WaitAsync(TimeSpan.FromSeconds(5));
-            Window.UpdateLayout();
-        }
-
-        private async Task EmitAsync(AgentEvent item)
-        {
-            agent.Events.Writer.TryWrite(item);
-            // Longer than the viewer's update interval.
-            await Task.Delay(50);
-            Window.UpdateLayout();
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Window.Close();
-            await Model.DisposeAsync();
-            await directory.DisposeAsync();
-        }
-    }
-
-    private sealed class FakeAgent : IAgentPlugin, IAgentSession, IConnectionCheck
-    {
-        public Channel<object> Events { get; } = Channel.CreateUnbounded<object>();
-        public string Id => "fake";
-        public string DisplayName => "Fake";
-        public string Name => "Check";
-        public IReadOnlyList<IConnectionCheck> ConnectionChecks => [this];
-
-        public Task<CheckResult> RunAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new CheckResult(CheckStatus.Ok, ""));
-
-        public Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(this);
-
-        public async IAsyncEnumerable<AgentEvent> SendAsync(string message, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            await foreach (var item in Events.Reader.ReadAllAsync(cancellationToken))
-            {
-                if (item is Exception failure) throw failure;
-                var next = (AgentEvent)item;
-                yield return next;
-                if (next is AgentTurnCompletedEvent) yield break;
-            }
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

@@ -29,3 +29,14 @@ No adjacency. Never invent neighbors. Other countries: tags only.
 - Log events can be newer than `inGameDate`; do not merge them into save metrics.
 
 **Not in tools:** cores, integration, control, antagonism, coalitions, neighbors, CB list, AI names.
+
+## Chart
+
+Use a flowchart when expansion advice depends on a sequence of checks or a choice. Link each branch to an action the player can take.
+
+```mermaid
+flowchart LR
+    A[Review treasury and war exhaustion] --> B{Ready to expand?}
+    B -->|Yes| C[Check CB and peace terms]
+    B -->|No| D[Recover and reassess]
+```
