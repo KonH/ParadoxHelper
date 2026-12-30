@@ -13,7 +13,7 @@ public sealed class Eu5SnapshotExtractorTests
         Assert.Equal("1530.4.1", snapshot.Metadata.Date);
         Assert.Equal("1.4.7", snapshot.Metadata.GameVersion);
         Assert.Equal("Velikiy Novgorod", snapshot.Metadata.PlayerName);
-        Assert.Null(snapshot.Metadata.Ironman);
+        Assert.False(snapshot.Metadata.Ironman);
         Assert.Equal("NOV", snapshot.Player.Tag);
         Assert.Equal(2020, snapshot.Player.CountryId);
         Assert.Equal("republic", snapshot.Player.Government.Type);
@@ -229,7 +229,20 @@ public sealed class Eu5SnapshotExtractorTests
         Assert.Equal("name_gustav", snapshot.Player.Government.Ruler?.FirstName);
         Assert.Equal("Vasa", snapshot.Player.Government.Ruler?.LastName);
         Assert.Null(snapshot.Player.Government.Regent);
-        Assert.Null(snapshot.Metadata.Ironman);
+        Assert.False(snapshot.Metadata.Ironman);
+    }
+
+    [Theory]
+    [InlineData("metadata={ ironman=yes }", true)]
+    [InlineData("metadata={ ironman=no }", false)]
+    [InlineData("metadata={ date=1.1.1 } ironman_manager={ date=1.1.1 storage=local }", false)]
+    [InlineData("ironman_manager={ date=1.1.1 storage=local }", null)]
+    [InlineData("metadata=none", null)]
+    public void Ironman_comes_from_metadata_and_is_unknown_without_it(string head, bool? expected)
+    {
+        var text = $"SAV0300\n{head}\ncountries={{ tags={{ 1=AAA }} database={{ 1={{ }} }} }}\nplayed_country={{ country=1 }}";
+        var snapshot = new Eu5SnapshotExtractor().Extract(new StringReader(text));
+        Assert.Equal(expected, snapshot.Metadata.Ironman);
     }
 
     [Fact]

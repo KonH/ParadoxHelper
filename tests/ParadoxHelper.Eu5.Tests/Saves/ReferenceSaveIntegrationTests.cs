@@ -66,7 +66,7 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal("1.4.10", snapshot.Metadata.GameVersion);
         Assert.Equal("Reference", snapshot.Metadata.PlaythroughName);
         Assert.Equal("Morocco", snapshot.Metadata.PlayerName);
-        Assert.Null(snapshot.Metadata.Ironman);
+        Assert.False(snapshot.Metadata.Ironman);
 
         var player = snapshot.Player;
         Assert.Equal("MOR", player.Tag);
