@@ -1,0 +1,168 @@
+{
+ "name": "paradox-helper-app",
+ "environmentId": null,
+ "runtimeStatus": "connected",
+ "pluginId": null,
+ "httpOrigin": null,
+ "httpUrl": null,
+ "serverInfo": {
+  "name": "paradox-helper",
+  "title": null,
+  "version": "1.0.0",
+  "description": null,
+  "icons": null,
+  "websiteUrl": null
+ },
+ "serverCapabilities": {
+  "tools": {
+   "listChanged": true
+  }
+ },
+ "toolListMeta": {
+  "io.modelcontextprotocol/serverInfo": {
+   "name": "paradox-helper",
+   "version": "1.0.0"
+  }
+ },
+ "tools": {
+  "eu5_compare_saves": {
+   "name": "eu5_compare_saves",
+   "description": "Compare player metrics and wars/allies/subjects/rivals. Defaults to previous versus latest; supply both file names for explicit comparison.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "olderSave": {
+      "description": "File name (not a path) of the older save, e.g. autosave.eu5. Supply together with newerSave, or omit both.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "default": null
+     },
+     "newerSave": {
+      "description": "File name (not a path) of the newer save. Supply together with olderSave, or omit both.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "default": null
+     }
+    }
+   }
+  },
+  "eu5_get_finances": {
+   "name": "eu5_get_finances",
+   "description": "Get treasury, income, expenses, maintenance, debt and inflation from the latest save. Use for budget advice.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_wars": {
+   "name": "eu5_get_wars",
+   "description": "Get active player wars and participants from the latest save. Use for war analysis.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_status": {
+   "name": "eu5_get_status",
+   "description": "Get EU5 process, phase, rakaly availability, latest save age/date and ironman flag. Check before analysis; snapshotError explains why the latest save cannot be read.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_find_country": {
+   "name": "eu5_find_country",
+   "description": "Find countries by tag or the player's localized name. Other countries have no display names; dead tags are omitted.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "description": "Exact country tag, or a substring of the player's localized name. Case-insensitive.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "eu5_get_military": {
+   "name": "eu5_get_military",
+   "description": "Get manpower, sailors, expected forces, unit stacks and exhaustion. Use to assess military capacity.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_country_overview": {
+   "name": "eu5_get_country_overview",
+   "description": "Get player identity, government, ruler and country metrics from the latest save. Start country analysis here.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_estates": {
+   "name": "eu5_get_estates",
+   "description": "Get player estate satisfaction and wealth. Use to assess estate health; influence is unavailable.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_recent_events": {
+   "name": "eu5_get_recent_events",
+   "description": "Get newest game.log world events (war declarations, colonisation, revolts...) from the current session, optionally by category.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "description": "Optional category name, case-insensitive: General, WarDeclared, Colonisation, Exploration, NewYear, Religion, CivilWar, Revolt.",
+      "type": [
+       "string",
+       "null"
+      ],
+      "default": null
+     },
+     "limit": {
+      "description": "Maximum events to return, newest first. Default 50, maximum 500.",
+      "type": "integer",
+      "default": 50
+     }
+    }
+   }
+  },
+  "eu5_get_market": {
+   "name": "eu5_get_market",
+   "description": "Get capital market food price, per-good prices, and country goods output. Use for economic analysis.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "eu5_get_diplomacy": {
+   "name": "eu5_get_diplomacy",
+   "description": "Get player allies, subjects, overlord, rivals and selected relations. Use for diplomatic advice.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "get_server_status": {
+   "name": "get_server_status",
+   "description": "List loaded game plugins and plugin failures with errors. Use to diagnose missing game tools.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ },
+ "toolsError": null,
+ "resources": [],
+ "resourceTemplates": [],
+ "authStatus": "unsupported"
+}
