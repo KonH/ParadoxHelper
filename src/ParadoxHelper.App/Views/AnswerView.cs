@@ -35,6 +35,7 @@ internal sealed class AnswerView : MarkdownViewer
         UrlTransform = AllowWebLinks;
         WrapCodeBlockLines = true;
         Extensions.Add(new ScrollableTables());
+        Extensions.AddMermaid();
         // The library writes the HTML flavor without the URL rules above.
         IsHtmlCopyEnabled = false;
         // The transcript scrolls; an answer takes its full height.
