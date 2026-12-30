@@ -42,10 +42,10 @@ internal sealed class FakeCodex : IDisposable
         return info;
     }
 
-    public async Task<CodexSession> StartAsync()
+    public async Task<CodexSession> StartAsync(Func<AgentSessionOptions, AgentSessionOptions>? change = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        return (CodexSession)await Plugin.StartSessionAsync(Options, timeout.Token);
+        return (CodexSession)await Plugin.StartSessionAsync(change?.Invoke(Options) ?? Options, timeout.Token);
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);

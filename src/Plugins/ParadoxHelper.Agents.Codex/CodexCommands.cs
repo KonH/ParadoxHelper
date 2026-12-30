@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using ParadoxHelper.Core.Agents;
 
 namespace ParadoxHelper.Agents.Codex;
@@ -8,6 +9,15 @@ public static class CodexCommands
     /// <summary>Codex refuses to start when it does not know one of the overrides, so a renamed restriction cannot get lost.</summary>
     public static IReadOnlyList<string> AppServerArguments { get; } =
         ["app-server", .. CodexLockdown.Settings.SelectMany(setting => new[] { "-c", $"{setting.Key}={setting.Value}" })];
+
+    /// <summary>The restricted start with the model and effort of one session; null keeps the user's Codex default.</summary>
+    public static IReadOnlyList<string> SessionArguments(string? model, string? effort)
+    {
+        List<string> arguments = [.. AppServerArguments];
+        if (model is not null) arguments.AddRange(["-c", $"model={JsonSerializer.Serialize(model)}"]);
+        if (effort is not null) arguments.AddRange(["-c", $"model_reasoning_effort={JsonSerializer.Serialize(effort)}"]);
+        return arguments;
+    }
 
     /// <summary>The user's Codex configuration folder; every <c>codex</c> command follows the same override.</summary>
     public static string HomeDirectory => Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } directory

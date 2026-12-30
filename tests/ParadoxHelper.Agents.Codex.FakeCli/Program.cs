@@ -95,6 +95,7 @@ internal sealed class AppServer(string state, JsonObject scenario)
                 Page(id, parameters!, [.. features.Select(feature => new JsonObject
                     { ["name"] = feature.Key, ["enabled"] = feature.Value.Enabled, ["defaultEnabled"] = feature.Value.Default })], 100);
                 break;
+            case "model/list": Page(id, parameters!, [.. Fixture("model-list.json")["data"]!.AsArray().Select(model => model!.DeepClone())], 4); break;
             case "mcpServerStatus/list": Page(id, parameters!, [.. servers.Select(server => Status(server.Key, server.Value!))], 1); break;
             case "turn/start": return Turn(id, (string)parameters!["input"]![0]!["text"]!);
             case "turn/interrupt":
@@ -136,6 +137,8 @@ internal sealed class AppServer(string state, JsonObject scenario)
         var result = Fixture("thread-start.json");
         result["thread"]!["ephemeral"] = scenario["savesThreads"] is null && (bool)parameters["ephemeral"]!;
         result["approvalPolicy"] = config["approval_policy"]?.DeepClone();
+        result["model"] = config["model"]?.DeepClone() ?? result["model"]!.DeepClone();
+        result["reasoningEffort"] = config["model_reasoning_effort"]?.DeepClone();
         if (scenario["threadSandbox"] is { } sandbox) result["sandbox"] = sandbox.DeepClone();
         var home = (string)Fixture("initialize.json")["codexHome"]!;
         result["instructionSources"] = new JsonArray([$@"{home}\AGENTS.md", .. scenario["projectInstructions"] is { } project ? new[] { (JsonNode?)(string)project! } : []]);

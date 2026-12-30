@@ -25,7 +25,16 @@ public sealed class SessionStartTests
         Assert.Contains("<file path=\"advisor/GUIDE.md\">\nguide text\n</file>", instructions);
         Assert.Contains("<file path=\"advisor/references/debt.md\">\ndebt text\n</file>", instructions);
         Assert.DoesNotContain("wrapper text", instructions);
+        Assert.DoesNotContain("Write every answer in", instructions);
         Assert.DoesNotContain(codex.Requests, request => (string?)request["method"] == "turn/start");
+    }
+
+    [Fact]
+    public async Task AnswerLanguageIsASessionInstruction()
+    {
+        using var codex = new FakeCodex();
+        await using var session = await codex.StartAsync(options => options with { ResponseLanguage = "Russian" });
+        Assert.Contains("Write every answer in Russian", (string)codex.Request("thread/start")["developerInstructions"]!);
     }
 
     [Theory]

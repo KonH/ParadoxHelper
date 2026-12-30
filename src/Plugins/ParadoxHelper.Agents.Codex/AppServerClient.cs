@@ -62,14 +62,14 @@ internal sealed class AppServerClient : IAsyncDisposable
         finally { pending.TryRemove(id, out _); }
     }
 
-    /// <summary>Reads every page of a list request for the thread.</summary>
-    public async Task<List<JsonElement>> ListAsync(string method, string threadId, CancellationToken cancellationToken)
+    /// <summary>Reads every page of a list request; <paramref name="parameters"/> gets the page cursor.</summary>
+    public async Task<List<JsonElement>> ListAsync(string method, Func<string?, object> parameters, CancellationToken cancellationToken)
     {
         List<JsonElement> items = [];
         string? cursor = null;
         do
         {
-            var page = await CallAsync(method, new { threadId, cursor }, cancellationToken);
+            var page = await CallAsync(method, parameters(cursor), cancellationToken);
             items.AddRange(page.GetProperty("data").EnumerateArray());
             cursor = page.GetProperty("nextCursor").GetString();
         } while (cursor is not null);

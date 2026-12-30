@@ -5,7 +5,7 @@ namespace ParadoxHelper.Agents.Codex;
 /// <summary>The restricted session has no file tool, so the shared skill texts are passed as session instructions.</summary>
 internal static class CodexInstructions
 {
-    public static string Build(string skillsDirectory)
+    public static string Build(string skillsDirectory, string? responseLanguage)
     {
         var shared = Path.Combine(skillsDirectory, "shared");
         var files = Directory.EnumerateFiles(shared, "*.md", SearchOption.AllDirectories)
@@ -20,6 +20,9 @@ internal static class CodexInstructions
             """);
         foreach (var file in files)
             text.Append($"\n<file path=\"{file}\">\n{File.ReadAllText(Path.Combine(shared, file)).Trim()}\n</file>\n");
+        if (responseLanguage is not null)
+            text.Append($"\nWrite every answer in {responseLanguage}, even when the message, a guide or a tool result is in another language. " +
+                "If the user asks for another language in the chat, use that language instead.\n");
         return text.ToString();
     }
 }
