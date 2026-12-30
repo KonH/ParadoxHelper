@@ -29,7 +29,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     {
         Host = host;
         agents = new(host.Agents);
-        Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName))],
+        Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName, (plugin as IConfigurablePlugin)?.Settings))],
             [..host.Agents.OfType<IExternalAgentInstaller>().Select(installer =>
                 new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))],
             agents);

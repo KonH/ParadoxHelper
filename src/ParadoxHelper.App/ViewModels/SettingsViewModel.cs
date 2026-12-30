@@ -4,10 +4,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.Settings;
+using ParadoxHelper.Core;
 
 namespace ParadoxHelper.App.ViewModels;
 
-public sealed record PluginSettingsCatalogEntry(string Id, string DisplayName);
+public sealed record PluginSettingsCatalogEntry(string Id, string DisplayName, IReadOnlyList<PluginSettingDefinition>? Settings = null);
 
 public partial class SettingsViewModel : ObservableObject
 {
@@ -121,8 +122,12 @@ public partial class SettingsViewModel : ObservableObject
         {
             settings.PluginSettings.TryGetValue(id, out var bag);
             bag ??= new Dictionary<string, JsonElement>();
-            var rows = bag.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new PluginSettingRow(id, pair.Key, pair.Value));
+            var declared = plugins.FirstOrDefault(plugin => plugin.Id == id)?.Settings ?? [];
+            var rows = declared.Select(setting => new PluginSettingRow(id, setting,
+                    bag.TryGetValue(setting.Key, out var value) ? value : null))
+                .Concat(bag.Where(pair => declared.All(setting => setting.Key != pair.Key))
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => new PluginSettingRow(id, pair.Key, pair.Value)));
             PluginGroups.Add(new(id, names.GetValueOrDefault(id) ?? id, rows));
         }
     }
@@ -199,7 +204,8 @@ public partial class SettingsViewModel : ObservableObject
                 row.Error = row.Validate();
                 if (row.Error is not null)
                     throw new InvalidDataException($"{group.DisplayName}: {row.Error}");
-                bag[row.Key] = row.ToJson();
+                if (row.IsUnset) bag.Remove(row.Key);
+                else bag[row.Key] = row.ToJson();
             }
         }
 
