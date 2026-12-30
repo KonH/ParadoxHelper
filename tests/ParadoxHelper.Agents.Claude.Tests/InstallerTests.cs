@@ -120,6 +120,7 @@ public sealed class InstallerTests : IDisposable
     [InlineData("No MCP server found with name: somebody-else")]
     [InlineData("No MCP server named \"somebody-else\"")]
     [InlineData("No MCP server named \"paradox-helper-dev\". Configured servers: paradox-helper")]
+    [InlineData("No MCP server named \"paradox-helper\".\nCannot read the configuration file")]
     public async Task UninstallDoesNotSwallowUnrelatedFailures(string error)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));

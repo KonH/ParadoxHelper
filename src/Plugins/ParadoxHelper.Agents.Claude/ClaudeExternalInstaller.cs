@@ -4,7 +4,7 @@ namespace ParadoxHelper.Agents.Claude;
 
 public sealed class ClaudeExternalInstaller
 {
-    // Claude Code 2.1.345 continues with ". Configured servers: ..."; see Fixtures/mcp-get-missing.txt in the tests.
+    // The rest of the line depends on the configured servers; see Fixtures/mcp-get-missing.txt in the tests.
     private const string MissingRegistrationPrefix = "No MCP server named \"paradox-helper\"";
 
     private readonly Func<IReadOnlyList<string>, ProcessStartInfo> command;
@@ -49,6 +49,9 @@ public sealed class ClaudeExternalInstaller
         }
     }
 
-    private static bool IsMissingRegistration(ClaudeCommandException exception) =>
-        (exception.StandardOutput + exception.StandardError).Trim().StartsWith(MissingRegistrationPrefix, StringComparison.Ordinal);
+    private static bool IsMissingRegistration(ClaudeCommandException exception)
+    {
+        var output = (exception.StandardOutput + exception.StandardError).Trim();
+        return output.StartsWith(MissingRegistrationPrefix, StringComparison.Ordinal) && !output.Contains('\n');
+    }
 }
