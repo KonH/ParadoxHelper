@@ -2,10 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Markdig;
 using Markdig.Extensions.EmphasisExtras;
+using Markdig.Helpers;
+using Markdig.Parsers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Mermaider.Models;
 using MarkView.Avalonia;
 
 namespace ParadoxHelper.App.Views;
@@ -28,15 +33,16 @@ internal sealed class AnswerView : MarkdownViewer
     private const int MaxChartLines = 100;
     private const int MaxChartCharacters = 8_000;
 
-    private static readonly MarkdownPipeline AnswerPipeline = CreatePipeline();
-
     private MarkdownStreamingSession? stream;
     private int streamed;
     private int announced;
+    private bool endsWithClosedChart;
+
+    static AnswerView() => Border.LoadedEvent.AddClassHandler<Border>(WatchChart);
 
     public AnswerView()
     {
-        Pipeline = AnswerPipeline;
+        Pipeline = CreatePipeline();
         UrlTransform = AllowWebLinks;
         WrapCodeBlockLines = true;
         Extensions.Add(new ScrollableTables());
@@ -58,7 +64,7 @@ internal sealed class AnswerView : MarkdownViewer
         kind == MarkdownUrlKind.Link && Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) ? url : null;
 
-    private static MarkdownPipeline CreatePipeline()
+    private MarkdownPipeline CreatePipeline()
     {
         var builder = new MarkdownPipelineBuilder()
             .DisableHtml()
@@ -66,29 +72,77 @@ internal sealed class AnswerView : MarkdownViewer
             .UseTaskLists()
             .UseAutoLinks()
             .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
-            .UseSoftlineBreakAsHardlineBreak()
-            .EnableTrackTrivia();
+            .UseSoftlineBreakAsHardlineBreak();
+        builder.BlockParsers.Replace<FencedCodeBlockParser>(new ChartFenceParser());
         builder.DocumentProcessed += ReplaceImages;
-        builder.DocumentProcessed += LimitCharts;
+        builder.DocumentProcessed += PrepareCharts;
         return builder.Build();
     }
 
-    private static void LimitCharts(MarkdownDocument document)
+    private void PrepareCharts(MarkdownDocument document)
     {
+        endsWithClosedChart = false;
+        Block tail = document;
+        while (tail is ContainerBlock { Count: > 0 } container) tail = container[container.Count - 1];
         foreach (var chart in document.Descendants<FencedCodeBlock>()
-                     .Where(block => string.Equals(block.Info, "mermaid", StringComparison.OrdinalIgnoreCase) &&
-                         (block.Lines.Count > MaxChartLines || block.Span.Length > MaxChartCharacters)).ToList())
+                     .Where(IsChart).ToList())
         {
+            var lines = chart.Lines;
+            var oversized = lines.Count > MaxChartLines || Enumerable.Range(0, lines.Count)
+                .Sum(index => (long)lines.Lines[index].Slice.Length + 1) > MaxChartCharacters;
+            if (!oversized && chart.GetData(ChartFenceParser.ClosingLine) is NewLine closing)
+            {
+                endsWithClosedChart |= ReferenceEquals(tail, chart) && closing != NewLine.None;
+                continue;
+            }
+
             chart.Info = "text";
+            if (!oversized && !IsComplete) continue;
             var note = new ParagraphBlock
             {
                 Inline = new ContainerInline(),
                 Span = new SourceSpan(chart.Span.Start, chart.Span.Start),
             };
-            note.Inline.AppendChild(new LiteralInline("This chart is too large to draw. Its source follows."));
+            note.Inline.AppendChild(new LiteralInline(oversized ? "This chart is too large to draw. Its source follows."
+                : "This chart is missing its closing fence. Its source follows."));
             var parent = chart.Parent!;
             parent.Insert(parent.IndexOf(chart), note);
         }
+    }
+
+    private static bool IsChart(FencedCodeBlock block) => string.Equals(block.Info, "mermaid", StringComparison.OrdinalIgnoreCase);
+
+    private sealed class ChartFenceParser : FencedCodeBlockParser
+    {
+        public static readonly object ClosingLine = new();
+
+        public override BlockState TryContinue(BlockProcessor processor, Block block)
+        {
+            var state = base.TryContinue(processor, block);
+            if (state == BlockState.BreakDiscard && block is FencedCodeBlock fence && IsChart(fence))
+                block.SetData(ClosingLine, processor.Line.NewLine);
+            return state;
+        }
+    }
+
+    private static void WatchChart(Border border, RoutedEventArgs args)
+    {
+        if (!border.Classes.Contains("markdown-mermaid") || border.Child is not Image { Source: null } image ||
+            border.FindAncestorOfType<AnswerView>() is null) return;
+
+        // MarkView leaves the image empty when Mermaider cancels its own render.
+        var wait = (ResourceLimits.Default.RenderDeadline ?? TimeSpan.FromSeconds(5)) + TimeSpan.FromSeconds(1);
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (!border.IsLoaded || border.Child != image || image.Source is not null) return;
+            var fallback = new StackPanel { Spacing = 4 };
+            fallback.Children.Add(new TextBlock { Text = "Mermaid rendering timed out. Its source follows." });
+            fallback.Children.Add(new TextBlock { Text = Avalonia.Automation.AutomationProperties.GetName(image) });
+            border.Child = fallback;
+            border.Classes.Remove("markdown-mermaid");
+            border.Classes.Add("markdown-mermaid-fallback");
+            border.Theme = null;
+        }, wait);
     }
 
     // No image reaches the renderer: nothing to load, and no size hint for it to choke on.
@@ -141,35 +195,31 @@ internal sealed class AnswerView : MarkdownViewer
             if (text.Length == 0) return;
             if (Markdown is null || Markdown.Length != streamed || !text.AsSpan().StartsWith(Markdown.AsSpan(), StringComparison.Ordinal))
                 Markdown = "";
+            endsWithClosedChart = false;
             stream = BeginStreaming();
-            stream.Updated += (_, _) =>
-            {
-                // The closing update of a stream usually adds nothing to scroll to.
-                if (Markdown!.Length == announced) return;
-                announced = Markdown.Length;
-                RaiseEvent(new RoutedEventArgs(RenderedEvent));
-            };
+            stream.Updated += OnStreamUpdated;
             streamed = Markdown?.Length ?? 0;
             announced = streamed;
         }
         stream.Append(text.AsSpan(streamed));
         streamed = text.Length;
-        if (!IsComplete && !EndsWithClosedChart(text)) return;
+        if (!IsComplete) return;
         stream.Complete();
         stream = null;
     }
 
-    private static bool EndsWithClosedChart(string text)
+    private void OnStreamUpdated(object? sender, EventArgs args)
     {
         // MarkView keeps the last block provisional until a blank line or a final update.
-        if (text.Length < 4 || text[^1] != '\n') return false;
-        var lineStart = text.LastIndexOf('\n', text.Length - 2) + 1;
-        var line = text.AsSpan(lineStart).TrimEnd();
-        if (line.Length < 3 || !(line.EndsWith("```", StringComparison.Ordinal) || line.EndsWith("~~~", StringComparison.Ordinal)))
-            return false;
-
-        return Markdig.Markdown.Parse(text, AnswerPipeline).Descendants<FencedCodeBlock>().Any(block =>
-            string.Equals(block.Info, "mermaid", StringComparison.OrdinalIgnoreCase) &&
-            block.ClosingFencedCharCount >= block.OpeningFencedCharCount && block.Span.End >= lineStart);
+        var settleChart = endsWithClosedChart;
+        endsWithClosedChart = false;
+        if (Markdown!.Length != announced)
+        {
+            announced = Markdown.Length;
+            RaiseEvent(new RoutedEventArgs(RenderedEvent));
+        }
+        if (!settleChart || stream is not { IsCompleted: false } current || !ReferenceEquals(current, sender)) return;
+        stream = null;
+        current.Complete();
     }
 }

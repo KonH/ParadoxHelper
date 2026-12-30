@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Svg.Skia;
 using Avalonia.VisualTree;
@@ -124,14 +125,17 @@ public sealed class MermaidChartTests : IDisposable
         Assert.False(listener.Pending());
     }
 
-    [AvaloniaFact]
-    public async Task FenceDrawsOnlyAfterClosingAndSourceCanBeCopied()
+    [AvaloniaTheory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public async Task FenceDrawsOnlyAfterClosingAndSourceCanBeCopied(string newline)
     {
         await using var chat = await ChatHost.StartAsync(root);
         var turn = chat.Send();
         await chat.DeltaAsync("Income rose.\n\n");
         var answer = chat.Answers.Single();
-        foreach (var piece in Pie[..^3].Chunk(5)) await chat.DeltaAsync(new string(piece));
+        foreach (var piece in Pie[..^3].ReplaceLineEndings(newline).Chunk(5)) await chat.DeltaAsync(new string(piece));
 
         Assert.Empty(ChartBorders(chat));
         Assert.Contains("Trade", ShownText(answer));
@@ -145,7 +149,7 @@ public sealed class MermaidChartTests : IDisposable
         var verdict = Verdict();
         var verdictPosition = verdict.TranslatePoint(default, chat.Window);
         Assert.NotNull(verdictPosition);
-        await chat.DeltaAsync("```\n");
+        await chat.DeltaAsync("```" + newline);
         Assert.Single(await ChartsAsync(chat));
         Assert.Equal(verdictPosition, Verdict().TranslatePoint(default, chat.Window));
         await chat.DeltaAsync("\nSave again next month.");
@@ -158,6 +162,73 @@ public sealed class MermaidChartTests : IDisposable
         Assert.Contains("pie showData", copied);
         Assert.Contains("\"Trade\" : 18", copied);
         Assert.Contains("Save again next month.", copied);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnclosedChartRemainsCodeWhenTheTurnEnds(bool oversized)
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        var source = Pie[..^3];
+        if (oversized) source += $"    \"{new string('x', 8_001)}\" : 10\n";
+        await chat.AnswerAsync(source);
+        var answer = chat.Answers.Single();
+        Assert.Empty(ChartBorders(chat));
+        Assert.Contains(oversized ? "too large to draw" : "missing its closing fence", ShownText(answer));
+        Assert.Contains("Trade", ShownText(answer));
+    }
+
+    [AvaloniaFact]
+    public async Task OrdinaryFenceKeepsCommonMarkIndentation()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        await chat.AnswerAsync("  ```text\n  unindented\n    indented\n  ```");
+        var shown = ShownText(chat.Answers.Single());
+        Assert.Equal("unindented\n  indented", shown);
+    }
+
+    [AvaloniaFact]
+    public async Task AClosingFenceAfterOvernestedMarkdownDoesNotInterruptTheTurn()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        await chat.AnswerAsync(new string('>', 200) + "Too deep\n\n", Pie[..^3], "```\n", "\nAfter the chart.");
+        Assert.Contains("Too deep", ShownText(chat.Answers.Single()));
+        Assert.Contains("After the chart.", ShownText(chat.Answers.Single()));
+    }
+
+    [AvaloniaFact]
+    public async Task InvalidChartNoteAndSourceWrapInANarrowChat()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 420;
+        var source = new string('x', 450) + " end of source";
+        await chat.AnswerAsync($"```mermaid\n{source}\n```");
+        var answer = chat.Answers.Single();
+        await WaitForAsync(() => ShownText(answer).Contains("Mermaid render error", StringComparison.Ordinal));
+        chat.Window.UpdateLayout();
+        var fallback = Assert.Single(answer.GetVisualDescendants().OfType<Border>(),
+            border => border.Classes.Contains("markdown-mermaid-fallback"));
+        var blocks = fallback.GetVisualDescendants().OfType<TextBlock>().ToArray();
+        Assert.Equal(2, blocks.Length);
+        Assert.Contains("end of source", blocks[1].Text);
+        Assert.All(blocks, block => Assert.InRange(block.Bounds.Width, 1, fallback.Bounds.Width));
+        Assert.True(blocks[1].Bounds.Height > blocks[1].FontSize * 2);
+    }
+
+    [AvaloniaFact]
+    public async Task AChartThatNeverGetsAnImageShowsItsSource()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        await chat.AnswerAsync(Pie);
+        var image = Assert.Single(await ChartsAsync(chat));
+        var border = Assert.IsType<Border>(image.Parent);
+        image.Source = null;
+        border.RaiseEvent(new RoutedEventArgs(Control.LoadedEvent));
+        await WaitForAsync(() => border.Classes.Contains("markdown-mermaid-fallback"), TimeSpan.FromSeconds(8));
+        var shown = ShownText(chat.Answers.Single());
+        Assert.Contains("Mermaid rendering timed out", shown);
+        Assert.Contains("Trade", shown);
     }
 
     [AvaloniaTheory]
@@ -186,9 +257,9 @@ public sealed class MermaidChartTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, true);
 
-    private static async Task WaitForAsync(Func<bool> condition)
+    private static async Task WaitForAsync(Func<bool> condition, TimeSpan? duration = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(duration ?? TimeSpan.FromSeconds(5));
         while (!condition() && !timeout.IsCancellationRequested)
             await Task.Delay(20);
     }
