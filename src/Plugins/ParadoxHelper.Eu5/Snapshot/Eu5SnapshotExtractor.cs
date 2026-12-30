@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
 
     public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
 
@@ -21,9 +21,6 @@ public sealed class Eu5SnapshotExtractor
             {
                 case "metadata":
                     ReadMetadata(parse, state);
-                    break;
-                case "ironman_manager":
-                    ReadIronman(parse, state);
                     break;
                 case "loan_manager":
                     if (state.HasLoanManager)
@@ -108,8 +105,13 @@ public sealed class Eu5SnapshotExtractor
     {
         parse.ReadObject(key =>
         {
+            // EU5 writes metadata.ironman only for ironman saves.
+            state.Ironman ??= false;
             switch (key)
             {
+                case "ironman":
+                    state.Ironman = parse.ReadYesNo();
+                    break;
                 case "date":
                     state.Date = parse.ReadScalar();
                     break;
@@ -157,21 +159,6 @@ public sealed class Eu5SnapshotExtractor
                 default:
                     parse.Skip();
                     break;
-            }
-        });
-    }
-
-    private static void ReadIronman(Eu5SnapshotParse parse, State state)
-    {
-        parse.ReadObject(key =>
-        {
-            if (key is "ironman" or "is_ironman")
-            {
-                state.Ironman = parse.ReadYesNo();
-            }
-            else
-            {
-                parse.Skip();
             }
         });
     }

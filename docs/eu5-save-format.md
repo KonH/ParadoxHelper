@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 4).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 5).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -15,7 +15,15 @@ Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 4).
 | `PlaythroughName` / `PlaythroughId` | `metadata.playthrough_name` / `playthrough_id` | |
 | `SaveLabel` | `metadata.save_label` | |
 | `PlayerName` | `metadata.player_country_name` | Only localized country name in the save. Other countries have no display name. |
-| `Ironman` | `ironman_manager.ironman` or `is_ironman` | `bool?`. Sample has `ironman_manager={ date, storage=local }` only; searched top-level `ironman` / `is_ironman`. `null` = unknown (plan D7). |
+| `Ironman` | `metadata.ironman` | `bool?`. See [Ironman](#ironman). |
+
+## Ironman
+
+`metadata={ ironman=yes … }` means ironman; a metadata block without the key means not ironman. `null` (unknown) only when the save has no metadata block.
+
+`rakaly melt` drops every binary `ironman` key by default, so that the game does not turn ironman back on when it loads the melted file ([`eu5save/src/melt.rs`](https://github.com/rakaly/jomini/blob/41a2ef1bef4346623f22bd5fe5564dbce3a24282/crates/eu5save/src/melt.rs)). The app melts with `--retain`, which keeps it. A plaintext save is passed through as written, so one melted without `--retain` reads as not ironman, which is how the game loads it.
+
+Evidence: with `--retain`, the one available ironman campaign (Pisa, 1337.4.1, 1.4.10) has `metadata.ironman=yes`; 16 normal saves of one Novgorod campaign (1.4.6–1.4.7, manual and autosaves) have no `ironman` key anywhere. So the positive case rests on a single save, and no save with `ironman=no` has been seen (it is read as not ironman). `ironman_manager={ date, storage }` is present in all of them and says nothing. `save_label` and the file name are not used: both can be changed or localized.
 
 ## Values the game leaves out
 
@@ -157,7 +165,6 @@ Result for independent countries: 65 of 65 exact in the 1.4.10 Pisa save; 76 of 
 
 ## Intentionally omitted
 
-- Ironman boolean until a confirming save (nullable).
 - Estate power.
 - Localized names for AI countries.
 - Land adjacency (not in the save).
@@ -172,6 +179,8 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 ## Test saves
 
 `tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~58 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
+
+`ironman.eu5` and `not_ironman.eu5` in the same folder are hand-written uncompressed binary saves (header type `01`) that differ only by `metadata.ironman`; they test the ironman flag through real rakaly. `reference.eu5` was melted without `--retain`, so it reads as not ironman despite its `save_label`. The developer format check does not cover `metadata.ironman`; it prints the value of each real save.
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
 

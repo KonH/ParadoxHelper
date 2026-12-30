@@ -25,18 +25,18 @@ Parameters: none. Diagnose missing game tools. Includes plugins that failed to l
 Parameters: none. Check process state, phase from `debug.log`, bundled rakaly availability, latest save freshness and ironman. `processRunning`, `phase` and `rakalyPresent` are always returned (`rakalyPresent` checks the executable's existence, not its version). The latest snapshot is resolved too, potentially melting it. If that fails (no saves, rakaly missing, melt or extraction failure), `dataAge` and `ironman` are omitted and `snapshotError` carries the message; the call itself still succeeds. A stopped game may still have a usable save. A running game without `debug.log` is an error.
 
 ```json
-{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{}}
+{"processRunning":true,"phase":"InGame","rakalyPresent":true,"dataAge":{},"ironman":false}
 ```
 
 ```json
 {"processRunning":false,"phase":"NoGame","rakalyPresent":true,"snapshotError":"No EU5 saves found. Create a manual save or enable autosaves in EU5."}
 ```
 
-`ironman` is omitted when the save does not confirm it (`null` / unknown).
+`ironman` is `true` or `false` from the save metadata; it is omitted when there is no readable save or the save has no metadata block.
 
 ## eu5_get_country_overview
 
-Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 4: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
+Parameters: none. Start country analysis. `data.metadata` contains date, version, playthrough, label and player name (`ironman` omitted when unknown). `data.player` is schema 5: `government`, `finances`, `military`, religion, culture, locations. Tag is only on `player`, not metadata.
 
 ```json
 {"dataAge":{},"data":{"metadata":{"date":"1530.4.1","playerName":"Velikiy Novgorod"},"player":{"tag":"NOV","countryId":2020,"government":{"type":"republic","governmentPower":100},"finances":{"treasury":197468.6},"stability":28.95}}}
