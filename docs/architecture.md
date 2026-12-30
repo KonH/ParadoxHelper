@@ -22,9 +22,10 @@ src/
                                       snapshot model + disk cache, log readers, MCP tools, goal checks
   Plugins/ParadoxHelper.Eu5.Ui/       EU5 views: dashboard, goals, health, save diff, events, overlay panel
   Plugins/ParadoxHelper.Agents.Claude/ Claude Code session over `claude` stream-json
+  Plugins/ParadoxHelper.Agents.Codex/  Codex session over `codex app-server`
 skills/
   shared/<skill>/                     agent-independent skill text and references
-  agents/claude/<skill>/              thin Claude wrappers that point to the shared text
+  agents/<agent>/<skill>/             thin Claude and Codex wrappers that point to the shared text
 site/                                 static docs site, published to konh.github.io/paradox-helper/
 tests/
 ```
@@ -57,18 +58,44 @@ Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
 
 ## Agent integration
 
-The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into the user's own Claude Code with **Settings > Install in Claude Code**.
+The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The Codex plugin runs `codex app-server`; see [Codex](#codex). The same MCP server and skills can be installed into the user's own agent with **Settings > Install in Claude Code** or **Install in Codex**.
 
-- External install: an agent plugin that also implements `IExternalAgentInstaller` gets an install button in Settings. The App passes the MCP exe and skills folder next to the running `ParadoxHelper.exe`, so a build works from any folder; after moving that folder the user installs again. The Claude plugin runs `claude mcp add --scope user` and copies the composed skills to `skills/` in the Claude configuration folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`).
+- External install: an agent plugin that also implements `IExternalAgentInstaller` gets an install button in Settings. The App passes the MCP exe and skills folder next to the running `ParadoxHelper.exe`, so a build works from any folder; after moving that folder the user installs again. The Claude plugin runs `claude mcp add --scope user` and copies the composed skills to `skills/` in the Claude configuration folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`). The Codex plugin runs `codex mcp add` and copies them to `~/.agents/skills`, the user skill folder that Codex documents; other agents that read this folder see the skill too. Both replace an existing `paradox-helper` server entry and refuse to overwrite a skill folder they did not create.
 - Chat messages are sent to the agent unchanged. With Claude, a leading `/` therefore runs a skill (`/eu5-advisor`) or a Claude Code command that works without a terminal; this is intended.
-- Agent language: **Settings > Agent language** (`agentLanguage` in `settings.json`; absent means Auto; an unknown value fails like other broken settings) offers the languages EU5 ships with. The App passes the English name in `AgentSessionOptions.ResponseLanguage` when it starts a session, so a change applies from the next chat session and messages stay unchanged. The Claude plugin turns it into an `--append-system-prompt` instruction; Auto adds no argument. External installs are not affected.
+- Agent language: **Settings > Agent language** (`agentLanguage` in `settings.json`; absent means Auto; an unknown value fails like other broken settings) offers the languages EU5 ships with. The App passes the English name in `AgentSessionOptions.ResponseLanguage` when it starts a session, so a change applies from the next chat session and messages stay unchanged. The Claude plugin turns it into an `--append-system-prompt` instruction, the Codex plugin adds it to its `developerInstructions`; Auto adds nothing. External installs are not affected.
 - Availability: an agent is available when none of its `ConnectionChecks` fails. The App checks all agents at start without blocking the UI, and again on **Check again** (Settings > Agents, or the chat notice). The chat offers only available agents. A remembered agent that is unavailable stays selected and saved; a message sent while its check is pending waits for it.
-- Model and effort: an agent plugin may implement `IAgentModelProvider`. The chat then shows both pickers; the choice is saved per agent in `agents` in `settings.json`, passed as `AgentSessionOptions.Model` / `Effort` and applies from the next session. A running session keeps its agent, model and effort until **New session**. The default passes nothing. A saved value that the agent no longer offers, or that cannot be verified because listing failed, is reported and no session starts. The Claude plugin reads the list from the stream-json `initialize` control response (no model call) and passes `--model` / `--effort`.
+- Model and effort: an agent plugin may implement `IAgentModelProvider`. The chat then shows both pickers; the choice is saved per agent in `agents` in `settings.json`, passed as `AgentSessionOptions.Model` / `Effort` and applies from the next session. A running session keeps its agent, model and effort until **New session**. The default passes nothing. A saved value that the agent no longer offers, or that cannot be verified because listing failed, is reported and no session starts. The Claude plugin reads the list from the stream-json `initialize` control response (no model call) and passes `--model` / `--effort`. The Codex plugin reads `model/list` from `codex app-server` (no model call either).
 - MCP server name: `paradox-helper` (Claude tool names: `mcp__paradox-helper__<tool>`).
 - Skill layout: `skills/shared/<skill>/GUIDE.md` (+ `references/`) holds the agent-independent text; `skills/agents/<agent>/<skill>/SKILL.md` holds the agent's frontmatter and specifics and links `GUIDE.md` relatively.
 - Skill composition: the installed skill folder is the shared folder plus the wrapper folder merged into one; a file present in both is an error.
 - Claude sessions use the existing Claude Code subscription login. `--setting-sources project` loads only the App-owned workspace (`<DataDirectory>/agents/claude/workspace`) so composed `.claude/skills` appear in the session; user-level settings, hooks and plugins stay excluded. Session start fails if the workspace contains anything other than `.claude/skills/` (including the composition manifest `.paradox-helper-skills.json`): for example `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/settings*.json`, `.claude/rules`, `.claude/agents`, or `.claude/commands`. Parent-directory `CLAUDE.md` files (for example `%USERPROFILE%\CLAUDE.md`) remain an accepted risk: Claude Code may still load them via the project source walk, and this plugin does not scan or block those parents. `--restricted` is not used: it ignores project settings and would hide those skills; built-in tools are already limited with `--tools`. `--allowedTools` pre-approves `mcp__paradox-helper` and `Skill`. `Read`, `Glob` and `Grep` need no rule: Claude Code allows them inside the working directory, and `--permission-mode dontAsk` denies any call that would prompt, including file reads outside it (checked with Claude Code 2.1.358). `--strict-mcp-config` loads only the generated MCP configuration, and `--no-session-persistence` avoids saving chat sessions. Other built-ins are excluded. Authentication and administrator-managed policy remain under Claude Code's control.
-- Tests never call a model. Session protocol tests replay the recorded fixture in `tests/ParadoxHelper.Agents.Claude.Tests/Fixtures`.
+- Tests never call a model or start an installed agent. Session tests replay recorded output: `tests/ParadoxHelper.Agents.Claude.Tests/Fixtures`, and `tests/ParadoxHelper.Agents.Codex.Tests/Fixtures` through the `fake-codex` process.
+
+### Codex
+
+Decision (2026-12-30): Codex is connected directly through `codex app-server` (JSON-RPC over stdio), Claude Code stays on stream-json, and the Agent Client Protocol (ACP) is postponed. Reasons:
+
+- Neither CLI speaks ACP itself. The adapters need Node.js, or add about 78 MiB to a 48.8 MiB release.
+- Restrictions are not part of ACP, so each agent would still need its own code. In a test, the Codex adapter silently dropped a misspelled restriction and the shell came back; `codex app-server` refuses to start on an unknown setting.
+- Claude through its adapter loses the `dontAsk` permission mode.
+- ACP remains an option for agents that support it themselves.
+
+How a session is restricted (`CodexLockdown`, `CodexThread`):
+
+- Restrictions are `-c` overrides at process start: read-only sandbox, no approvals, no shell, web search, subagents, plugins, hooks, apps or memories, and no project instructions. The thread is ephemeral.
+- Before the first message the plugin reads the effective settings, features, thread and MCP servers back. Any difference stops the start with an error that names the setting. A `features` table must never be passed to `thread/start`: it replaces the start-up overrides and brings the shell back.
+- MCP servers from the user's configuration are disabled for the session. Ours is named `paradox-helper-app` there, so that it cannot merge with the `paradox-helper` entry of an external install.
+- Approval requests and questions from Codex are always refused.
+- The session has no file tool, so the shared skill texts are passed as `developerInstructions`.
+- The chosen model and effort are `-c` overrides too. Codex accepts any name there, so the plugin checks them against `model/list` first and against the started thread afterwards. The efforts `ultra` (delegates to subagents) and `persistent` (long-running tasks) are not offered.
+
+Codex uses the user's existing login and configuration folder (`~/.codex`, or `CODEX_HOME`). Accepted consequences:
+
+- The global `AGENTS.md` in that folder influences the answers. Codex offers no setting that turns it off.
+- The model, the model provider, its endpoint and its credential command come from `config.toml`. The chat and the save data that Codex reads go to that provider.
+- `model_instructions_file` is rejected, because it replaces the base instructions of Codex. `notify` programs do not run.
+
+Known risk: Codex has no tool allowlist, so only known tools can be turned off. This was checked with codex-cli 0.180.0. A newer Codex starts without a warning. If it adds a tool, the start checks cannot see it, and the read-only sandbox may not cover it, because hosted tools and apps have separate controls. After a Codex update, compare the tools in a model request with the list for 0.180.0: `exec`, `wait`, `apply_patch` (the sandbox refuses the write), MCP resource helpers, a clock, a question to the user (always refused), and the ParadoxHelper MCP tools.
 
 ## Tests
 

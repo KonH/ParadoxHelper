@@ -1,0 +1,66 @@
+{
+ "thread": {
+  "id": "01a2c6c0-4584-7583-b304-5a3e8c3037a7",
+  "environments": [
+   {
+    "environmentId": "local",
+    "cwd": "C:\\Users\\player\\workspace",
+    "runtimeWorkspaceRoots": [
+     "C:\\Users\\player\\workspace"
+    ]
+   }
+  ],
+  "extra": null,
+  "sessionId": "01a2c6c0-4584-7583-b304-5a3e8c3037a7",
+  "forkedFromId": null,
+  "attachedToThreadId": null,
+  "parentThreadId": null,
+  "preview": "",
+  "ephemeral": true,
+  "section": null,
+  "sectionEnteredAt": null,
+  "projectId": null,
+  "historyMode": "paginated",
+  "modelProvider": "mock",
+  "model": "gpt-6.1-sol",
+  "reasoningEffort": null,
+  "createdAt": 1798630820,
+  "updatedAt": 1798630820,
+  "recencyAt": 1798630820,
+  "status": {
+   "type": "idle"
+  },
+  "path": null,
+  "cwd": "C:\\Users\\player\\workspace",
+  "cliVersion": "0.180.0",
+  "originator": "x",
+  "source": "vscode",
+  "canAcceptDirectInput": true,
+  "threadSource": null,
+  "agentNickname": null,
+  "agentRole": null,
+  "gitInfo": null,
+  "name": null,
+  "daybreakEnabled": null,
+  "daybreakProgramPropagationEnrolled": false,
+  "turns": []
+ },
+ "model": "gpt-6.1-sol",
+ "modelProvider": "mock",
+ "serviceTier": null,
+ "disabledPluginIds": [],
+ "cwd": "C:\\Users\\player\\workspace",
+ "runtimeWorkspaceRoots": [
+  "C:\\Users\\player\\workspace"
+ ],
+ "instructionSources": [],
+ "approvalPolicy": "never",
+ "approvalsReviewer": "user",
+ "sandbox": {
+  "type": "readOnly",
+  "networkAccess": false
+ },
+ "activePermissionProfile": null,
+ "reasoningEffort": null,
+ "multiAgentMode": "explicitRequestOnly"
+}

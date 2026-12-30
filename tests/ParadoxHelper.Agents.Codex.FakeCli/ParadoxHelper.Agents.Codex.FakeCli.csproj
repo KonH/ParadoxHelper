@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>fake-codex</AssemblyName>
+    <RootNamespace>ParadoxHelper.Agents.Codex.FakeCli</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -91,9 +91,11 @@
                     parent = Path.GetDirectoryName(parent);
                 }
             }
-        foreach (var plugin in new[] { "eu5", "claude" })
+        var plugins = root + "plugins" + Path.DirectorySeparatorChar;
+        foreach (var plugin in payload.Keys.Where(path => path.StartsWith(plugins, comparison))
+            .Select(path => path.Substring(plugins.Length).Split(Path.DirectorySeparatorChar)[0]).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var directory = destination(Path.Combine("plugins", plugin));
+            var directory = plugins + plugin;
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
         var leftoverRid = destination("win-x64");

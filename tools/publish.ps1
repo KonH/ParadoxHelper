@@ -43,6 +43,7 @@ foreach ($required in @(
         'ParadoxHelper.Mcp.exe',
         'plugins\eu5\plugin.json',
         'plugins\claude\plugin.json',
+        'plugins\codex\plugin.json',
         'skills\shared\eu5-advisor\GUIDE.md'
     )) {
     $path = Join-Path $OutDir $required

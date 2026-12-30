@@ -48,22 +48,7 @@ public sealed class ClaudeSession : IAgentSession
         int[] tree = [];
         lock (processGate)
         {
-            if (!processDisposed)
-            {
-                try { tree = ProcessTree.SelfAndDescendants(process.Id); } // snapshot before kill; Windows reparents children after the parent exits
-                catch (InvalidOperationException) { tree = [process.Id]; }
-                foreach (var id in tree)
-                {
-                    try
-                    {
-                        using var descendant = Process.GetProcessById(id);
-                        if (!descendant.HasExited) descendant.Kill(entireProcessTree: true);
-                    }
-                    catch (ArgumentException) { }
-                    catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
-                }
-            }
+            if (!processDisposed) tree = ProcessTree.Kill(process);
         }
         try
         {

@@ -7,11 +7,14 @@
   </Folder>
   <Folder Name="/src/Plugins/">
     <Project Path="src/Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" />
+    <Project Path="src/Plugins/ParadoxHelper.Agents.Codex/ParadoxHelper.Agents.Codex.csproj" />
     <Project Path="src/Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" />
     <Project Path="src/Plugins/ParadoxHelper.Eu5/ParadoxHelper.Eu5.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ParadoxHelper.Agents.Claude.Tests/ParadoxHelper.Agents.Claude.Tests.csproj" />
+    <Project Path="tests/ParadoxHelper.Agents.Codex.FakeCli/ParadoxHelper.Agents.Codex.FakeCli.csproj" />
+    <Project Path="tests/ParadoxHelper.Agents.Codex.Tests/ParadoxHelper.Agents.Codex.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.App.Tests/ParadoxHelper.App.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Core.Tests/ParadoxHelper.Core.Tests.csproj" />
     <Project Path="tests/ParadoxHelper.Eu5.Tests/ParadoxHelper.Eu5.Tests.csproj" />

@@ -414,11 +414,11 @@ public sealed partial class ShellTests : IDisposable
         while (!File.Exists(Path.Combine(directory.FullName, "ParadoxHelper.slnx"))) directory = directory.Parent!;
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var output = Path.Combine(directory.FullName, "src", "ParadoxHelper.App", "bin", configuration, "net10.0");
-        foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "ParadoxHelper.Mcp.runtimeconfig.json", "ModelContextProtocol.dll", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json" })
+        foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "ParadoxHelper.Mcp.runtimeconfig.json", "ModelContextProtocol.dll", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/codex/plugin.json" })
             Assert.True(File.Exists(Path.Combine(output, relative)), relative);
         Assert.True(Directory.Exists(Path.Combine(output, "skills")));
         Assert.DoesNotContain("ParadoxHelper.Eu5", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
-        Assert.DoesNotContain("ParadoxHelper.Agents.Claude", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
+        Assert.DoesNotContain("ParadoxHelper.Agents", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
     }
 
     private ShellViewModel CreateShell()

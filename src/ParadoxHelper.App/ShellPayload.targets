@@ -20,12 +20,19 @@
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="ClaudePayload" />
     </MSBuild>
+    <MSBuild Projects="../Plugins/ParadoxHelper.Agents.Codex/ParadoxHelper.Agents.Codex.csproj" Targets="GetShellPayloadFiles"
+             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
+             Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
+      <Output TaskParameter="TargetOutputs" ItemName="CodexPayload" />
+    </MSBuild>
     <ItemGroup>
       <ShellPayload Include="@(McpPayload)" />
       <ShellPayload Include="@(Eu5Payload)"><RelativePath>plugins/eu5/%(Eu5Payload.RelativePath)</RelativePath></ShellPayload>
       <ShellPayload Include="@(ClaudePayload)"><RelativePath>plugins/claude/%(ClaudePayload.RelativePath)</RelativePath></ShellPayload>
+      <ShellPayload Include="@(CodexPayload)"><RelativePath>plugins/codex/%(CodexPayload.RelativePath)</RelativePath></ShellPayload>
       <ShellPayload Include="../Plugins/ParadoxHelper.Eu5/plugin.json"><RelativePath>plugins/eu5/plugin.json</RelativePath></ShellPayload>
       <ShellPayload Include="../Plugins/ParadoxHelper.Agents.Claude/plugin.json"><RelativePath>plugins/claude/plugin.json</RelativePath></ShellPayload>
+      <ShellPayload Include="../Plugins/ParadoxHelper.Agents.Codex/plugin.json"><RelativePath>plugins/codex/plugin.json</RelativePath></ShellPayload>
       <SkillsPayload Include="../../skills/**/*" />
       <ShellPayload Include="@(SkillsPayload)"><RelativePath>skills/%(SkillsPayload.RecursiveDir)%(SkillsPayload.Filename)%(SkillsPayload.Extension)</RelativePath></ShellPayload>
     </ItemGroup>

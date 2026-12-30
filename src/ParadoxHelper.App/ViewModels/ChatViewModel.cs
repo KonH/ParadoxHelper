@@ -31,6 +31,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     private SessionSetup? sessionSetup;
     private TaskCompletionSource? turnCompleted;
     private bool disposed;
+    private bool replacingOptions;
     private readonly AgentDirectory directory;
     public ObservableCollection<ChatLine> Lines { get; } = [];
     [ObservableProperty] private IAgentPlugin? selectedAgent;
@@ -90,10 +91,10 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
 
     public AgentOption? PickedModel
     {
-        get => ModelOptions.FirstOrDefault(option => option.Value == Choice.Model);
+        get => replacingOptions ? null : ModelOptions.FirstOrDefault(option => option.Value == Choice.Model);
         set
         {
-            if (value is null || value.Value == Choice.Model || SelectedAgent is not { } agent) return;
+            if (replacingOptions || value is null || value.Value == Choice.Model || SelectedAgent is not { } agent) return;
             // A new model keeps the effort only if it supports it.
             var effort = Choice.Effort is { } current && EffortsOf(value.Value)?.Contains(current) == false ? null : Choice.Effort;
             settings.SelectModel(agent.Id, new() { Model = value.Value, Effort = effort });
@@ -102,10 +103,10 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
 
     public AgentOption? PickedEffort
     {
-        get => EffortOptions.FirstOrDefault(option => option.Value == Choice.Effort);
+        get => replacingOptions ? null : EffortOptions.FirstOrDefault(option => option.Value == Choice.Effort);
         set
         {
-            if (value is null || value.Value == Choice.Effort || SelectedAgent is not { } agent) return;
+            if (replacingOptions || value is null || value.Value == Choice.Effort || SelectedAgent is not { } agent) return;
             settings.SelectModel(agent.Id, Choice with { Effort = value.Value });
         }
     }
@@ -173,12 +174,30 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         List<AgentEntry> offered = [..directory.Entries.Where(entry => entry.Availability == AgentAvailability.Available)];
         if (!offered.SequenceEqual(OfferedAgents)) { OfferedAgents = offered; OnPropertyChanged(nameof(OfferedAgents)); }
         var models = BuildModelOptions();
-        if (!models.SequenceEqual(ModelOptions)) { ModelOptions = models; OnPropertyChanged(nameof(ModelOptions)); }
+        if (!models.SequenceEqual(ModelOptions))
+            ReplaceOptions(() => ModelOptions = models, nameof(ModelOptions), nameof(PickedModel));
         var efforts = BuildEffortOptions();
-        if (!efforts.SequenceEqual(EffortOptions)) { EffortOptions = efforts; OnPropertyChanged(nameof(EffortOptions)); }
+        if (!efforts.SequenceEqual(EffortOptions))
+            ReplaceOptions(() => EffortOptions = efforts, nameof(EffortOptions), nameof(PickedEffort));
         foreach (var name in new[] { nameof(PickedAgent), nameof(HasModelChoice), nameof(PickedModel), nameof(PickedEffort),
                      nameof(AgentNotice), nameof(SessionText) })
             OnPropertyChanged(name);
+    }
+
+    /// <summary>
+    /// Empties the pick while its list changes. Otherwise the binding re-reads the new pick during the swap, takes it for shown
+    /// and leaves the ComboBox empty.
+    /// </summary>
+    private void ReplaceOptions(Action replace, string options, string pick)
+    {
+        replacingOptions = true;
+        try
+        {
+            OnPropertyChanged(pick);
+            replace();
+            OnPropertyChanged(options);
+        }
+        finally { replacingOptions = false; }
     }
 
     public System.Windows.Input.ICommand CheckAgentsCommand => directory.RefreshCommand;

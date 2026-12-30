@@ -33,7 +33,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller, I
         var directory = Directory.CreateTempSubdirectory("paradox-helper-claude-models-").FullName;
         try
         {
-            var info = ClaudeCommands.Create(command, ClaudeCommands.CatalogArguments, directory);
+            var info = AgentProcess.CreateStartInfo(command, ClaudeCommands.CatalogArguments, directory);
             return ClaudeModelCatalog.Parse(await ClaudeCommands.RunAsync(info, cancellationToken, ClaudeCommands.CatalogRequest));
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -45,13 +45,13 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller, I
         var command = executable ?? ClaudeCommands.FindExecutable();
         if (!Directory.Exists(options.WorkingDirectory)) throw new DirectoryNotFoundException(options.WorkingDirectory);
         ClaudeCommands.RejectForeignWorkspaceEntries(options.WorkingDirectory);
-        SkillComposer.Compose(options.SkillsDirectory, Path.Combine(options.WorkingDirectory, ".claude", "skills"));
+        SkillComposer.Compose(options.SkillsDirectory, "claude", Path.Combine(options.WorkingDirectory, ".claude", "skills"));
         var temporary = Directory.CreateTempSubdirectory("paradox-helper-claude-").FullName;
         try
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, options.Model ?? model, options.ResponseLanguage, options.Effort), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(AgentProcess.CreateStartInfo(command, ClaudeCommands.SessionArguments(config, options.Model ?? model, options.ResponseLanguage, options.Effort), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {
@@ -71,7 +71,7 @@ internal sealed class ClaudeConnectionCheck(string name, bool authentication, st
         try
         {
             IReadOnlyList<string> arguments = authentication ? ["auth", "status"] : ["--version"];
-            var info = command is null ? ClaudeCommands.Create(executable ?? ClaudeCommands.FindExecutable(), arguments) : command(arguments);
+            var info = command is null ? AgentProcess.CreateStartInfo(executable ?? ClaudeCommands.FindExecutable(), arguments) : command(arguments);
             var output = await ClaudeCommands.RunAsync(info, cancellationToken);
             if (!authentication) return new(CheckStatus.Ok, output.Trim());
             using var document = JsonDocument.Parse(output);

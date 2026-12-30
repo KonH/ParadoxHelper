@@ -1,4 +1,6 @@
-namespace ParadoxHelper.Agents.Claude.Tests;
+using ParadoxHelper.Core.Agents;
+
+namespace ParadoxHelper.Core.Tests;
 
 public sealed class ProcessTreeTests
 {

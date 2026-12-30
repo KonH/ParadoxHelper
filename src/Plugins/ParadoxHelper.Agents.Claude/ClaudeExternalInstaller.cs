@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ParadoxHelper.Core.Agents;
 
 namespace ParadoxHelper.Agents.Claude;
 
@@ -11,7 +12,7 @@ public sealed class ClaudeExternalInstaller
     private readonly string skillsDestination;
 
     public ClaudeExternalInstaller(string executable, string skillsDestination)
-        : this(arguments => ClaudeCommands.Create(executable, arguments, Path.GetTempPath()), skillsDestination) { }
+        : this(arguments => AgentProcess.CreateStartInfo(executable, arguments, Path.GetTempPath()), skillsDestination) { }
 
     internal ClaudeExternalInstaller(Func<IReadOnlyList<string>, ProcessStartInfo> command, string skillsDestination)
     {
@@ -22,11 +23,11 @@ public sealed class ClaudeExternalInstaller
     public async Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
     {
         if (!File.Exists(mcpExecutable)) throw new FileNotFoundException("MCP executable not found.", mcpExecutable);
-        SkillComposer.Validate(skillsDirectory, skillsDestination);
+        SkillComposer.Validate(skillsDirectory, "claude", skillsDestination);
         if (await IsRegisteredAsync(cancellationToken))
             await ClaudeCommands.RunAsync(command(ClaudeCommands.UninstallArguments), cancellationToken);
         await ClaudeCommands.RunAsync(command(ClaudeCommands.InstallArguments(mcpExecutable)), cancellationToken);
-        SkillComposer.Compose(skillsDirectory, skillsDestination);
+        SkillComposer.Compose(skillsDirectory, "claude", skillsDestination);
     }
 
     public async Task UninstallAsync(CancellationToken cancellationToken)
@@ -43,13 +44,13 @@ public sealed class ClaudeExternalInstaller
             await ClaudeCommands.RunAsync(command(ClaudeCommands.GetArguments), cancellationToken);
             return true;
         }
-        catch (ClaudeCommandException ex) when (ex.ExitCode == 1 && IsMissingRegistration(ex))
+        catch (AgentCommandException ex) when (ex.ExitCode == 1 && IsMissingRegistration(ex))
         {
             return false;
         }
     }
 
-    private static bool IsMissingRegistration(ClaudeCommandException exception)
+    private static bool IsMissingRegistration(AgentCommandException exception)
     {
         var error = exception.StandardError.Trim();
         return string.IsNullOrWhiteSpace(exception.StandardOutput)

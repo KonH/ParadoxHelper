@@ -29,14 +29,14 @@ public sealed class PluginTests : IDisposable
         Skills();
         Write("shared/advisor/references/data.md", "reference");
         Write("shared/obsolete/GUIDE.md", "old");
-        SkillComposer.Compose(Source, Destination);
+        SkillComposer.Compose(Source, "claude", Destination);
         Assert.Equal("guide", File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md")));
         Assert.Equal("wrapper", File.ReadAllText(Path.Combine(Destination, "advisor/SKILL.md")));
         Assert.Equal("reference", File.ReadAllText(Path.Combine(Destination, "advisor/references/data.md")));
         File.Delete(Path.Combine(Source, "shared/advisor/references/data.md"));
         Directory.Delete(Path.Combine(Source, "shared/obsolete"), true);
         Directory.CreateDirectory(Path.Combine(Destination, "unrelated"));
-        SkillComposer.Compose(Source, Destination);
+        SkillComposer.Compose(Source, "claude", Destination);
         Assert.False(File.Exists(Path.Combine(Destination, "advisor/references/data.md")));
         Assert.False(Directory.Exists(Path.Combine(Destination, "obsolete")));
         SkillComposer.Remove(Destination);
@@ -48,32 +48,32 @@ public sealed class PluginTests : IDisposable
     public void CompositionConflictDoesNotChangeDestination()
     {
         Skills();
-        SkillComposer.Compose(Source, Destination);
+        SkillComposer.Compose(Source, "claude", Destination);
         Write("agents/claude/advisor/GUIDE.md", "conflict");
         var before = File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md"));
-        Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, Destination)).Message);
+        Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, "claude", Destination)).Message);
         Assert.Equal(before, File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md")));
-        Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, Destination)).Message);
+        Assert.Contains("conflict", Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, "claude", Destination)).Message);
         Assert.Equal("guide", File.ReadAllText(Path.Combine(Destination, "advisor/GUIDE.md")));
     }
 
     [Fact]
     public void MissingSkillsFailLoudly() =>
-        Assert.Throws<DirectoryNotFoundException>(() => SkillComposer.Compose(Source, Destination));
+        Assert.Throws<DirectoryNotFoundException>(() => SkillComposer.Compose(Source, "claude", Destination));
 
     [Fact]
     public void CompositionNeverReplacesForeignFolderEvenIfAnotherSkillIsOwned()
     {
         Write("shared/owned/GUIDE.md", "owned");
         Directory.CreateDirectory(Path.Combine(Source, "agents/claude"));
-        SkillComposer.Compose(Source, Destination);
+        SkillComposer.Compose(Source, "claude", Destination);
         Skills();
         var foreign = Path.Combine(Destination, "advisor");
         Directory.CreateDirectory(foreign);
         File.WriteAllText(Path.Combine(foreign, "personal.md"), "keep me");
         var manifest = File.ReadAllText(Path.Combine(Destination, ".paradox-helper-skills.json"));
-        Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, Destination));
-        var error = Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, Destination));
+        Assert.Throws<InvalidOperationException>(() => SkillComposer.Validate(Source, "claude", Destination));
+        var error = Assert.Throws<InvalidOperationException>(() => SkillComposer.Compose(Source, "claude", Destination));
         Assert.Contains(foreign, error.Message);
         Assert.Equal("keep me", File.ReadAllText(Path.Combine(foreign, "personal.md")));
         Assert.Equal("owned", File.ReadAllText(Path.Combine(Destination, "owned/GUIDE.md")));
@@ -114,7 +114,7 @@ public sealed class PluginTests : IDisposable
         Assert.Equal(["mcp", "remove", "--scope", "user", "paradox-helper"], ClaudeCommands.UninstallArguments);
         Assert.Equal(["mcp", "get", "paradox-helper"], ClaudeCommands.GetArguments);
         var args = ClaudeCommands.SessionArguments("config path.json", "haiku");
-        var info = ClaudeCommands.Create("claude.exe", args, root);
+        var info = AgentProcess.CreateStartInfo("claude.exe", args, root);
         Assert.Equal(root, info.WorkingDirectory);
         Assert.Equal(args, info.ArgumentList);
         Assert.Contains("--strict-mcp-config", args);
