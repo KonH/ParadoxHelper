@@ -6,6 +6,7 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
     private readonly Eu5InstallLocator locator = locator ?? new();
     private readonly Lock gate = new();
     private (string Stamp, Eu5MapCatalog Value)? map;
+    private (string Stamp, Eu5MapBorders Value)? borders;
     private (string Stamp, bool Value)? build;
 
     public Eu5Install Locate() => locator.Locate();
@@ -18,6 +19,18 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
             if (map?.Stamp != stamp)
                 map = (stamp, Eu5MapCatalog.Read(install));
             return map.Value.Value;
+        }
+    }
+
+    /// <summary>Takes a few seconds on the first call: the location map is a large image.</summary>
+    public Eu5MapBorders GetBorders(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp(install.DefinitionsPath, install.DefaultMapPath, install.DefinesPath, install.LocationImagePath, install.LocationColorsPath, install.AdjacenciesPath);
+            if (borders?.Stamp != stamp)
+                borders = (stamp, Eu5MapBorders.Read(install, GetMap(install)));
+            return borders.Value.Value;
         }
     }
 

@@ -10,6 +10,9 @@ public sealed record Eu5Install(string Root)
     public string ExecutablePath => Path.Combine(Root, "binaries", "eu5.exe");
     public string DefinitionsPath => Path.Combine(MapData, "definitions.txt");
     public string DefaultMapPath => Path.Combine(MapData, "default.map");
+    public string AdjacenciesPath => Path.Combine(MapData, "adjacencies.csv");
+    public string LocationImagePath => Path.Combine(MapData, "locations.png");
+    public string LocationColorsPath => Path.Combine(MapData, "named_locations", "00_default.txt");
     public string DefinesPath => Path.Combine(Root, "game", "loading_screen", "common", "defines", "00_defines.txt");
 
     private string MapData => Path.Combine(Root, "game", "in_game", "map_data");
