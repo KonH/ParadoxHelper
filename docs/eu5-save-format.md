@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 7).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 8).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -162,6 +162,7 @@ Cached next to the snapshot, for analysis in C# only.
 | `Countries` | `great_power`, `regional_power`, `great_power_points`, `great_power_rank` | Missing points are 0: every country without the key also gets 0 from the area rule in the 1.4.10 save. |
 | `Dependencies` | `diplomacy_manager.dependency` | `first` overlord, `second` subject. |
 | `Levies` | see [Army and levies](#army-and-levies) | Pops grouped by country, type, estate and culture, and the sources that can modify levies. |
+| `Trade` | see [Trade](#trade) | Markets, goods, trades and trade routes. |
 
 ### Who joins a war
 
@@ -248,6 +249,112 @@ Not modeled:
 
 Many of these stored values are old, and the larger misses are mostly estimates above them.
 
+## Trade
+
+`Eu5World.Trade` holds raw markets, goods and trades of the whole world; it is null when the save has no `trade_path_manager`. `Eu5TradeRules` reads the rules from the installed game and `Eu5BestTrades` computes profit from both. Evidence below comes from eight saves of the Novgorod campaign (1370–1530, 1.4.6–1.4.7, 45,010 trades) and the Pisa start save (1.4.10, 2,697 trades).
+
+| Field | Save path | Notes |
+|---|---|---|
+| `Age`, `StartDate`, `GameRules` | `current_age`, `start_date`, `game_rules.setting` | Top level. |
+| `Automated` | `countries.database.<id>.automated_systems` | Contains `Trade`, the name of that system in `eu5.exe`. No checked save has it on. |
+| `Markets[].OwnerId` | `owner` of the `center` location | |
+| `Markets[].Food`, `Dialect` | `market_manager.database.<id>.food` / `dialect` | `food` is the food in stock. |
+| `Markets[].Discovered` | `terra_incognita.countries.<id>` | Pairs of a first location and the distance to the last one that the country knows. |
+| `Markets[].EventDemands` | `market_manager.database.<id>.temporary[]`: `type`, `months` | `type` is an entry of `in_game/common/goods_demand`. `months` is the time left; negative means no end date (`months = -1` or `years = -1` in scripts). Every `Temporary` demand in 17 saves belongs to such an entry. |
+| `Merchants` | repeated `merchant` blocks: `country`, `power`, `capacity`, `used` | `used` equals the summed `size` of the country's trades there (845 of 845 on 1530.4.1). |
+| `Goods` | `goods.<good>`: `price`, `supplied`, `demanded`, `possible`, `allowed_export_amount` | A missing `price` means the base price. Empty goods are skipped. |
+| `Trades` | `trade_manager.database.<id>` | `trade_owner`; `capacity` = the market whose capacity is used; `size` = capacity assigned; `effect` = goods moved; `cached` = capacity used; `which` = good; `trade_path` → `trade_path_manager.database.<id>.from` / `to`. |
+| `Routes` | `trade_path_manager.market_pair_costs[]` | `trade_sea_cost`, `trade_land_cost`, `trade_port_cost`, `trade_mixed_cost`, `path`, `sound_toll` (65535 = none). Only routes from or to a market where the player has capacity are kept; pairs with a market that no longer exists are dropped. |
+| `Countries` | `countries.database.<id>` | The player, market owners and owners of land on the routes. Advances, laws, privileges, reforms, religion and societal values as for levies; `religious_aspects`; `timed_modifiers` scaled by `last_applied_decay_size` or `size`; `goods_export_tariffs`, `goods_import_tariffs`, `court_language`. |
+
+Missing numbers in these records are 0.
+
+### Trade profit
+
+Monthly profit of one trade for the whole country, with volume v and capacity c:
+
+- buy = v × buy price × (1 − efficiency). Efficiency is `export_efficiency` when the capacity comes from the source market, otherwise `import_efficiency`, plus `foreign_export_from_market_efficiency` of a foreign owner of the source.
+- margin = v × sell price − buy. A positive margin is multiplied by 1 + `selling_efficiency`.
+- maintenance = 0.25 (`MERCHANT_MAINTENANCE_COST`) × c / (1 + `merchant_maintenance_efficiency`). For current trades c is the capacity used, so a trade that moved nothing costs nothing.
+- toll = 0.1 (`SOUND_TOLL_FACTOR`) × max(0, margin before `selling_efficiency` − maintenance), unless the trader owns the toll or has `is_exempt_from_sound_toll`.
+- tariff = rate × v × buy price, for the export tariff of a foreign owner of the source when both markets have different owners. `is_exempt_from_import_tariff` of a relation and the tariff exemptions of subject types waive it.
+- profit = margin − maintenance − toll − tariff.
+
+Modifiers come from `country_base_values`, the age, advances, laws (also of organizations), privileges, reforms, religion, religious aspects, societal values, the subject type, timed modifiers, game rules (`apply_modifier`) and `court_language_is_market_language` when `court_language` equals the `dialect` of the capital market. Conditions evaluated: leadership of an organization and a country variable. Other conditions and scaled blocks are reported in `notModeled`. Buildings, bureaucracies, parliament, town rights, traits and gods are left out.
+
+**Recorded profit.** The save has no profit per trade. It records the crown's share (`monthly_trade_balance`) and the estates' income (`last_month.trade_income`). Their plain sum is larger than the profit: the estates' income fits 2 × F × (1 − crown/F) × (1 − crown/F + `trade_income`), where F is the profit of the whole country. This relation was fitted on the saves and is used only for the check below. On 1530.4.1 the crown got 251.6 and the estates 519.7, which gives F = 557.7.
+
+Countries with F > 0.2 on the first day of a month, when the recorded income matches the trades in the save:
+
+| Save | Countries | Median model / F | Within 2% | Within 5% | Within 10% | Total | One trade: within 10% | Player model / F |
+|---|---|---|---|---|---|---|---|---|
+| 1493.12.1 | 405 | 1.000 | 78% | 83% | 93% | 0.988 | 68 of 68 | 339 / 347 |
+| 1528.5.1 | 365 | 1.000 | 77% | 83% | 94% | 0.989 | 51 of 51 | 578 / 588 |
+| 1529.5.1 | 363 | 1.000 | 77% | 85% | 94% | 0.990 | 45 of 45 | 587 / 600 |
+| 1530.4.1 | 353 | 1.000 | 74% | 81% | 90% | 0.986 | 43 of 46 | 546 / 558 |
+
+- In four saves from the middle of a month (1370–1453) 69–88% of 379–422 countries are within 10% and the total is 0.96–0.98, probably because trades changed after the income was recorded. The 1337 start save has no income yet.
+- The buy cost equals `monthly_trade_value` for 480 of 516 countries on 1530.4.1.
+- Single losing trades: 21 of 23 within 0.02. Single trades through a toll: 15 of 16 within 1%.
+- Tariffs: within 2% of `last_month_tariffs_paid_by_country` for 83% of 782 payer and market pairs on 1530.4.1. A country pays no tariff in its own markets: none of 3,237 such trades has a payment, and for 91 affected countries the median ratio is 1.0 without and 0.45 with it.
+- Maintenance on used instead of assigned capacity fits better for 112 of 163 countries where the two differ.
+- Import tariffs and subventions (negative rates) occur in no checked save. `goods_import_tariffs` is known only from `eu5.exe`, and the price that an import tariff applies to is unknown. Both are left out of the profit. A route with an import tariff is therefore unverified, a warning names current trades that pay one, and subventions are named as a risk.
+
+### Trade capacity
+
+Capacity per unit = `transport_cost` of the good (1 when absent) × (1 + max(0, distance − range) / 800 (`MERCHANT_DISTANCE_COST_DIVISOR`)).
+
+- distance = 5 (`MERCHANT_ROUTE_COST_MULTIPLIER`) × (sea / (1 + `trade_sea_efficiency`) + land / (1 + `trade_land_efficiency`) + port + mixed).
+- range = `trade_range` × (1 + `trade_range_modifier`).
+
+The factor is within 0.01 of `cached` / (`effect` × transport cost) for 2,098 of 2,098 trades in 1.4.10 and for 96–99% of 2,127–7,560 trades per Novgorod save. The range is no hard limit: the game text says longer routes "remain possible", and 69 of 1,309 trades created or grown in the last two months on 1530.4.1 are longer than three times the range. The smallest new trade is 0.1 capacity (`TRADE_ORDER_MIN_TRADE_CAPACITY`). The largest trade seen in 17 saves was assigned 57 capacity. The model considers new trades up to 50 capacity.
+
+### Trade access
+
+A trade uses the capacity of one of its two markets. The trader needs no presence in the other one (5,415 of 7,604 trades on 1530.4.1).
+
+| Rule | Effect | Evidence in the checked saves |
+|---|---|---|
+| Center of the other market undiscovered | excluded | Known in all 45,010 trades |
+| Owner of either market embargoes the trader (`embargo` of a relation, or a coalition against the trader) | excluded | No trade under an embargo, 4 under a coalition in two mid-month saves. The reverse direction is common |
+| Owner in isolation (`trade_isolation`) without `is_exempt_from_isolation` | excluded | No trade without an exemption |
+| `ban_exports_of_<good>` of the source owner or `ban_imports_of_<good>` of the target owner, owners differ | excluded | Banned goods move only between markets of one owner |
+| `deny_market_access` | none | 342 trades on 1530.4.1 |
+| Owner is an enemy in a war, or may be in isolation by an unknown condition | unverified | The game refuses such paths (`TRADE_PATH_ENEMY`, `TRADE_PATH_ISOLATION`), yet some trades exist |
+| The usual path crosses an enemy, an embargoing or isolated country, or undiscovered locations | unverified | Same `TRADE_PATH_*` texts; trades exist, possibly on another path |
+| Food good from a market without food in stock | unverified | `TRADE_CANCELLED_NO_FOOD`; 2 such trades on 1530.4.1 |
+| Import tariff of a foreign owner of the target | unverified | Cost unknown, see above |
+
+### Available goods and prices
+
+`possible` = supply − demand, both without burgher trades and without trade demand (8,643 of 8,643 on 1530.4.1). `allowed_export_amount` can add goods from the stockpile. The available volume is max(0, min(`allowed_export_amount`, `possible` − trade demand)). Of about 5,200 goods with at least 1 available, 77–79% still had half of it 11–12 months later, counting the trade demand of the later date.
+
+Target price = base price × clamp((D + p·S) / (S + p·D), p, max), where p and max are `price_stability` and `max_price` of the age. S and D are supply and demand plus 1 (`SUPPLY_AND_DEMAND_STABILITY_OFFSET_CONSTANT`); demand below 0, which events can cause, counts as 0 before that (Paris cotton on 1453.7.22 with demand −3: implied target 2.4605, computed 2.4603); trade counts 0.75 and burgher trade 0.25 (`TRADE_IMPACT_ON_*`, `BURGHER_TRADE_IMPACT_ON_*`), and export demand is multiplied by 1 + `export_impact_on_demand` of the market owner. Each month the price covers 5% of the way (`MONTHLY_PRICE_CHANGE`). The target implied by the last step of the price `history` is within 1% for 8,815 of 9,201 goods on 1530.4.1.
+
+Price after a new trade = saved price × target with the trade / target without it. The trade adds to the demand of the source and the supply of the target.
+
+This is the full effect when nothing else changes, and the output presents it as a worst case of that effect. Observed effects are much smaller: after 11–12 months prices had moved 0.02–0.13 of the full shift, depending on the measure, where 0.43–0.46 was expected, and about 0.03–0.04 after 23 months, where 0.69 was expected. After 845 fresh trades the response was 0.06 at 3 months and 0.055 at 12. Across 4,574 traded goods on one date, about half of the shift that existing trade causes shows in prices. The model keeps the full effect, which favors deep markets and errs on the low side of profit. Most chosen volumes (about 80% in 16 saves) stop where this effect makes more volume gain less.
+
+On the start date prices are far from their targets: the median absolute log ratio is 0.17 against 0.05–0.06 in later saves. No save between 1337 and 1370 was available; the warning lasts for the first 12 months, in which the game closes about half of a fixed gap.
+
+### Choosing trades
+
+For every route from or to a market with capacity, and every good that is dearer at the target, the model tries 40 geometrically spaced volumes between the smallest trade and the maximum (supply, usable capacity or 50 capacity), plus the volume that uses exactly the free capacity, and refines around the best. Capacity comes first from what is free, then from current trades of that market in order of profit per assigned capacity. Trades that moved nothing and slave trades are not replaced. In the middle of a month most trades without movement have not run yet (464 of 465 on 1453.7.22), so their capacity is shown as idle. The gain deducts their profit (losses count as 0) and the loss of remaining own trades of the same good in the same markets.
+
+Risks name construction and timed event demand that make up at least a quarter of the demand at the target, with the months left, and negative event demand that frees at least a quarter of the available goods at the source. Event demand without an end date is a risk only when a situation or scripted effect removes it (`remove_temporary_demand`: `procure_remedies`, `procure_remedies_no_liquor`, `italian_wars_militarization`); nothing removes `tea_and_sugar_for_britain` or `coke_smelting`. When the installed game lacks a demand type of the market, the length counts as unknown. A target without any supply or demand of the good is a risk too; the 5 trades found into markets with an empty record of the good had moved nothing.
+
+**Backtest.** The 8 best routes for Novgorod, one per good, chosen on one date by an approximation of this ranking (same net gain and limit of 50 capacity, without the effect on own trades) and valued at the prices 11, 12 and 23 months later. Volume and the profit given up stay the same. "Later" applies the same assumed price effect to the later prices.
+
+| Dates | Predicted | Later | Later without price effect | Later, volume cut to later supply | Still gaining (same three) | Rank correlation, top 8 | Rank correlation, 69 goods |
+|---|---|---|---|---|---|---|---|
+| 1528.5 → 1529.5 | 71.6 | 68.4 | 78.5 | 60.2 | 8 / 8 / 8 | 0.55 | 0.87 |
+| 1529.5 → 1530.4 | 73.4 | 57.4 | 67.3 | 48.1 | 8 / 8 / 7 | 0.81 | 0.88 |
+| 1528.5 → 1530.4 | 71.6 | 65.5 | 75.4 | 61.1 | 7 / 8 / 6 | 0.50 | 0.81 |
+
+One tea route gives about two thirds of these sums. Without it the later gain is 21–61% below the prediction (23.7 → 18.8, 27.2 → 10.7, 23.7 → 15.3), and 1.4–10.9 with the volume cut to the later supply. In an earlier backtest of profit alone, routes chosen without any price effect and with a limit of 10 capacity kept 64–84% of their predicted profit. The backtest covers one campaign and cannot show how other countries react to the new trade itself.
+
+`RealTradeTests` (developer) ranks trades in the latest save of each playthrough and checks the capacity model.
+
 ## Intentionally omitted
 
 - Estate power.
@@ -262,13 +369,15 @@ One `TextReader` pass. Unused top-level keys: `SkipValue`. Small records (`loan`
 
 ## Test saves
 
-`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~83 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names; pops, regiments and levy records cover only the capital province of Morocco). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
+`tests/ParadoxHelper.Eu5.Tests/Saves/Fixtures/reference.eu5` (Git LFS, ~84 KB) is a plaintext save with header `SAV0300000000000000000000000000`; rakaly melts it unchanged. It was cut from the 1.4.10 ironman melt: only the sections and keys the extractor reads, in their original order and shapes (`compatibility.locations` keeps three names; pops, regiments and levy records cover only the capital province of Morocco). `played_country` is switched to Morocco (`MOR`, id 1583) so that the player has an ally, a vassal, two rivals and an active war. Kept rows: the player, its partners and war participants, Byzantium (`BYZ`, `currency_data.inflation` and `war_exhaustion`) and Scotland (`SCO`, `government.active_regent`), one country without locations, their rulers, cultures, religions, capitals, the player market and one other, the player estates plus one other country's, one loan, one dead character, the player war and the scalar-`war_name` war. `playthrough_id`, `playthrough_name` and `player_country_name` are neutral values; the multiplayer `name` is dropped. The player itself has no regent or timed opinion.
 
 `ironman.eu5` and `not_ironman.eu5` in the same folder are hand-written uncompressed binary saves (header type `01`) that differ only by `metadata.ironman`; they test the ironman flag through real rakaly. `reference.eu5` was melted without `--retain`, so it reads as not ironman despite its `save_label`. The developer format check does not cover `metadata.ironman`; it prints the value of each real save.
 
 Extractor fields absent from the reference because EU5 writes them only after the start date (none exist on 1337.4.1): regiment `mercenary` and `prisoner`, `last_months_tax_income`, `last_months_tariff_income`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue`, war `attacker_score` and `defender_score`. The developer format check does not cover them; a rename of one of these would make the extractor return null without a test failure.
 
 `country_name` as an object (Scotland) has the shape of a later 1.4.7 save: none exists on 1337.4.1. Other fields absent from the reference for the same reason: `casus_belli` and the `target` of a coalition. `has_civil_war` and `timed_modifiers` of organizations are not in the reference either. The `leader` of the empire in the reference is one of its listed members.
+
+For trade the reference keeps one trade of Morocco, one route, one merchant per market, the supply and demand of one good and two `game_rules` settings. The center of the second market (location 3662) is given to Byzantium, because its real owner is not in the reference. `goods_export_tariffs`, `goods_import_tariffs`, `religious_aspects`, `last_applied_decay_size` and `trade_mixed_cost` are absent from it; the first two and `religious_aspects` are covered by generated saves in `Eu5BestTradesTests`.
 
 `Snapshot/Fixtures/great_power.eu5` is a hand-written save for the tiny map in `Install/Fixtures`: 36 locations, six areas with ownable land, five countries. `Snapshot/Fixtures/levies.eu5` is one for the small levy rules in `Install/Fixtures/game`.
 

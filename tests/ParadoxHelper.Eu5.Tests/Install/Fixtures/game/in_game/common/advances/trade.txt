@@ -1,0 +1,1 @@
+merchant_advance = { export_efficiency = 0.1 import_efficiency = trade_bonus }

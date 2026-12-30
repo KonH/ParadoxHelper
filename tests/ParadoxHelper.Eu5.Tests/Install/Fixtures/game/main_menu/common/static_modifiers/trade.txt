@@ -1,0 +1,2 @@
+court_language_is_market_language = { selling_efficiency = 0.1 }
+easy_trade = { selling_efficiency = 0.5 }

@@ -1,0 +1,4 @@
+silk = { default_market_price = 4 transport_cost = 0.5 color = goods_silk }
+iron = { default_market_price = 2 }
+wheat = { default_market_price = 1 food = 8 }
+slaves_goods = { is_slaves = yes default_market_price = 3 }

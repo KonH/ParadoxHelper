@@ -59,11 +59,14 @@ NativeAOT is not used: it has no JIT and cannot load managed assemblies at run t
 - Map check: the complete location list of the save (`metadata.compatibility.locations`) must equal the order in `definitions.txt`, because save ids are positions in it. A different map, or a save with a mod playset, gives an error instead of a projection.
 - Version check: the installed files do not state the game version. `eu5.exe` contains the commit hash that saves record in `metadata.code_version_info`, so the install is the build of the save when the executable contains that hash. Another build with the same map gives a result with a warning.
 - Neighbors: saves have no adjacency. `Eu5MapBorders` reads it from the pixels of `locations.png` (colors in `named_locations`) plus the straits in `adjacencies.csv`, about 3 seconds once per process. Canals are ignored because they have to be built.
+- Trade: `Eu5TradeRules` reads goods, price limits of the ages, trade costs, trade modifiers, goods of event demand and access rules; names of goods come from `goods_l_english.yml`.
 - A plugin declares optional text settings through `IConfigurablePlugin`; Settings shows them before they have a value and removes them when cleared.
 
-World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points, subjects and levy inputs of every country, treaties, organizations and wars) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because its content is input for analysis and never shown. The snapshot file is written last; a missing or damaged world file is a cache miss.
+World-wide data for such analysis (`Eu5World`: owners and tax of every location, great power points, subjects and levy inputs of every country, treaties, organizations, wars, and the markets, goods, trades and trade routes) comes from the same parse as the snapshot. It is cached as `<key>.world` next to `<key>.json`, because its content is input for analysis and never shown. The snapshot file is written last; a missing or damaged world file is a cache miss.
 
 `Eu5SnapshotService` adds the levy estimate of the player and of every country in `OtherCountries` to each snapshot it loads (`Eu5Levies`, rules from `Eu5GameFiles.GetLevyRules`). The estimate is not cached: it changes with the installed game. Without an install the snapshot carries the reason instead, and everything else works.
+
+`Eu5BestTrades` ranks new trades from `Eu5World.Trade` and the rules of `Eu5GameFiles.GetTradeRules`. The cached trade data is raw and world-wide (markets with supply and demand by kind, merchants, trades of every country), so later economic analysis can reuse it; only the routes between markets are limited to those that touch a market where the player has capacity.
 
 ## MCP runtime
 

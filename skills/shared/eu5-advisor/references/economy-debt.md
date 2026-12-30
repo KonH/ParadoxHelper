@@ -27,6 +27,7 @@ If a key is omitted, say **missing**, not 0. `loanCount` is not on compare-saves
 
 - Cut army/navy/fort maintenance (wiki floor **50%**; morale/defense tradeoff). `maintenanceBreakdown` names (e.g. `ArmyMaintenance`) show last-month paid amounts, not slider %.
 - Optional sliders (court, stability investment, diplomatic spending) are **not** in finances — only totals/breakdowns.
+- More income from trade: see [best-trade](best-trade.md).
 - Borrow: estates vs banking countries; 1.4 **Default on Creditor**. Bankruptcy: wiki **−50** stability, **10%** buildings, **60 months** of heavy penalties.
 
 **Not in tools:** tax rates, minting %, control, tax base, interest, creditor, estate power.

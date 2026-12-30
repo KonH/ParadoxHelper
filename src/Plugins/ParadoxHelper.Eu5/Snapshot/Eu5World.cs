@@ -5,6 +5,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 /// <param name="HasPlayset">The save records a mod playset.</param>
 /// <param name="Diplomacy">Who fights with and against whom.</param>
 /// <param name="Levies">Null when the save has no population data.</param>
+/// <param name="Trade">Null when the save has no trade paths.</param>
 /// <param name="LocationNames">Every location in id order, first id 1. Empty when the save has no such list.</param>
 public sealed record Eu5World(
     int SchemaVersion,
@@ -15,7 +16,8 @@ public sealed record Eu5World(
     IReadOnlyList<Eu5Dependency> Dependencies,
     Eu5WorldDiplomacy Diplomacy,
     string? GameCodeHash = null,
-    Eu5LevyData? Levies = null);
+    Eu5LevyData? Levies = null,
+    Eu5TradeData? Trade = null);
 
 /// <param name="PossibleTax">Tax base without control losses; 0 when the save has no value.</param>
 public sealed record Eu5WorldLocation(int Id, double PossibleTax, int? OwnerId = null);
