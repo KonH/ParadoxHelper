@@ -177,6 +177,7 @@ public sealed class ShellTests : IDisposable
     [InlineData("{\"overlayHotkeys\":null}")]
     [InlineData("{\"pluginSettings\":{\"eu5\":null}}")]
     [InlineData("{\"unknownSetting\":true}")]
+    [InlineData("{\"agentLanguage\":\"xx\"}")]
     [InlineData("{\"SelectedAgentPluginId\":\"shell-agent\"}")]
     [InlineData("{\"overlayHotkeys\":{\"ToggleVisibility\":null}}")]
     public void BrokenSettingsStayVisibleAndAreNeverOverwritten(string content)
@@ -259,6 +260,52 @@ public sealed class ShellTests : IDisposable
         await ((IAsyncRelayCommand)Assert.IsType<Button>(shell.Pages[0].Content).Command!).ExecuteAsync(null);
         Assert.Equal("Agent chat", shell.SelectedPage!.Title);
         Assert.Equal(2, File.ReadAllLines(Path.Combine(workspace, "starts.txt")).Length);
+    }
+
+    [AvaloniaFact]
+    public async Task AgentLanguageChosenOnSettingsPageAppliesFromTheNextSession()
+    {
+        await using var shell = CreateShell();
+        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        await shell.Chat.PostAsync("hello");
+        var optionsPath = Path.Combine(root, "agents", "shell-agent", "workspace", "options.json");
+        string? SessionLanguage() => JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(optionsPath))!.ResponseLanguage;
+        Assert.Null(SessionLanguage());
+
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        window.UpdateLayout();
+        var box = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "AgentLanguageBox");
+        Assert.Equal("Auto", Assert.IsType<AgentLanguage>(box.SelectedItem).DisplayName);
+        box.SelectedItem = shell.Settings.Languages.Single(language => language.DisplayName == "Русский");
+        shell.Settings.SaveCommand.Execute(null);
+        Assert.Equal("ru", Store.Load().AgentLanguage);
+
+        await shell.Chat.PostAsync("/eu5-advisor");
+        Assert.Null(SessionLanguage());
+        Assert.Contains(shell.Chat.Lines, line => line.Text == "hello");
+        await shell.Chat.NewSessionCommand.ExecuteAsync(null);
+        await shell.Chat.PostAsync("Game prompt");
+        Assert.Equal("Russian", SessionLanguage());
+        Assert.Equal("Game prompt", shell.Chat.Lines[0].Text);
+        Assert.Equal("Game prompt", File.ReadAllLines(Path.Combine(Path.GetDirectoryName(optionsPath)!, "messages.txt"))[^1]);
+        window.Close();
+    }
+
+    [Fact]
+    public void SettingsWithoutAgentLanguageLoadAsAuto()
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Store.FilePath, "{\"overlayEnabled\":true}");
+        var model = new SettingsViewModel(Store);
+        Assert.Null(model.Error);
+        Assert.Null(model.Current!.AgentLanguage);
+        Assert.Equal("Auto", model.SelectedLanguage.DisplayName);
+        File.WriteAllText(Store.FilePath, "{\"agentLanguage\":\"xx\"}");
+        model.ReloadCommand.Execute(null);
+        Assert.Contains("Unknown agentLanguage 'xx'", model.Error);
     }
 
     [AvaloniaFact]

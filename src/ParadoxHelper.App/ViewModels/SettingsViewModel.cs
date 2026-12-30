@@ -22,6 +22,8 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string status = "";
     [ObservableProperty] private bool overlayEnabled;
     [ObservableProperty] private string? overlayError;
+    [ObservableProperty] private AgentLanguage selectedLanguage = AgentLanguage.All[0];
+    public IReadOnlyList<AgentLanguage> Languages => AgentLanguage.All;
     public event Action? Saved;
 
     public SettingsViewModel(SettingsStore store, IReadOnlyList<PluginSettingsCatalogEntry>? plugins = null,
@@ -40,6 +42,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             Current = store.Load();
             OverlayEnabled = Current.OverlayEnabled;
+            SelectedLanguage = AgentLanguage.FromCode(Current.AgentLanguage);
             BindEditors(Current);
             Error = null;
             Status = "Settings loaded.";
@@ -73,6 +76,7 @@ public partial class SettingsViewModel : ObservableObject
             Persist(Current with
             {
                 OverlayEnabled = OverlayEnabled,
+                AgentLanguage = SelectedLanguage.Code,
                 OverlayHotkeys = ReadHotkeys(),
                 PluginSettings = ReadPluginSettings()
             });

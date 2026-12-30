@@ -132,6 +132,33 @@ public sealed class PluginTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("Russian")]
+    public async Task ResponseLanguageReachesTheStartedProcessAsASystemPrompt(string? language)
+    {
+        Skills();
+        var workspace = Directory.CreateDirectory(Path.Combine(root, "workspace")).FullName;
+        var executable = Path.Combine(root, "claude.cmd");
+        File.WriteAllText(executable, "@echo off\r\n> \"%~dp0args.txt\" echo %*\r\n");
+        var plugin = new ClaudeAgentPlugin(executable, null);
+        await using (var session = await plugin.StartSessionAsync(
+            new AgentSessionOptions(workspace, [], Source, language), CancellationToken.None))
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            {
+                await foreach (var _ in session.SendAsync("hello", timeout.Token)) { }
+            });
+        }
+        var arguments = File.ReadAllText(Path.Combine(root, "args.txt")).Trim();
+        var end = arguments.IndexOf("--no-session-persistence", StringComparison.Ordinal) + "--no-session-persistence".Length;
+        if (language is null) Assert.Equal(end, arguments.Length);
+        else Assert.Equal(
+            " --append-system-prompt \"Write every answer in Russian, even when the message, a skill or a tool result is in another language. " +
+            "If the user asks for another language in the chat, use that language instead.\"", arguments[end..]);
+    }
+
+    [Theory]
     [InlineData("CLAUDE.md", false)]
     [InlineData(".claude/CLAUDE.md", false)]
     [InlineData(".claude/settings.json", false)]

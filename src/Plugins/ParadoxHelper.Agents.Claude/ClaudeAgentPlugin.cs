@@ -39,7 +39,7 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model, options.ResponseLanguage), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {

@@ -58,13 +58,16 @@ public static class ClaudeCommands
         mcpServers = servers.ToDictionary(s => s.Name, s => new { type = "stdio", command = s.Command, args = s.Arguments })
     });
 
-    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null)
+    public static IReadOnlyList<string> SessionArguments(string configPath, string? model = null, string? responseLanguage = null)
     {
         List<string> args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--mcp-config", configPath, "--strict-mcp-config",
             "--tools", "Read,Glob,Grep,Skill", "--allowedTools", "mcp__paradox-helper", "Skill",
             "--permission-mode", "dontAsk", "--setting-sources", "project", "--no-session-persistence"];
         if (model is not null) args.AddRange(["--model", model]);
+        if (responseLanguage is not null) args.AddRange(["--append-system-prompt",
+            $"Write every answer in {responseLanguage}, even when the message, a skill or a tool result is in another language. " +
+            "If the user asks for another language in the chat, use that language instead."]);
         return args;
     }
 

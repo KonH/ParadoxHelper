@@ -8,6 +8,7 @@ public sealed record AppSettings
 {
     public string? SelectedAgentPluginId { get; init; }
     public bool OverlayEnabled { get; init; }
+    public string? AgentLanguage { get; init; }
     public Dictionary<string, string> OverlayHotkeys { get; init; } = new()
     {
         ["ToggleVisibility"] = "Ctrl+Shift+O",
@@ -38,6 +39,7 @@ public sealed class SettingsStore(string dataDirectory)
             throw new InvalidDataException("Settings bags must be JSON objects.");
         if (settings.OverlayHotkeys.Any(pair => string.IsNullOrWhiteSpace(pair.Value)))
             throw new InvalidDataException("Hotkey values must not be null or empty.");
+        _ = Settings.AgentLanguage.FromCode(settings.AgentLanguage);
         return settings;
     }
 
