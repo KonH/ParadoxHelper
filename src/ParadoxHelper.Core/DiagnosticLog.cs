@@ -51,7 +51,8 @@ public sealed class DiagnosticLog : IDisposable
         StreamWriter writer;
         try
         {
-            var stream = new FileStream(currentPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite);
+            // Delete sharing lets a second running App rotate this file; this App keeps writing to the renamed one.
+            var stream = new FileStream(currentPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
             writer = new StreamWriter(stream) { AutoFlush = true };
         }
         catch (Exception exception)

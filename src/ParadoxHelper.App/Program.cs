@@ -9,7 +9,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (StartLog(StartupErrorDialog.Show) is not { } log)
+        if (StartLog() is not { } log)
             return 1;
 
         AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
@@ -38,17 +38,17 @@ internal static class Program
         }
     }
 
-    internal static DiagnosticLog? StartLog(Action<string> showError, string? logsDirectory = null)
+    private static DiagnosticLog? StartLog()
     {
         try
         {
-            var log = DiagnosticLog.Start(logsDirectory);
+            var log = DiagnosticLog.Start();
             log.Write($"ParadoxHelper {ProjectVersion.Current} starting. Data directory: {AppPaths.DataDirectory}");
             return log;
         }
         catch (Exception exception)
         {
-            showError($"ParadoxHelper could not start diagnostic logging: {exception.Message}");
+            StartupErrorDialog.Show($"ParadoxHelper could not start diagnostic logging: {exception.Message}");
             return null;
         }
     }

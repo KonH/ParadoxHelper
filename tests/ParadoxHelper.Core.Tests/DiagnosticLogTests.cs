@@ -39,6 +39,22 @@ public sealed class DiagnosticLogTests : IDisposable
     }
 
     [Fact]
+    public void SecondRunningAppGetsItsOwnLogAndTheFirstKeepsWriting()
+    {
+        var logs = Path.Combine(root, "logs");
+        using (var first = DiagnosticLog.Open(logs))
+        using (var second = DiagnosticLog.Open(logs))
+        {
+            first.Write("from-first");
+            second.Write("from-second");
+        }
+
+        Assert.Contains("from-second", File.ReadAllText(Path.Combine(logs, DiagnosticLog.CurrentFileName)));
+        var rotated = Assert.Single(Directory.GetFiles(logs, $"{DiagnosticLog.RotatedFilePrefix}*.log"));
+        Assert.Contains("from-first", File.ReadAllText(rotated));
+    }
+
+    [Fact]
     public void MissingLogsFolderIsCreatedAndUnusablePathFailsLoudly()
     {
         var logs = Path.Combine(root, "created", "logs");

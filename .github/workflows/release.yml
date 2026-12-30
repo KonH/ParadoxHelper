@@ -6,10 +6,10 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +23,7 @@ jobs:
         run: |
           $version = dotnet msbuild src/ParadoxHelper.App/ParadoxHelper.App.csproj -getProperty:Version
           if ($LASTEXITCODE -ne 0) { throw "Could not read the project version: $version" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "<Version> '$version' in Directory.Build.props is not X.Y.Z." }
           if ($env:GITHUB_REF_NAME -cne "v$version") {
             throw "Tag '$env:GITHUB_REF_NAME' does not match <Version> '$version' in Directory.Build.props. Expected tag 'v$version'."
           }
@@ -43,8 +44,24 @@ jobs:
         env:
           PARADOX_HELPER_RELEASE_ZIP: ${{ github.workspace }}\artifacts\ParadoxHelper-win-x64.zip
         run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category=Integration"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParadoxHelper-win-x64
+          path: artifacts/ParadoxHelper-win-x64.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ParadoxHelper-win-x64
       - name: Create GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME artifacts/ParadoxHelper-win-x64.zip --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: gh release create $env:GITHUB_REF_NAME ParadoxHelper-win-x64.zip --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --generate-notes
