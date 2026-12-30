@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed partial class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 7;
+    public const int SchemaVersion = 8;
 
     public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
 
@@ -69,6 +69,30 @@ public sealed partial class Eu5SnapshotExtractor
                     break;
                 case "market_manager":
                     ReadMarkets(parse, state);
+                    break;
+                case "trade_manager":
+                    ReadTrades(parse, state);
+                    break;
+                case "trade_path_manager":
+                    ReadTradePaths(parse, state);
+                    break;
+                case "terra_incognita":
+                    ReadDiscovered(parse, state);
+                    break;
+                case "current_age":
+                    state.Age = parse.ReadScalar();
+                    break;
+                case "start_date":
+                    state.StartDate = parse.ReadScalar();
+                    break;
+                case "game_rules":
+                    parse.ReadObject(field =>
+                    {
+                        if (field == "setting")
+                            parse.ReadObject(_ => parse.Skip(), state.GameRules.Add);
+                        else
+                            parse.Skip();
+                    });
                     break;
                 case "diplomacy_manager":
                     ReadDiplomacy(parse, state);
@@ -343,8 +367,24 @@ public sealed partial class Eu5SnapshotExtractor
                     if (timed.TryGet("timed_modifiers", out var modifiers))
                     {
                         ReadTimedModifiers(modifiers, parse, country);
+                        ReadTimedTradeModifiers(modifiers, parse, country);
                     }
 
+                    break;
+                case "goods_export_tariffs":
+                    country.ExportTariffs = ReadAmounts(parse, state);
+                    break;
+                case "goods_import_tariffs":
+                    country.ImportTariffs = ReadAmounts(parse, state);
+                    break;
+                case "court_language":
+                    country.CourtLanguage = state.Shared(parse.ReadScalar());
+                    break;
+                case "religious_aspects":
+                    parse.ReadObject(_ => parse.Skip(), country.ReligiousAspects.Add);
+                    break;
+                case "automated_systems":
+                    parse.ReadObject(_ => parse.Skip(), system => country.TradeAutomated |= system == "Trade");
                     break;
                 case "capital":
                     country.Capital = parse.ReadInt();
@@ -513,12 +553,22 @@ public sealed partial class Eu5SnapshotExtractor
                     case "population":
                         market.Population = People(parse.ReadDouble());
                         break;
+                    case "food":
+                        market.Food = parse.ReadDouble();
+                        break;
+                    case "dialect":
+                        market.Dialect = parse.ReadScalar();
+                        break;
+                    case "merchant":
+                        ReadMerchant(parse, market);
+                        break;
                     case "goods":
                         parse.ReadObject(good =>
                         {
                             double? price = null;
                             // Left out by the game when zero, like the values read by NonZeroDouble.
-                            double supply = 0, demand = 0;
+                            double supply = 0, demand = 0, possible = 0, allowed = 0;
+                            Dictionary<string, double>? supplied = null, demanded = null;
                             parse.ReadObject(member =>
                             {
                                 switch (member)
@@ -532,6 +582,18 @@ public sealed partial class Eu5SnapshotExtractor
                                     case "demand":
                                         demand = parse.ReadDouble();
                                         break;
+                                    case "supplied":
+                                        supplied = ReadAmounts(parse, state);
+                                        break;
+                                    case "demanded":
+                                        demanded = ReadAmounts(parse, state);
+                                        break;
+                                    case "possible":
+                                        possible = parse.ReadDouble();
+                                        break;
+                                    case "allowed_export_amount":
+                                        allowed = parse.ReadDouble();
+                                        break;
                                     default:
                                         parse.Skip();
                                         break;
@@ -540,6 +602,11 @@ public sealed partial class Eu5SnapshotExtractor
                             if (price is { } p)
                             {
                                 market.Goods.Add(new Eu5GoodPrice(good, p, supply, demand));
+                            }
+
+                            if (price is not null || supplied is not null || demanded is not null || possible != 0 || allowed != 0)
+                            {
+                                market.TradeGoods.Add(new(state.Shared(good), price, supplied, demanded, possible, allowed));
                             }
                         });
                         break;
@@ -1042,7 +1109,10 @@ public sealed partial class Eu5SnapshotExtractor
             market);
     }
 
-    private static Eu5World BuildWorld(State state, Eu5SnapshotParse parse) => new(
+    private static Eu5World BuildWorld(State state, Eu5SnapshotParse parse)
+    {
+        var trade = BuildTrade(state, parse);
+        return new(
         SchemaVersion,
         state.HasPlayset,
         state.LocationNames,
@@ -1053,7 +1123,9 @@ public sealed partial class Eu5SnapshotExtractor
         state.Links.Where(link => link.Kind == "dependency").Select(link => new Eu5Dependency(link.First, link.Second, link.Relation ?? throw parse.Error($"dependency of {link.Second} is missing its subject type"))).ToArray(),
         BuildDiplomacy(state),
         state.GameCodeHash,
-        BuildLevies(state));
+        BuildLevies(state),
+        trade);
+    }
 
     private static HashSet<int> AtWarWith(IReadOnlyList<Eu5War> wars, int playerId)
     {
@@ -1133,7 +1205,7 @@ public sealed partial class Eu5SnapshotExtractor
         public Dictionary<int, int> LocationMarket { get; } = new();
     }
 
-    private sealed class CountryDraft
+    private sealed partial class CountryDraft
     {
         public int Id { get; set; }
         public string CountryType { get; set; } = "";
@@ -1180,7 +1252,7 @@ public sealed partial class Eu5SnapshotExtractor
 
     private sealed record EstateDraft(string Type, int CountryId, double? Satisfaction, double? WealthImpact, double? Gold, bool? Exists);
 
-    private sealed class MarketDraft
+    private sealed partial class MarketDraft
     {
         public int Id { get; set; }
         public int? Center { get; set; }

@@ -1,4 +1,5 @@
 coalition = {
+	embargo = yes
 	join_defensive_wars_always = {
 		scope:target ?= {
 			trigger_if = {

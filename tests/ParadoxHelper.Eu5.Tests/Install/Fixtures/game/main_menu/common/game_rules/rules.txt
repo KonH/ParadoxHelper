@@ -1,0 +1,6 @@
+difficulty = {
+	default = normal
+	normal = { }
+	easy = { apply_modifier = player:easy_trade }
+	easy_ai = { apply_modifier = ai:easy_trade }
+}

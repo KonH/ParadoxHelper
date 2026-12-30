@@ -45,8 +45,9 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
 
         Assert.Equal(
             [
-                "metadata", "ironman_manager", "loan_manager", "culture_manager", "character_db", "religion_manager",
-                "estate_manager", "countries", "market_manager", "population", "subunit_manager", "provinces", "international_organization_manager", "diplomacy_manager", "war_manager", "locations", "played_country"
+                "metadata", "current_age", "ironman_manager", "loan_manager", "culture_manager", "character_db", "religion_manager",
+                "estate_manager", "countries", "market_manager", "population", "subunit_manager", "provinces", "trade_path_manager", "trade_manager",
+                "international_organization_manager", "diplomacy_manager", "war_manager", "terra_incognita", "locations", "played_country", "game_rules", "start_date"
             ],
             keys);
         Assert.NotNull(metadata);
@@ -149,6 +150,20 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Contains(new Eu5NamedAmount("societal_values/quality_vs_quantity/right_modifier", 0.3), levies.ScaledSources);
         Assert.Equal(new Eu5LevyEstimate(0, 0), snapshot.OtherCountries.Single(country => country.Tag == "SCO").Levies);
         Assert.InRange(player.Military.Levies!.Maximum!.Value, 1000, 10_000);
+        var trade = world.Trade!;
+        Assert.Equal(("age_1_traditions", "1337.4.1", false), (trade.Age, trade.StartDate, trade.Automated));
+        Assert.Contains("ai_normal_difficulty", trade.GameRules);
+        Assert.Equal(new Eu5Trade(1583, 34, 14, 34, "saffron", 0.87588, 1.75176, 0.87588), Assert.Single(trade.Trades));
+        var fez = trade.Markets.Single(market => market.Id == 34);
+        Assert.Equal((17905, 1583, 21783.9005, true, "maghrebi_dialect"), (fez.CenterId, fez.OwnerId, fez.Food, fez.Discovered, fez.Dialect));
+        Assert.Equal(new Eu5Merchant(1583, 50.1748, 18.6544, 11.63759), Assert.Single(fez.Merchants));
+        var sugar = fez.Goods.Single(good => good.Good == "sugar");
+        Assert.Equal((6.11766, 2, 4.96349, 2.96349), (sugar.Supply!["Production"], sugar.Demand!["Trade"], sugar.Possible, sugar.AllowedExport));
+        var route = Assert.Single(trade.Routes);
+        Assert.Equal((34, 1, 307.91714, 31.56098, 20, null), (route.FromId, route.ToId, route.Sea, route.Land, route.Port, route.TollOwnerId));
+        var trader = trade.Countries.Single(country => country.CountryId == 1583);
+        Assert.Equal(("maghrebi_dialect", 34), (trader.CourtLanguage, trader.CapitalMarketId));
+        Assert.Contains("religions/sunni", trader.Sources.Select(source => trade.SourceNames[source]));
         Assert.Equal(snapshot.Player.Tag, service.LoadSave(ReferenceSave.FileName).Snapshot.Player.Tag);
     }
 

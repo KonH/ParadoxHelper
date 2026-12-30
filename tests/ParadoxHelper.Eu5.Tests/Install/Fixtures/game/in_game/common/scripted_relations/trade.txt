@@ -1,0 +1,4 @@
+embargo_nation = { relation_type = oneway embargo = yes }
+tariff_exemption = { relation_type = oneway is_exempt_from_import_tariff = yes }
+sound_toll_exemption = { relation_type = oneway is_exempt_from_sound_toll = yes }
+trade_rights = { relation_type = oneway is_exempt_from_isolation = yes }

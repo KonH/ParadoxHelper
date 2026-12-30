@@ -44,7 +44,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
             Assert.Equal("paradox-helper", client.ServerInfo!.Name);
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            Assert.Equal(14, tools.Count);
+            Assert.Equal(15, tools.Count);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
             using var serverJson = Parse(server);
@@ -152,6 +152,18 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.False(target.TryGetProperty("manpower", out _));
             Assert.Equal("alliance", report.GetProperty("blocked")[0].GetProperty("reason").GetString());
             File.Delete(Path.Combine(saves, "enemies.eu5"));
+
+            Assert.Contains("no data on trade routes", (await Call("eu5_best_trades")).GetProperty("data").GetProperty("noTrade").GetString());
+            AddSave("trade.eu5", greatPower.Replace("diplomacy_manager={", "current_age=age_1 start_date=1337.4.1 terra_incognita={ countries={ 1={ 0 40 } } }\n"
+                + "market_manager={ database={ 0={ center=3 merchant={ country=1 capacity=2 used=2 } goods={ silk={ price=4 supplied={ Production=100000 } demanded={ Pops=100000 } possible=4 allowed_export_amount=4 } iron={ price=2 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } } } "
+                + "1={ center=6 goods={ silk={ price=6 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } } } 2={ center=14 goods={ iron={ price=3 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } } } } }\n"
+                + "trade_path_manager={ database={ 7={ from=0 to=2 } } market_pair_costs={ { from=0 to=1 } { from=0 to=2 } } }\n"
+                + "trade_manager={ database={ 5={ trade_owner=1 capacity=0 size=2 effect=2 cached=2 which=iron trade_path=7 } } }\ndiplomacy_manager={"), 7);
+            var trade = Assert.Single((await Call("eu5_best_trades")).GetProperty("data").GetProperty("routes").EnumerateArray());
+            Assert.Equal(("Silk", "open", 4d, 2d), (trade.GetProperty("good").GetString(), trade.GetProperty("access").GetString(), trade.GetProperty("volume").GetDouble(), trade.GetProperty("capacity").GetDouble()));
+            Assert.Equal("Iron", trade.GetProperty("replaces").GetProperty("trades")[0].GetProperty("good").GetString());
+            Assert.Equal(6, trade.GetProperty("gain").GetDouble(), 0.05);
+            File.Delete(Path.Combine(saves, "trade.eu5"));
 
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());

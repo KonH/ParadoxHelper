@@ -137,6 +137,34 @@ How a rule is evaluated: [eu5-save-format.md](eu5-save-format.md#who-joins-a-war
 {"dataAge":{},"data":{"you":{"regulars":4646,"raisedLevies":2977,"availableLevies":19642,"maximumLevies":26313,"total":27265,"parties":[{"tag":"NOV","name":"Velikiy Novgorod","role":"self","certain":true,"regulars":4646,"raisedLevies":0,"availableLevies":19642,"maximumLevies":22352,"yourAlly":false}]},"yourAllies":[],"coalitionAgainstYou":[],"warnings":["Levies that are not raised yet are an estimate."],"targets":[{"tag":"LIV","name":"Livonia","locations":10,"contact":{"landBorders":16,"straits":0,"throughSubjects":false},"manpower":4850,"expected":{"regulars":2100,"raisedLevies":0,"availableLevies":9991,"maximumLevies":9991,"total":12091,"parties":[{"tag":"LIV","name":"Livonia","role":"self","certain":true,"regulars":2100,"raisedLevies":0,"availableLevies":4217,"maximumLevies":4217,"yourAlly":false}]},"worstCase":{"regulars":3500,"raisedLevies":0,"availableLevies":15268,"maximumLevies":15268,"total":18768,"parties":[{"tag":"LIV","name":"Livonia","role":"self","certain":true,"regulars":2100,"raisedLevies":0,"availableLevies":4217,"maximumLevies":4217,"yourAlly":false}]},"strengthRatio":2.25,"worstCaseRatio":1.45,"unresolved":[],"possiblyBlocked":[],"atWarWith":[],"casusBelli":[],"rival":false,"sameWar":[{"tag":"AAA73","name":"Semigalia","contact":{"landBorders":3,"straits":0,"throughSubjects":false},"casusBelli":[],"unresolved":[],"possiblyBlocked":[]}]}],"targetsOmitted":2,"blocked":[{"tag":"SMO","name":"Smolensk","reason":"truce","truce":{"lastWarEnded":"1530.2.10","endsNotBefore":"1535.2.10","endsNotAfter":"1545.2.10"}}]}}
 ```
 
+## eu5_best_trades
+
+Parameters: none. New trades between markets, ranked by the monthly profit they add for the whole country (treasury and estates together). Needs the [installed game files](architecture.md#installed-game-files) for goods, costs, modifiers and names; without them, or with another map or mods, the call fails with the reason. A save without trade paths returns only `noTrade` and empty lists.
+
+- `noTrade`: why there is nothing to suggest (no capacity, too little capacity, no profitable route, or no route better than the current trades). Omitted when there are routes.
+- `current`: `trades` and their `estimatedProfit` at current prices. `crownIncome` is the treasury's trade income of last month as recorded by the game, omitted when nothing is recorded; the treasury's share of a new trade is not predicted. `capacityCheck` is the share of current trades whose capacity use the model reproduces within 0.01 per unit of transport cost, omitted without trades. `losing`: up to 5 trades that lose the most.
+- `markets`: markets where the player has trade capacity, largest first.
+- `warnings`: another game build, the start date of the game, automated trade, a `capacityCheck` below 0.8, current trades without a path.
+- `routes`: up to 8 alternatives, the largest `gain` first, one per good. Each assumes that it is the only new trade, so gains cannot be added. Routes the player already trades and the slave trade are left out.
+- `direction`: `export` uses the capacity of `from`, `import` the capacity of `to`.
+- `volume`: goods per month with the largest gain. `available`: what `from` can still export. `limitedBy`: `supply`, `capacity` (free and replaceable capacity of that market is used up) or `diminishingReturns` (more gains less because prices move or replaced trades earn more).
+- `capacity`: capacity to assign. `capacityPerUnit` is above the transport cost of the good beyond `model.tradeRange`.
+- `gain` = `profit` − `replaces.profitGivenUp` + `effectOnOwnTrades`. `profit` is after prices have fully moved, `profitAtCurrentPrices` before. `effectOnOwnTrades` is what current trades of this good in the same markets lose through that price effect; never positive.
+- `breakdown`: parts of `profit`; `buy` and `sell` include efficiency modifiers, costs are positive numbers.
+- `buyPrice`, `sellPrice`: `now` and `after` full adjustment when nothing else changes. Each month covers `model.monthlyPriceChange` of the remaining way.
+- `replaces`: omitted when free capacity is enough. Otherwise the current trades of that market that give up capacity, the least profitable per capacity first. `trades` names the first 5, `more` counts the others. Losing trades count as 0 in `profitGivenUp`.
+- `volumes`: the same route at half and 1.5 times the volume and at the maximum.
+- `risks`: at least a quarter of the demand comes from events or construction; a subvention or import tariff that is left out; more than 50 capacity.
+- `unverifiedRoutes`: `access` is `unverified` and `unverified` says what may close the route. Up to 3 that gain more than the best open route, or the best 3 when there is none.
+- `excluded`: number of otherwise profitable routes closed to the player, by reason: `undiscovered`, `embargo`, `isolation`, `exportBan`, `importBan`.
+- `model`: `tradeRange`, `notModeled` (modifiers of the player with conditions that are not evaluated) and `limits`.
+
+Formulas, evidence and accuracy: [eu5-save-format.md](eu5-save-format.md#trade).
+
+```json
+{"dataAge":{},"data":{"current":{"trades":388,"estimatedProfit":546.23,"crownIncome":251.63,"capacityCheck":1,"losing":[{"good":"Pepper","from":"Pest","to":"London","capacity":2.39,"profit":-2.16}]},"markets":[{"market":"Genoa","capacity":13.91,"free":0,"trades":4,"estimatedProfit":6.7}],"warnings":[],"routes":[{"good":"Coffee","from":"Debra Berhan","to":"Genoa","access":"open","unverified":[],"direction":"import","volume":4.79,"available":5.28,"limitedBy":"capacity","capacity":12.91,"capacityPerUnit":2.69,"gain":24.74,"profit":30.87,"profitAtCurrentPrices":38.41,"effectOnOwnTrades":0,"breakdown":{"buy":13.56,"sell":46.05,"maintenance":1.61,"toll":0,"tariff":0},"buyPrice":{"now":2.28,"after":2.83},"sellPrice":{"now":9.74,"after":8.88},"replaces":{"count":3,"capacity":12.91,"profitGivenUp":6.13,"trades":[{"good":"Iron","from":"Kraków","to":"Genoa","capacity":0.78,"profit":0.31}],"more":2},"volumes":[{"volume":2.4,"capacity":6.46,"profit":17.26,"gain":14.41},{"volume":4.79,"capacity":12.91,"profit":30.87,"gain":24.74}],"risks":["99% of the demand in Genoa comes from events or construction, which can end."]}],"unverifiedRoutes":[],"excluded":{"exportBan":48,"importBan":103,"undiscovered":11546},"model":{"tradeRange":880,"monthlyPriceChange":0.05,"notModeled":[],"limits":["Profit is for the whole country. The split between treasury and estates is not predicted."]}}}
+```
+
 ## eu5_get_recent_events
 
 Parameters: `category` (optional, case-insensitive enum name; numbers are rejected), `limit` (integer, default 50, range 1-500). Categories: `General`, `WarDeclared`, `Colonisation`, `Exploration`, `NewYear`, `Religion`, `CivilWar`, `Revolt`. Invalid filters or limits are errors.

@@ -6,13 +6,15 @@ namespace ParadoxHelper.Eu5.Install;
 public static partial class Eu5CountryNames
 {
     /// <exception cref="Eu5InstallException">A localization file is missing.</exception>
-    public static IReadOnlyDictionary<string, string> Read(Eu5Install install)
+    public static IReadOnlyDictionary<string, string> Read(Eu5Install install) => Read(install.CountryNamePaths);
+
+    internal static IReadOnlyDictionary<string, string> Read(IEnumerable<string> paths)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            foreach (var match in install.CountryNamePaths.SelectMany(File.ReadLines).Select(line => Entry().Match(line)).Where(match => match.Success))
+            foreach (var match in paths.SelectMany(File.ReadLines).Select(line => Entry().Match(line)).Where(match => match.Success))
             {
                 var (key, text) = (match.Groups[1].Value, match.Groups[2].Value);
                 if (Alias().Match(text) is { Success: true } alias)
@@ -23,7 +25,7 @@ public static partial class Eu5CountryNames
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new Eu5InstallException($"Cannot read the names of EU5 countries: {exception.Message}", exception);
+            throw new Eu5InstallException($"Cannot read the names of EU5: {exception.Message}", exception);
         }
 
         foreach (var (key, other) in aliases)

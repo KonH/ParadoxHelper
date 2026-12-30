@@ -1,0 +1,7 @@
+trade_law = {
+	closed_policy = { country_modifier = { trade_isolation = yes } }
+	leader_policy = { country_modifier = { potential_trigger = { is_leader_of_international_organization = international_organization:union } trade_isolation = yes } }
+	quota_policy = { country_modifier = { ban_exports_of_silk = yes } }
+	marked_policy = { country_modifier = { potential_trigger = { custom_tooltip = { text = why has_variable = mark } } selling_efficiency = 0.5 } }
+	scaled_policy = { country_modifier = { scale = { value = 2 } selling_efficiency = 5 } }
+}

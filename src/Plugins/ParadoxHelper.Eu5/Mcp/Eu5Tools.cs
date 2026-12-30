@@ -81,6 +81,13 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { dataAge = Age(loaded.Save), data = Eu5Enemies.Compute(loaded, plugin.Snapshots.GameFiles) };
     });
 
+    [McpServerTool(Name = "eu5_best_trades"), Description("Get the best new trades between markets, ranked by the monthly profit they add for the whole country: good, markets, volume, capacity, price effect and the current trades to replace. Needs the installed game. Use for 'what should I trade'.")]
+    public string GetBestTrades() => Run(() =>
+    {
+        var loaded = plugin.Snapshots.LoadLatestWorld();
+        return new { dataAge = Age(loaded.Save), data = Eu5BestTrades.Compute(loaded, plugin.Snapshots.GameFiles) };
+    });
+
     [McpServerTool(Name = "eu5_get_recent_events"), Description("Get newest game.log world events (war declarations, colonisation, revolts...) from the current session, optionally by category.")]
     public string GetRecentEvents(
         [Description("Optional category name, case-insensitive: General, WarDeclared, Colonisation, Exploration, NewYear, Religion, CivilWar, Revolt.")] string? category = null,
