@@ -33,13 +33,13 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
         var command = executable ?? ClaudeCommands.FindExecutable();
         if (!Directory.Exists(options.WorkingDirectory)) throw new DirectoryNotFoundException(options.WorkingDirectory);
         ClaudeCommands.RejectForeignWorkspaceEntries(options.WorkingDirectory);
-        SkillComposer.Compose(options.SkillsDirectory, Path.Combine(options.WorkingDirectory, ".claude", "skills"));
+        SkillComposer.Compose(options.SkillsDirectory, "claude", Path.Combine(options.WorkingDirectory, ".claude", "skills"));
         var temporary = Directory.CreateTempSubdirectory("paradox-helper-claude-").FullName;
         try
         {
             var config = Path.Combine(temporary, "mcp.json");
             await File.WriteAllTextAsync(config, ClaudeCommands.McpConfig(options.McpServers), cancellationToken);
-            return new ClaudeSession(ClaudeCommands.Create(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
+            return new ClaudeSession(AgentProcess.CreateStartInfo(command, ClaudeCommands.SessionArguments(config, model), options.WorkingDirectory), temporary, ObserveLine);
         }
         catch
         {
@@ -59,7 +59,7 @@ internal sealed class ClaudeConnectionCheck(string name, bool authentication, st
         try
         {
             IReadOnlyList<string> arguments = authentication ? ["auth", "status"] : ["--version"];
-            var info = command is null ? ClaudeCommands.Create(executable ?? ClaudeCommands.FindExecutable(), arguments) : command(arguments);
+            var info = command is null ? AgentProcess.CreateStartInfo(executable ?? ClaudeCommands.FindExecutable(), arguments) : command(arguments);
             var output = await ClaudeCommands.RunAsync(info, cancellationToken);
             if (!authentication) return new(CheckStatus.Ok, output.Trim());
             using var document = JsonDocument.Parse(output);

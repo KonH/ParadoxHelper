@@ -14,7 +14,7 @@ public sealed class SessionTests : IDisposable
         File.WriteAllText(scriptPath, "[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n" + script, new UTF8Encoding(true));
         var temporary = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString())).FullName;
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        return new ClaudeSession(ClaudeCommands.Create(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath], root), temporary);
+        return new ClaudeSession(AgentProcess.CreateStartInfo(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath], root), temporary);
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public sealed class SessionTests : IDisposable
             [Console]::Error.WriteLine($value)
             """);
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        var info = ClaudeCommands.Create(executable, ["-NoProfile", "-NonInteractive", "-File", script]);
+        var info = AgentProcess.CreateStartInfo(executable, ["-NoProfile", "-NonInteractive", "-File", script]);
         foreach (var encoding in new[] { info.StandardInputEncoding, info.StandardOutputEncoding, info.StandardErrorEncoding })
         {
             Assert.Equal(Encoding.UTF8.CodePage, encoding!.CodePage);

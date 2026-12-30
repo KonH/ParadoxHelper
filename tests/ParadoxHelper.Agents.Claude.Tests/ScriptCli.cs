@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using ParadoxHelper.Core.Agents;
 
 namespace ParadoxHelper.Agents.Claude.Tests;
 
@@ -22,7 +23,7 @@ internal sealed class ScriptCli : IDisposable
     public ProcessStartInfo Command(IReadOnlyList<string> arguments)
     {
         var executable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-        return ClaudeCommands.Create(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath, .. arguments], Root);
+        return AgentProcess.CreateStartInfo(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath, .. arguments], Root);
     }
 
     public void Dispose() => Directory.Delete(Root, true);

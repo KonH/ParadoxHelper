@@ -1,3 +1,4 @@
+using ParadoxHelper.Core.Agents;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
@@ -17,7 +18,7 @@ public sealed class SkillCompositionTests : IDisposable
     [Fact]
     public void RepoEu5AdvisorComposesWithValidFrontmatterLinksAndTools()
     {
-        SkillComposer.Compose(RepoSkills.Directory(), destination);
+        SkillComposer.Compose(RepoSkills.Directory(), "claude", destination);
         var skill = Path.Combine(destination, "eu5-advisor");
         var skillMd = Path.Combine(skill, "SKILL.md");
         Assert.True(File.Exists(skillMd));

@@ -1,7 +1,8 @@
 using System.Text.Json;
 
-namespace ParadoxHelper.Agents.Claude;
+namespace ParadoxHelper.Core.Agents;
 
+/// <summary>Merges <c>shared/&lt;skill&gt;</c> with <c>agents/&lt;agent&gt;/&lt;skill&gt;</c> into one folder per skill and tracks which folders it owns.</summary>
 public static class SkillComposer
 {
     private const string Manifest = ".paradox-helper-skills.json";
@@ -21,11 +22,11 @@ public static class SkillComposer
         return names;
     }
 
-    public static void Validate(string source, string destination) => Plan(source, destination);
+    public static void Validate(string source, string agent, string destination) => Plan(source, agent, destination);
 
-    public static void Compose(string source, string destination)
+    public static void Compose(string source, string agent, string destination)
     {
-        var plan = Plan(source, destination);
+        var plan = Plan(source, agent, destination);
         Directory.CreateDirectory(destination);
         WriteManifest(destination, plan.Previous.Concat(plan.Skills).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         foreach (var skill in plan.Previous)
@@ -42,12 +43,12 @@ public static class SkillComposer
         WriteManifest(destination, plan.Skills);
     }
 
-    private static CompositionPlan Plan(string source, string destination)
+    private static CompositionPlan Plan(string source, string agent, string destination)
     {
         var shared = Path.Combine(source, "shared");
-        var wrappers = Path.Combine(source, "agents", "claude");
+        var wrappers = Path.Combine(source, "agents", agent);
         if (!Directory.Exists(shared) || !Directory.Exists(wrappers))
-            throw new DirectoryNotFoundException("Skills require shared/ and agents/claude/ directories.");
+            throw new DirectoryNotFoundException($"Skills require shared/ and agents/{agent}/ directories.");
         var skills = Directory.GetDirectories(shared).Concat(Directory.GetDirectories(wrappers))
             .Select(Path.GetFileName).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -1,10 +1,30 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace ParadoxHelper.Agents.Claude;
+namespace ParadoxHelper.Core.Agents;
 
-internal static class ProcessTree
+public static class ProcessTree
 {
+    /// <summary>Kills the process and its descendants and returns their ids for <see cref="WaitForExitAsync"/>.</summary>
+    public static int[] Kill(Process process)
+    {
+        int[] tree;
+        try { tree = SelfAndDescendants(process.Id); } // snapshot before kill; Windows reparents children after the parent exits
+        catch (InvalidOperationException) { tree = [process.Id]; }
+        foreach (var id in tree)
+        {
+            try
+            {
+                using var descendant = Process.GetProcessById(id);
+                if (!descendant.HasExited) descendant.Kill(entireProcessTree: true);
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
+        return tree;
+    }
+
     public static int[] SelfAndDescendants(int pid) =>
         OperatingSystem.IsWindows() ? WindowsSelfAndDescendants(pid) : [pid];
 
@@ -42,28 +62,6 @@ internal static class ProcessTree
             catch (InvalidOperationException) { }
         }
         return alive.Count == 0 ? "no remaining processes" : string.Join(", ", alive);
-    }
-
-    public static string DescribeAliveUnder(string directory)
-    {
-        var full = Path.GetFullPath(directory);
-        List<string> alive = [];
-        foreach (var process in Process.GetProcesses())
-        {
-            try
-            {
-                string? file = null;
-                try { file = process.MainModule?.FileName; }
-                catch (System.ComponentModel.Win32Exception) { }
-                catch (InvalidOperationException) { }
-                if (file is not null && file.StartsWith(full, StringComparison.OrdinalIgnoreCase))
-                    alive.Add($"{process.ProcessName} ({process.Id}) {file}");
-            }
-            finally { process.Dispose(); }
-        }
-        return alive.Count == 0
-            ? "no process image paths under the layout"
-            : string.Join("; ", alive);
     }
 
     private const uint SnapProcess = 2;

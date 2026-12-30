@@ -1,3 +1,5 @@
+using ParadoxHelper.Core.Agents;
+
 namespace ParadoxHelper.Agents.Claude.Tests;
 
 public sealed class InstallerTests : IDisposable
@@ -95,7 +97,7 @@ public sealed class InstallerTests : IDisposable
         var failure = Path.Combine(cli.Root, "fail-add");
         File.WriteAllText(failure, "fail once");
         File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "updated");
-        await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
+        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
         File.Delete(failure);
@@ -128,7 +130,7 @@ public sealed class InstallerTests : IDisposable
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await Installer.InstallAsync(Mcp, Source, timeout.Token);
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), error);
-        var exception = await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.UninstallAsync(timeout.Token));
+        var exception = await Assert.ThrowsAsync<AgentCommandException>(() => Installer.UninstallAsync(timeout.Token));
         Assert.Contains(error, exception.Message);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
@@ -139,7 +141,7 @@ public sealed class InstallerTests : IDisposable
     {
         File.WriteAllText(Path.Combine(cli.Root, "fail-get-output"), "No MCP server named \"paradox-helper\"");
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "Access denied");
-        await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
         Assert.Equal(["mcp|get|paradox-helper;skills=False"], Commands);
     }
 
@@ -147,7 +149,7 @@ public sealed class InstallerTests : IDisposable
     public async Task FailureMessageHasNoTerminalColorCodes()
     {
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "\u001b[31mAccess denied\u001b[39m");
-        var exception = await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
         Assert.Contains("Access denied", exception.Message);
         Assert.DoesNotContain('\u001b', exception.Message);
     }
