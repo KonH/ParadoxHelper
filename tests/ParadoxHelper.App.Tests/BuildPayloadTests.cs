@@ -133,7 +133,7 @@ public sealed class BuildPayloadTests : IDisposable
         var seeded = new List<string>();
         try
         {
-            foreach (var project in new[] { "ParadoxHelper.Mcp", "Plugins/ParadoxHelper.Eu5.Ui", "Plugins/ParadoxHelper.Agents.Claude" })
+            foreach (var project in new[] { "ParadoxHelper.Mcp", "Plugins/ParadoxHelper.Eu5.Ui", "Plugins/ParadoxHelper.Agents.Claude", "Plugins/ParadoxHelper.Agents.Codex" })
             {
                 var bin = Path.Combine(Repository, "src", project, "bin", "Release", "net10.0");
                 Directory.CreateDirectory(bin);
@@ -153,9 +153,9 @@ public sealed class BuildPayloadTests : IDisposable
             Assert.Equal(freshFiles, currentFiles);
             Assert.DoesNotContain(currentFiles, path => path.Contains(sentinelName, StringComparison.Ordinal));
             Assert.False(Directory.Exists(Path.Combine(reused, "win-x64")));
-            Assert.DoesNotContain(currentFiles, path => new[] { "win-x64/", "plugins/eu5/win-x64/", "plugins/claude/win-x64/" }
+            Assert.DoesNotContain(currentFiles, path => new[] { "win-x64/", "plugins/eu5/win-x64/", "plugins/claude/win-x64/", "plugins/codex/win-x64/" }
                 .Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
-            foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "skills/shared/eu5-advisor/GUIDE.md" })
+            foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/plugin.json", "plugins/codex/ParadoxHelper.Agents.Codex.dll", "skills/shared/eu5-advisor/GUIDE.md" })
                 Assert.Contains(relative, currentFiles);
             Assert.Contains("skills/shared/eu5-advisor/GUIDE.md", freshFiles);
             Assert.DoesNotContain(currentFiles, path => path.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) &&
@@ -194,16 +194,17 @@ public sealed class BuildPayloadTests : IDisposable
         var save = Path.Combine(Repository, "tests", "ParadoxHelper.Eu5.Tests", "Saves", "Fixtures", "reference.eu5");
         Assert.True(new FileInfo(save).Length > 1024, "Reference save is a Git LFS pointer. Run 'git lfs pull'.");
         File.Copy(save, Path.Combine(game, "save games", "reference.eu5"));
-        // Diagnostics looks for claude.exe on PATH first; an empty file there keeps it away from an installed Claude Code.
-        var noClaude = Path.Combine(scratch, "no-claude");
-        Directory.CreateDirectory(noClaude);
-        File.WriteAllBytes(Path.Combine(noClaude, "claude.exe"), []);
+        // Diagnostics looks for the agents on PATH first; empty files there keep it away from installed ones.
+        var noAgents = Path.Combine(scratch, "no-agents");
+        Directory.CreateDirectory(noAgents);
+        File.WriteAllBytes(Path.Combine(noAgents, "claude.exe"), []);
+        File.WriteAllBytes(Path.Combine(noAgents, "codex.exe"), []);
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         return new()
         {
             ["DOTNET_ROOT"] = emptyDotnet,
             ["DOTNET_ROOT_X64"] = emptyDotnet,
-            ["PATH"] = $"{noClaude};{system};{Path.GetDirectoryName(system)}",
+            ["PATH"] = $"{noAgents};{system};{Path.GetDirectoryName(system)}",
             ["PARADOX_HELPER_DATA_DIR"] = Path.Combine(scratch, "data"),
             ["PARADOX_HELPER_EU5_DIR"] = game
         };
@@ -241,7 +242,7 @@ public sealed class BuildPayloadTests : IDisposable
         using var process = Process.Start(start)!;
         try
         {
-            var expected = new[] { "coreclr.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/ParadoxHelper.Agents.Claude.dll" }
+            var expected = new[] { "coreclr.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/ParadoxHelper.Agents.Codex.dll" }
                 .Select(path => Path.GetFullPath(path, directory)).ToArray();
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (true)

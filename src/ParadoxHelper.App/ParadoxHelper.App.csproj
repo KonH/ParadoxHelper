@@ -31,6 +31,7 @@
     <ProjectReference Include="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="../Plugins/ParadoxHelper.Agents.Codex/ParadoxHelper.Agents.Codex.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <Import Project="ShellPayload.targets" />
 </Project>
