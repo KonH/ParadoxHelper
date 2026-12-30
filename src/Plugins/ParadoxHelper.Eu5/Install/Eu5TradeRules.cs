@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using ParadoxHelper.Eu5.Clausewitz;
 
 namespace ParadoxHelper.Eu5.Install;
@@ -33,14 +34,16 @@ public sealed record Eu5TradeModifier(string Key, double Value, string? LeaderOf
 /// <param name="RuleModifiers">Static modifiers that a game rule setting applies, with their audience: <c>player</c>, <c>ai</c> or <c>all</c>.</param>
 /// <param name="Flags">Yes/no rules of scripted relations, organizations and subject types, such as <c>embargo</c>, by type.</param>
 /// <param name="Demands">Amounts by good of each <c>goods_demand</c> entry, such as the demand that an event adds to a market.</param>
-public sealed record Eu5TradeRules(
+/// <param name="RemovableDemands">Entries of <paramref name="Demands"/> that a situation or a scripted effect removes.</param>
+public sealed partial record Eu5TradeRules(
     Eu5TradeDefines Defines,
     IReadOnlyDictionary<string, Eu5Good> Goods,
     IReadOnlyDictionary<string, Eu5AgePrices> Ages,
     IReadOnlyDictionary<string, IReadOnlyList<Eu5TradeModifier>> Modifiers,
     IReadOnlyDictionary<string, IReadOnlyList<(string Audience, string Modifier)>> RuleModifiers,
     IReadOnlyDictionary<string, IReadOnlySet<string>> Flags,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Demands)
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Demands,
+    IReadOnlySet<string> RemovableDemands)
 {
     public const string Embargo = "embargo";
     public const string TariffExemption = "is_exempt_from_import_tariff";
@@ -88,7 +91,9 @@ public sealed record Eu5TradeRules(
     private static IEnumerable<string> Folders => Sources.Select(source => source.Folder)
         .Concat([GoodsFolder, DemandsFolder, LawsFolder, RulesFolder, RelationsFolder, OrganizationsFolder]).Distinct();
 
-    internal static IEnumerable<FileInfo> Files(Eu5Install install) => Folders.SelectMany(install.ScriptFiles);
+    private static readonly string[] RemovalFolders = ["in_game/common/situations", "in_game/common/scripted_effects"];
+
+    internal static IEnumerable<FileInfo> Files(Eu5Install install) => Folders.Concat(RemovalFolders).SelectMany(install.ScriptFiles);
 
     public bool Has(string type, string flag) => Flags.TryGetValue(type, out var flags) && flags.Contains(flag);
 
@@ -155,7 +160,7 @@ public sealed record Eu5TradeRules(
                 Define("SOUND_TOLL_FACTOR"), Define("TRADE_IMPACT_ON_SUPPLY_SCALE"), Define("TRADE_IMPACT_ON_DEMAND_SCALE"),
                 Define("BURGHER_TRADE_IMPACT_ON_SUPPLY_SCALE"), Define("BURGHER_TRADE_IMPACT_ON_DEMAND_SCALE"),
                 Define("SUPPLY_AND_DEMAND_STABILITY_OFFSET_CONSTANT"), Define("TRADE_ORDER_MIN_TRADE_CAPACITY")),
-            goods, ages, modifiers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Eu5TradeModifier>)pair.Value, StringComparer.Ordinal), ruleModifiers, flags, demands);
+            goods, ages, modifiers.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Eu5TradeModifier>)pair.Value, StringComparer.Ordinal), ruleModifiers, flags, demands, ReadRemovable(install));
 
         double? Value(ClausewitzNode node, string key) => Scalar(node, key) is { } text ? Number(text, key) : null;
 
@@ -185,6 +190,22 @@ public sealed record Eu5TradeRules(
             list.AddRange(changes.Select(pair => condition with { Key = pair.Key!, Value = Number(Text(pair.Value, pair.Key!), $"{name} {pair.Key}") }));
         }
     }
+
+    private static HashSet<string> ReadRemovable(Eu5Install install)
+    {
+        try
+        {
+            return RemovalFolders.SelectMany(install.ScriptFiles).SelectMany(file => Removal().Matches(File.ReadAllText(file.FullName)))
+                .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new Eu5InstallException($"Cannot read the EU5 situations: {exception.Message}", exception);
+        }
+    }
+
+    [GeneratedRegex(@"^[^#\r\n]*\bremove_temporary_demand\s*=\s*demand:(\w+)", RegexOptions.Multiline)]
+    private static partial Regex Removal();
 
     private static Eu5TradeModifier Condition(ClausewitzNode block)
     {

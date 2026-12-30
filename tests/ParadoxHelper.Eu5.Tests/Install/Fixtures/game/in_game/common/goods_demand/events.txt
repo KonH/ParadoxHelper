@@ -1,2 +1,3 @@
 boom = { iron = 5 wheat = 5 hidden = yes category = special_demands }
 glut = { iron = -5 category = special_demands }
+plague = { iron = 5 category = special_demands }

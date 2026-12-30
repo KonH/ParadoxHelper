@@ -154,7 +154,7 @@ Parameters: none. New trades between markets, ranked by the monthly profit they 
 - `buyPrice`, `sellPrice`: `now` and `after`, the price with the full effect of this trade when nothing else changes. `after` is a worst case of that effect and no forecast: observed prices moved far less, even over two years.
 - `replaces`: omitted when free capacity is enough. Otherwise `trades` names every current trade of that market that gives up capacity, the least profitable per capacity first. Losing trades count as 0 in `profitGivenUp`.
 - `volumes`: the same route at half and 1.5 times the volume and at the maximum.
-- `risks`: at least a quarter of the demand comes from construction or an event with an end date (with the months left); at least a quarter of the available goods comes from an event that lowers demand; the target has no supply or demand of the good; a subvention that is left out.
+- `risks`: at least a quarter of the demand comes from construction or an event with an end date (with the months left) or one that a situation ends; at least a quarter of the available goods comes from an event that lowers demand; the target has no supply or demand of the good; a subvention that is left out.
 - `unverifiedRoutes`: `access` is `unverified` and `unverified` says what may close the route, or names an import tariff whose cost is unknown and left out. Up to 3 that gain more than the best open route, or the best 3 when there is none.
 - `excluded`: number of otherwise profitable routes closed to the player, by reason: `undiscovered`, `embargo`, `isolation`, `exportBan`, `importBan`.
 - `model`: `tradeRange`, `notModeled` (modifiers of the player with conditions that are not evaluated) and `limits`.

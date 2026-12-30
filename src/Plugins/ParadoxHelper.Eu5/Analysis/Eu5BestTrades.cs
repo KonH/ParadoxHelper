@@ -577,8 +577,10 @@ public static class Eu5BestTrades
             var owner = CountryOf(market.OwnerId);
             var impact = 1 + owner["export_impact_on_demand"];
             var location = world.LocationNames[market.CenterId - 1];
-            var events = (market.EventDemands ?? []).SelectMany(added => (rules.Demands.GetValueOrDefault(added.Type)
-                ?? throw new Eu5InstallException($"The installed game has no goods demand '{added.Type}'.")).Keys.Select(good => (Good: good, added.Months))).ToLookup(added => added.Good, added => added.Months);
+            // A type that this game build lacks only leaves the length of its demand unknown.
+            var unexplained = (market.EventDemands ?? []).Any(added => !rules.Demands.ContainsKey(added.Type));
+            var events = (market.EventDemands ?? []).SelectMany(added => (rules.Demands.GetValueOrDefault(added.Type) ?? Empty).Keys.Select(good => (Good: good, Added: added)))
+                .ToLookup(pair => pair.Good, pair => pair.Added);
             return new(market, names.GetValueOrDefault(location, location), owner, market.Goods.ToDictionary(stock => stock.Good, stock =>
             {
                 var good = GoodOf(stock.Good);
@@ -601,13 +603,15 @@ public static class Eu5BestTrades
                 string? origin = null;
                 if (added != 0)
                 {
-                    var left = events[good.Key].Where(months => months >= 0).ToArray();
+                    var left = events[good.Key].Where(source => source.Months >= 0).Select(source => source.Months).ToArray();
                     if (left.Length > 0)
                         origin = $"an event with {Months(left.Min())} left";
-                    else if (events.Contains(good.Key))
-                        added = 0;
-                    else
+                    else if (events[good.Key].Any(source => rules.RemovableDemands.Contains(source.Type)))
+                        origin = "an event that can end at any time";
+                    else if (unexplained || !events.Contains(good.Key))
                         origin = "an event of unknown length";
+                    else
+                        added = 0;
                 }
 
                 var cause = added > 0 ? built > 0 ? $"construction and {origin}" : origin : "construction, which can end";

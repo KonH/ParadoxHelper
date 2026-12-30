@@ -23,7 +23,7 @@ The tool computes new trades between markets from the save and the rules in the 
 | `buyPrice`, `sellPrice` | `now` and `after`: the **worst case** of the price effect if nothing else in the market changes. It is no forecast and has no timeline |
 | `replaces` | Omitted when free capacity is enough. Otherwise `trades` names every current trade of that market that gives up `capacity`, the weakest first. Losing trades count as 0 in `profitGivenUp` |
 | `volumes[]` | The same route at other volumes. A smaller one replaces trades from the top of the same list |
-| `risks` | What can change the profit: demand from construction or from an event with months left, goods freed by an event, a target without any trade in the good, subventions left out |
+| `risks` | What can change the profit: demand from construction or from an event with months left or one that can end at any time, goods freed by an event, a target without any trade in the good, subventions left out |
 | `unverifiedRoutes[]` | `access` = `unverified`: the route may be closed or pays an import tariff of unknown cost, as `unverified` says. Listed only when better than every open route, or when there is none |
 | `excluded` | How many otherwise profitable routes are closed, by reason: `undiscovered`, `embargo`, `isolation`, `exportBan`, `importBan` |
 | `model` | `tradeRange`, `notModeled` (your modifiers with conditions that are not evaluated), `limits` |

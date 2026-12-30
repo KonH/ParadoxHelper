@@ -1,0 +1,1 @@
+plague = { on_ended = { capital.market = { remove_temporary_demand = demand:plague } } }

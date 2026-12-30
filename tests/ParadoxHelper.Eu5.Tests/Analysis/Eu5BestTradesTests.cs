@@ -361,8 +361,19 @@ public sealed class Eu5BestTradesTests : IDisposable
         goods[0][0] = Stock("iron", 1, 2);
         Assert.Contains("no supply or demand in Nearburg", Assert.Single(Assert.Single(Compute().Routes).Risks));
 
-        food[1] = "temporary={ { type=gone months=3 } }";
-        Assert.Contains("gone", Assert.Throws<Eu5InstallException>(() => Compute()).Message);
+    }
+
+    [Fact]
+    public void Event_demand_that_a_situation_ends_or_that_is_unknown_stays_a_risk()
+    {
+        goods[0].Add(Stock("iron", 2, 2));
+        goods[1].Add("iron={ price=4 supplied={ Production=100000 } demanded={ Temporary=60000 Pops=40000 } }");
+
+        food[1] = "temporary={ { type=plague months=-12 } }";
+        Assert.Contains("an event that can end at any time", Assert.Single(Assert.Single(Compute().Routes).Risks));
+
+        food[1] = "temporary={ { type=gone months=3 } { type=boom months=-1 } }";
+        Assert.Contains("an event of unknown length", Assert.Single(Assert.Single(Compute().Routes).Risks));
     }
 
     [Fact]
