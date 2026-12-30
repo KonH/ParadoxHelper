@@ -49,8 +49,10 @@ Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
 
 ## Agent integration
 
-The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into an external Claude Code.
+The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The same MCP server and skills can be installed into the user's own Claude Code with **Settings > Install in Claude Code**.
 
+- External install: an agent plugin that also implements `IExternalAgentInstaller` gets an install button in Settings. The App passes the MCP exe and skills folder next to the running `ParadoxHelper.exe`, so a build works from any folder; after moving that folder the user installs again. The Claude plugin runs `claude mcp add --scope user` and copies the composed skills to `skills/` in the Claude configuration folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`).
+- Chat messages are sent to the agent unchanged. With Claude, a leading `/` therefore runs a skill (`/eu5-advisor`) or a Claude Code command that works without a terminal; this is intended.
 - MCP server name: `paradox-helper` (Claude tool names: `mcp__paradox-helper__<tool>`).
 - Skill layout: `skills/shared/<skill>/GUIDE.md` (+ `references/`) holds the agent-independent text; `skills/agents/<agent>/<skill>/SKILL.md` holds the agent's frontmatter and specifics and links `GUIDE.md` relatively.
 - Skill composition: the installed skill folder is the shared folder plus the wrapper folder merged into one; a file present in both is an error.
@@ -67,7 +69,7 @@ Tests outside `Category=Developer` must not depend on local machine data.
 
 ## EU5 plugin UI
 
-`ParadoxHelper.Eu5.Ui` implements `IGameUi` (`GameId` `eu5`). The App calls `CreateMainView` once per game page and `CreateOverlayView` each time overlay settings are applied, with the same `Eu5Plugin` instance. `Eu5GameUi` keeps one `Eu5Session` per plugin: one save watcher, one age timer, one game-running poll, and one minute data-refresh timer; repeated overlay creation does not start another.
+`ParadoxHelper.Eu5.Ui` implements `IGameUi` (`GameId` `eu5`). The App calls `CreateMainView` once per game page and `CreateOverlayView` each time overlay settings are applied, with the same `Eu5Plugin` instance. `Eu5GameUi` keeps one `Eu5Session` per plugin: one save watcher, one age timer, one game-running poll, and one minute data-refresh timer; repeated overlay creation does not start another. The session lives until the process exits; `IGameUi` has no dispose hook because plugins are never unloaded while the App runs.
 
 The session loads the latest snapshot off the UI thread at start, on `Eu5SaveWatcher.SaveReady`, on Refresh, and once per minute while EU5 is running. The minute timer stops when the game is not running, and a load already in progress is not overlapped. Melt and extraction failures, and a missing save folder, are shown as errors with no metrics. A failed save watcher is shown as its own error until it delivers a save again. Every data view shows the save name, in-game date and a compact age (`just now`, `12 min ago`, `5 h ago`, `1 d ago`) refreshed on a timer. Connection checks stay on the App Diagnostics page.
 

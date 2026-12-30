@@ -37,12 +37,19 @@ public sealed class ShellTestUi : IGameUi
     };
 }
 
-public sealed class ShellTestAgent : IAgentPlugin
+public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller
 {
     public static void ReleaseHungTurns() => FakeModelSession.ReleaseHungTurns();
     public string Id => "shell-agent";
     public string DisplayName => "Test agent";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck()];
+
+    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(skillsDirectory)) throw new DirectoryNotFoundException("Install failure evidence");
+        File.WriteAllText(Path.Combine(skillsDirectory, "installed.txt"), mcpExecutable);
+        return Task.CompletedTask;
+    }
 
     public Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {

@@ -21,6 +21,11 @@ public static class ClaudeCommands
         return File.Exists(native) ? native : throw new FileNotFoundException("Claude Code CLI was not found on PATH or in ~/.local/bin.");
     }
 
+    /// <summary>The user's Claude Code configuration folder; <c>claude mcp add</c> follows the same override.</summary>
+    public static string ConfigDirectory => Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } directory
+        ? Path.GetFullPath(directory)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+
     public static ProcessStartInfo Create(string executable, IEnumerable<string> arguments, string? workingDirectory = null)
     {
         var info = new ProcessStartInfo(executable)

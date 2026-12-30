@@ -4,7 +4,7 @@ using ParadoxHelper.Core.Diagnostics;
 
 namespace ParadoxHelper.Agents.Claude;
 
-public sealed class ClaudeAgentPlugin : IAgentPlugin
+public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller
 {
     private readonly string? executable;
     private readonly string? model;
@@ -22,6 +22,10 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin
     public string DisplayName => "Claude Code";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     internal Action<string>? ObserveLine { get; init; }
+
+    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken) =>
+        new ClaudeExternalInstaller(executable ?? ClaudeCommands.FindExecutable(), Path.Combine(ClaudeCommands.ConfigDirectory, "skills"))
+            .InstallAsync(mcpExecutable, skillsDirectory, cancellationToken);
 
     public async Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {

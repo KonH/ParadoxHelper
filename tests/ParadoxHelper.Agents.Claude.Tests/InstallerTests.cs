@@ -2,8 +2,7 @@ namespace ParadoxHelper.Agents.Claude.Tests;
 
 public sealed class InstallerTests : IDisposable
 {
-    // Fake `mcp get` stderr is ClaudeExternalInstaller.MissingRegistrationOutput
-    // (claude.exe 2.1.345 binary strings, not a recorded real run).
+    // The fake `mcp get` prints the recorded real output; see Fixtures/README.md.
     private readonly ScriptCli cli = new("""
         $state = Join-Path $PSScriptRoot 'registered'
         $skills = Join-Path $PSScriptRoot 'destination/advisor/SKILL.md'
@@ -16,7 +15,7 @@ public sealed class InstallerTests : IDisposable
                     exit 1
                 }
                 if (!(Test-Path $state)) {
-                    [Console]::Error.WriteLine('No MCP server named "paradox-helper"')
+                    [Console]::Error.Write([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'mcp-get-missing.txt')))
                     exit 1
                 }
                 [Console]::Out.WriteLine('paradox-helper')
@@ -58,6 +57,7 @@ public sealed class InstallerTests : IDisposable
         File.WriteAllText(Path.Combine(Source, "shared/advisor/GUIDE.md"), "guide");
         File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "first");
         File.WriteAllText(Mcp, "test executable placeholder");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mcp-get-missing.txt"), Path.Combine(cli.Root, "mcp-get-missing.txt"));
     }
 
     [Fact]
@@ -119,6 +119,7 @@ public sealed class InstallerTests : IDisposable
     [InlineData("Access denied")]
     [InlineData("No MCP server found with name: somebody-else")]
     [InlineData("No MCP server named \"somebody-else\"")]
+    [InlineData("No MCP server named \"paradox-helper-dev\". Configured servers: paradox-helper")]
     public async Task UninstallDoesNotSwallowUnrelatedFailures(string error)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -128,6 +129,15 @@ public sealed class InstallerTests : IDisposable
         Assert.Contains(error, exception.Message);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
+    }
+
+    [Fact]
+    public async Task FailureMessageHasNoTerminalColorCodes()
+    {
+        File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "\u001b[31mAccess denied\u001b[39m");
+        var exception = await Assert.ThrowsAsync<ClaudeCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        Assert.Contains("Access denied", exception.Message);
+        Assert.DoesNotContain('\u001b', exception.Message);
     }
 
     [Fact]

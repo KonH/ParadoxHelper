@@ -303,6 +303,32 @@ public sealed class ShellTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task SettingsButtonInstallsShippedServerAndSkillsIntoExternalAgent()
+    {
+        await using var shell = CreateShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        window.UpdateLayout();
+        var button = window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == "InstallExternalAgentButton");
+        Assert.Equal("Install in Test agent", button.Content);
+        var agent = Assert.Single(shell.Settings.ExternalAgents);
+
+        await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(null);
+        Assert.Contains("Install failure evidence", agent.Error);
+        Assert.Null(agent.Status);
+
+        var skills = Path.Combine(root, "skills");
+        Directory.CreateDirectory(skills);
+        await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(null);
+        Assert.Null(agent.Error);
+        Assert.StartsWith("Installed.", agent.Status);
+        Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), File.ReadAllText(Path.Combine(skills, "installed.txt")));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task DiagnosticsOverlayRowFollowsSettings()
     {
         if (!OperatingSystem.IsWindows()) return;

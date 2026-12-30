@@ -16,6 +16,7 @@ public partial class SettingsViewModel : ObservableObject
     public AppSettings? Current { get; private set; }
     public string FilePath => store.FilePath;
     public ObservableCollection<HotkeySettingRow> Hotkeys { get; } = [];
+    public IReadOnlyList<ExternalAgentViewModel> ExternalAgents { get; }
     public ObservableCollection<PluginSettingsGroup> PluginGroups { get; } = [];
     [ObservableProperty] private string? error;
     [ObservableProperty] private string status = "";
@@ -23,10 +24,12 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string? overlayError;
     public event Action? Saved;
 
-    public SettingsViewModel(SettingsStore store, IReadOnlyList<PluginSettingsCatalogEntry>? plugins = null)
+    public SettingsViewModel(SettingsStore store, IReadOnlyList<PluginSettingsCatalogEntry>? plugins = null,
+        IReadOnlyList<ExternalAgentViewModel>? externalAgents = null)
     {
         this.store = store;
         this.plugins = plugins ?? [];
+        ExternalAgents = externalAgents ?? [];
         Reload();
     }
 
