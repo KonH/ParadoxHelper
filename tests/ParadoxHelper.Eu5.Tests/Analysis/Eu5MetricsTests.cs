@@ -40,8 +40,10 @@ public sealed class Eu5MetricsTests
         Assert.Equal(1, metrics["treasury"]);
         Assert.Equal(80, metrics["governmentPower"]);
         Assert.Equal(0, metrics["activeWars"]);
-        foreach (var id in new[] { "income", "balance", "debt", "stability", "manpower", "manpowerRatio", "warExhaustion", "lowestEstateSatisfaction" })
+        foreach (var id in new[] { "income", "balance", "manpowerRatio", "lowestEstateSatisfaction", "population" })
             Assert.Null(metrics[id]);
+        foreach (var id in new[] { "debt", "stability", "manpower", "maxManpower", "warExhaustion" })
+            Assert.Equal(0, metrics[id]);
     }
 
     [Fact]

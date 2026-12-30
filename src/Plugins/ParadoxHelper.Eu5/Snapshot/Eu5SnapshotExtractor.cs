@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     public Eu5Snapshot Extract(TextReader meltedText)
     {
@@ -271,8 +271,8 @@ public sealed class Eu5SnapshotExtractor
                     break;
                 case "economy":
                     var economy = parse.Value();
-                    country.Income = economy.OptDouble("income", parse);
-                    country.Expense = economy.OptDouble("expense", parse);
+                    country.Income = economy.NonZeroDouble("income", parse);
+                    country.Expense = economy.NonZeroDouble("expense", parse);
                     break;
                 case "primary_culture":
                     country.CultureId = parse.ReadInt();
@@ -339,14 +339,14 @@ public sealed class Eu5SnapshotExtractor
 
     private static void ReadCurrency(ClausewitzNode node, Eu5SnapshotParse parse, CountryDraft country)
     {
-        country.Gold = node.OptDouble("gold", parse);
-        country.Manpower = node.OptDouble("manpower", parse);
-        country.Sailors = node.OptDouble("sailors", parse);
-        country.Stability = node.OptDouble("stability", parse);
-        country.Prestige = node.OptDouble("prestige", parse);
-        country.GovernmentPower = node.OptDouble("government_power", parse);
-        country.WarExhaustion = node.OptDouble("war_exhaustion", parse);
-        country.Inflation = node.OptDouble("inflation", parse);
+        country.Gold = node.NonZeroDouble("gold", parse);
+        country.Manpower = node.NonZeroDouble("manpower", parse);
+        country.Sailors = node.NonZeroDouble("sailors", parse);
+        country.Stability = node.NonZeroDouble("stability", parse);
+        country.Prestige = node.NonZeroDouble("prestige", parse);
+        country.GovernmentPower = node.NonZeroDouble("government_power", parse);
+        country.WarExhaustion = node.NonZeroDouble("war_exhaustion", parse);
+        country.Inflation = node.NonZeroDouble("inflation", parse);
     }
 
     private static void ReadGovernment(Eu5SnapshotParse parse, CountryDraft country)
@@ -403,7 +403,9 @@ public sealed class Eu5SnapshotExtractor
                     case "goods":
                         parse.ReadObject(good =>
                         {
-                            double? price = null, supply = null, demand = null;
+                            double? price = null;
+                            // Left out by the game when zero, like the values read by NonZeroDouble.
+                            double supply = 0, demand = 0;
                             parse.ReadObject(member =>
                             {
                                 switch (member)
@@ -741,7 +743,7 @@ public sealed class Eu5SnapshotExtractor
                 playerCountry.Gold,
                 playerCountry.Income,
                 playerCountry.Expense,
-                loans == 0 ? null : debt,
+                debt,
                 playerCountry.Inflation),
             new Eu5Military(
                 playerCountry.UnitCount,
@@ -949,9 +951,10 @@ public sealed class Eu5SnapshotExtractor
         public string CountryType { get; set; } = "";
         public double? Gold { get; set; }
         public double? Manpower { get; set; }
-        public double? MaxManpower { get; set; }
+        // max_manpower and max_sailors are left out by the game when zero.
+        public double MaxManpower { get; set; }
         public double? Sailors { get; set; }
-        public double? MaxSailors { get; set; }
+        public double MaxSailors { get; set; }
         public double? Stability { get; set; }
         public double? Prestige { get; set; }
         public double? GovernmentPower { get; set; }

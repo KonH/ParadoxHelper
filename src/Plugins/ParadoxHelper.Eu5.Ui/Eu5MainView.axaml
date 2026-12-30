@@ -38,7 +38,7 @@
                 <DataTemplate x:DataType="vm:MetricRow">
                   <Grid ColumnDefinitions="220,*" Margin="0,2">
                     <TextBlock Text="{Binding Title}" Opacity="0.75" />
-                    <TextBlock Grid.Column="1" Text="{Binding Value}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

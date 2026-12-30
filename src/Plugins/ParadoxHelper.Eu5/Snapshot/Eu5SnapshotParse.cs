@@ -208,6 +208,13 @@ internal static class Eu5Nodes
         return text is null ? null : parse.ParseDouble(text);
     }
 
+    /// <summary>
+    /// For numbers the game writes only when they are not zero (currency_data, economy): in a written block,
+    /// a missing key is 0. See docs/eu5-save-format.md for the evidence.
+    /// </summary>
+    public static double NonZeroDouble(this ClausewitzNode node, string key, Eu5SnapshotParse parse) =>
+        node.OptDouble(key, parse) ?? 0;
+
     public static bool? OptYesNo(this ClausewitzNode node, string key, Eu5SnapshotParse parse)
     {
         var text = node.OptScalar(key, parse);

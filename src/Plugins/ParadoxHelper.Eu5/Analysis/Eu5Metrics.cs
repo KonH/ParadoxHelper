@@ -44,6 +44,11 @@ public static class Eu5Metrics
     public static Eu5MetricDefinition Get(string id) => ById.TryGetValue(id, out var metric)
         ? metric : throw new ArgumentException($"Unknown EU5 metric '{id}'.", nameof(id));
 
+    /// <summary>Why <paramref name="id"/> has no value although the snapshot has its inputs; null when there is nothing to add.</summary>
+    public static string? UnavailableReason(string id, Eu5Snapshot snapshot) =>
+        id == "manpowerRatio" && snapshot.Player.Military is { MaxManpower: 0, Manpower: not null }
+            ? "max manpower is 0" : null;
+
     public static IReadOnlyDictionary<string, double?> Compute(Eu5Snapshot snapshot) =>
         All.ToDictionary(m => m.Id, m => m.Read(snapshot), StringComparer.Ordinal);
 

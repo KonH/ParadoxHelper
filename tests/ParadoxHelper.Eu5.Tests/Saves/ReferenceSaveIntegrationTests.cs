@@ -1,3 +1,4 @@
+using ParadoxHelper.Eu5.Analysis;
 using ParadoxHelper.Eu5.Clausewitz;
 using ParadoxHelper.Eu5.Runtime;
 using ParadoxHelper.Eu5.Saves;
@@ -82,6 +83,10 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
         Assert.Equal(5, player.Finances.MaintenanceBreakdown.Count);
         Assert.Equal(90, player.LocationCount);
         Assert.Equal(8, player.Military.UnitCount);
+        // MOR is at war, but its war_exhaustion and inflation keys are left out of the save.
+        Assert.Equal(0, player.Military.WarExhaustion);
+        Assert.Equal(0, player.Finances.Inflation);
+        Assert.Equal(0, player.Finances.Debt);
         Assert.Equal(18, player.GreatPowerRank);
 
         Assert.Equal(["TUN"], snapshot.Diplomacy.Allies.Select(a => a.Tag));
@@ -112,5 +117,30 @@ public sealed class ReferenceSaveIntegrationTests : IDisposable
 
         Assert.Single(Directory.GetFiles(Path.Combine(_root, "cache"), "*.json"));
         Assert.Equal(snapshot.Player.Tag, service.LoadSave(ReferenceSave.FileName).Snapshot.Player.Tag);
+    }
+
+    [Fact]
+    public void Country_without_manpower_has_zero_capacity_and_an_explained_missing_ratio()
+    {
+        ReferenceSave.RequireRakaly();
+        var saves = ReferenceSave.CreateGameFolder(_root);
+        var path = Path.Combine(saves, ReferenceSave.FileName);
+        const string morocco = "country=1583";
+        var text = File.ReadAllText(path);
+        Assert.Contains(morocco, text);
+        // RAG has sailors but neither manpower nor max_manpower.
+        File.WriteAllText(path, text.Replace(morocco, "country=213"));
+        var service = new Eu5SnapshotService(new Eu5SaveLocator(saves), new Eu5SnapshotCache(Path.Combine(_root, "cache")));
+
+        var snapshot = service.LoadLatest().Snapshot;
+
+        Assert.Equal("RAG", snapshot.Player.Tag);
+        var metrics = Eu5Metrics.Compute(snapshot);
+        Assert.Equal(0, metrics["manpower"]);
+        Assert.Equal(0, metrics["maxManpower"]);
+        Assert.Equal(0, metrics["warExhaustion"]);
+        Assert.Null(metrics["manpowerRatio"]);
+        Assert.Equal("max manpower is 0", Eu5Metrics.UnavailableReason("manpowerRatio", snapshot));
+        Assert.Equal(0.0372, metrics["sailors"]);
     }
 }

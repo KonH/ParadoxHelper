@@ -52,7 +52,7 @@ Parameters: none. Budget analysis from `Player.Finances`: treasury, last-month i
 
 ## eu5_get_military
 
-Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories.
+Parameters: none. Military capacity from `Player.Military`: manpower/max, sailors/max, expected army/navy size, `unitCount` (land and navy stacks mixed), subunit count, war exhaustion. Expected sizes are fractional game metrics, not regiment inventories. `maxManpower` / `maxSailors` of 0 means the country has no such capacity yet.
 
 ```json
 {"dataAge":{},"data":{"manpower":1.4,"maxManpower":20.4,"sailors":2.9,"maxSailors":3.8,"expectedArmySize":16.3,"expectedNavySize":7,"unitCount":2,"subunitCount":3,"warExhaustion":0.09}}

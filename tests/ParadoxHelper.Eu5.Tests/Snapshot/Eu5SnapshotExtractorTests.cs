@@ -44,6 +44,64 @@ public sealed class Eu5SnapshotExtractorTests
     }
 
     [Fact]
+    public void Keys_the_game_leaves_out_of_a_written_block_are_zero()
+    {
+        var snapshot = ExtractPlayer("currency_data={ gold=5 } economy={ expense=2 } owned_locations={ 1 }");
+
+        var player = snapshot.Player;
+        Assert.Equal(5, player.Finances.Treasury);
+        Assert.Equal(0, player.Finances.Inflation);
+        Assert.Equal(0, player.Finances.Income);
+        Assert.Equal(2, player.Finances.Expenses);
+        Assert.Equal(0, player.Finances.Debt);
+        Assert.Equal(0, player.Stability);
+        Assert.Equal(0, player.Prestige);
+        Assert.Equal(0, player.Government.GovernmentPower);
+        Assert.Equal(0, player.Military.Manpower);
+        Assert.Equal(0, player.Military.MaxManpower);
+        Assert.Equal(0, player.Military.Sailors);
+        Assert.Equal(0, player.Military.MaxSailors);
+        Assert.Equal(0, player.Military.WarExhaustion);
+    }
+
+    [Fact]
+    public void Values_of_a_missing_block_stay_unknown()
+    {
+        var player = ExtractPlayer("owned_locations={ 1 }").Player;
+
+        Assert.Null(player.Finances.Treasury);
+        Assert.Null(player.Finances.Income);
+        Assert.Null(player.Military.Manpower);
+        Assert.Null(player.Military.WarExhaustion);
+        Assert.Null(player.Population);
+    }
+
+    [Fact]
+    public void Market_supply_and_demand_left_out_by_the_game_are_zero()
+    {
+        var snapshot = ExtractPlayer("capital=7 owned_locations={ 7 }", """
+            market_manager={ database={ 3={ goods={ fur={ price=2 } } } } }
+            locations={ locations={ 7={ market=3 } } }
+            """);
+
+        var good = Assert.Single(snapshot.Market!.Goods);
+        Assert.Equal((0d, 0d), (good.Supply, good.Demand));
+    }
+
+    private static Eu5Snapshot ExtractPlayer(string country, string sections = "")
+    {
+        var text = $$"""
+            SAV0300
+            metadata={ date=1.1.1 version="1" playthrough_name=x playthrough_id=y save_label=z player_country_name=Pisa }
+            countries={ tags={ 1=PIS } database={ 1={ {{country}} } } }
+            {{sections}}
+            played_country={ country=1 }
+            """;
+        using var reader = new StringReader(text);
+        return new Eu5SnapshotExtractor().Extract(reader);
+    }
+
+    [Fact]
     public void Player_tag_comes_from_tags_not_original_tag()
     {
         const string text = """

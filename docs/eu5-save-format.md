@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 2).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 3).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -16,6 +16,24 @@ Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 2).
 | `SaveLabel` | `metadata.save_label` | |
 | `PlayerName` | `metadata.player_country_name` | Only localized country name in the save. Other countries have no display name. |
 | `Ironman` | `ironman_manager.ironman` or `is_ironman` | `bool?`. Sample has `ironman_manager={ date, storage=local }` only; searched top-level `ironman` / `is_ironman`. `null` = unknown (plan D7). |
+
+## Values the game leaves out
+
+EU5 does not write a number that is zero in the places below. Inside a written block a missing key is therefore 0; without the block the value stays unknown (`null`).
+
+| Snapshot field | Save path |
+|---|---|
+| every `currency_data` value (`Treasury`, `Inflation`, `Stability`, `Prestige`, `GovernmentPower`, `Manpower`, `Sailors`, `WarExhaustion`) | `currency_data.*` |
+| `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` |
+| `Military.MaxManpower` / `MaxSailors` | `max_manpower` / `max_sailors` (country field) |
+| market good `Supply` / `Demand` | `goods.<good>.supply` / `demand` |
+
+Evidence, from 16 Novgorod saves (1370.5.30–1530.4.1, not ironman) and one Pisa ironman save (1337.4.1), 1.4.x:
+
+- None of these keys is ever written as `0`, among tens of thousands of values each, while many countries lack them. `war_exhaustion` is present for 9 of 2354 countries in 1337, and the Novgorod player has it in some saves and not in others.
+- `max_manpower` is about 60 months of `monthly_manpower`. Every country with locations and a positive monthly gain has it; a country with locations but without it has no gain, and its stored manpower usually stays unchanged from save to save. The same holds for sailors. Manpower comes from buildings and advances, so most countries have none in 1337.
+
+This is not a general rule. `expected_army_size`, estate `satisfaction` and `wealth_impact` are written as explicit zeros, so a missing key there stays unknown, as does `last_months_population`.
 
 ## Player country (`countries.database.<id>`)
 
@@ -35,7 +53,7 @@ Grouped as `Government`, `Finances`, `Military` plus identity fields.
 | `Finances.Income` / `Expenses` | `economy.income` / `economy.expense` | Last-month totals. |
 | `Finances.IncomeBreakdown` | `last_months_tax_income`, `last_months_tariff_income`, `last_months_subject_tax`, `monthly_trade_balance`, `last_months_burgher_tariff_revenue` | Non-exhaustive. |
 | `Finances.MaintenanceBreakdown` | `last_month_maintenance` | Partial vs `expense` (sample ~800 of 939). |
-| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
+| `Finances.Debt` / `LoanCount` | `loan_manager.database.*` where `borrower` is the country id | Sum of `amount`, 0 without loans. `borrower` and `amount` are required on a loan object (missing throws). Entries may be `none`. Sample: no loan with `borrower=2020`. |
 | `Finances.Inflation` | `currency_data.inflation` | |
 | `Stability` / `Prestige` | `currency_data.stability` / `prestige` | Stability is not EU4 0–3 (sample ~28.95). |
 | `Military.Manpower` / `MaxManpower` | `currency_data.manpower` / `max_manpower` | Save units, not raw headcount (sample ~1.40 / 20.43). Same for sailors. |
