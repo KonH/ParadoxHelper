@@ -18,6 +18,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public SettingsViewModel Settings { get; }
     public ChatViewModel Chat { get; }
     public DiagnosticsViewModel Diagnostics { get; }
+    public string VersionText { get; }
     public IReadOnlyList<NavigationPage> Pages { get; }
     [ObservableProperty] private NavigationPage? selectedPage;
     private readonly NavigationPage chatPage;
@@ -32,6 +33,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         Settings.Saved += OnSettingsSaved;
         Chat = new(host.Agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);
+        VersionText = Diagnostics.VersionText;
         var pages = new List<NavigationPage>();
         foreach (var game in host.Games)
         {
