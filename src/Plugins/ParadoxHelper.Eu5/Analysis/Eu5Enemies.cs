@@ -54,7 +54,7 @@ public sealed record Eu5WarParty(string Tag, string? Name, string Role, bool Cer
 /// <param name="AtWarWith">Countries that already fight the target.</param>
 /// <param name="CasusBelli">Stored casus belli of the player. The game can offer others that the save does not list.</param>
 /// <param name="YourSide">The player's side against this target, which the ratios use; null when it is the same as in the report.</param>
-/// <param name="YourAllies">Helpers that may join against this target and are not in <see cref="Eu5EnemyReport.YourAllies"/>; null when there are none.</param>
+/// <param name="YourAllies">Helpers that may join against this target and are neither in <see cref="Eu5EnemyReport.YourAllies"/> nor in <paramref name="WorstCase"/>; null when there are none.</param>
 public sealed record Eu5EnemyTarget(
     string Tag,
     string? Name,
@@ -223,7 +223,7 @@ public static class Eu5Enemies
             var yours = attackers.Expected;
             var defenders = new Side(this, id, player, defensive: true, [.. attackers.ExpectedMembers, .. AllSubjects(player)]);
             var (expected, worst) = (defenders.Expected, defenders.WorstCase);
-            var helpers = attackers.Helpers.Where(helper => usual.Helpers.All(other => other.Tag != helper.Tag)).ToArray();
+            var helpers = attackers.Helpers.Where(helper => usual.Helpers.Concat(worst.Parties).All(other => other.Tag != helper.Tag)).ToArray();
             return new(countries[id].Tag, Name(id), locationCounts.GetValueOrDefault(id), contact,
                 countries[id].Manpower is { } manpower ? Math.Round(manpower) : null,
                 expected, worst, Ratio(yours.Total, expected), Ratio(yours.Total, worst), defenders.Unresolved, possiblyBlocked.ToArray(),

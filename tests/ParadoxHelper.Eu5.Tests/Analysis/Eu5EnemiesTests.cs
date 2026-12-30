@@ -61,12 +61,15 @@ public sealed class Eu5EnemiesTests : IDisposable
     [Fact]
     public void Only_own_borders_and_those_of_own_subjects_make_neighbors()
     {
-        fixture.DrawMap(["home_1 mid_1 rich_2 sea_1", "home_4 rich_3 rich_4 sea_1", "near_1 sea_1 sea_1 sea_1"]);
+        fixture.DrawMap(["home_1 mid_1 rich_2 sea_1", "home_4 rich_3 rich_4 sea_1", "near_1 sea_1 sea_1 sea_1", "sea_1 sea_1 sea_1 sea_1", "home_2 rich_5 rich_6 sea_1"]);
         Add("PAL", ["mid_1"], 100);
         Add("FAR", ["rich_2"], 100);
         Add("SIB", ["rich_3"], 100);
         Add("OUT", ["rich_4"], 100);
-        organizations.Add(WithPolicy(Organization("sect", null, "PLR", "PAL"), "mutual_offense_law", "assured_offense_policy"));
+        Add("TRB", ["rich_5"], 100);
+        Add("BYS", ["rich_6"], 100);
+        diplomacy.Add(Link("dependency", "PLR", "TRB", "tributary"));
+        organizations.Add(WithPolicy(Organization("sect", null, "PLR", "PAL"), "crown_law", "unconditional_offense_policy"));
         diplomacy.Add(Link("dependency", "HRM", "PLR", "march"));
         diplomacy.Add(Link("dependency", "HRM", "SIB", "dominion"));
 
@@ -472,6 +475,9 @@ public sealed class Eu5EnemiesTests : IDisposable
         report = Compute();
         Assert.Equal("HRM:summons:False", Parties(Find(report, "FOE").YourAllies!));
         Assert.Null(Find(report, "WEK").YourAllies);
+
+        diplomacy.Add(Link("scripted_oneway", "HRM", "FOE", "guarantee"));
+        Assert.Null(Find(Compute(), "FOE").YourAllies);
     }
 
     [Fact]

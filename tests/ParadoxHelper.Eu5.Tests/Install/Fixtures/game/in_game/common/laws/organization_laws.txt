@@ -33,6 +33,7 @@ mutual_offense_law = {
 crown_law = {
 	type = international_organization
 	seniority_policy = { }
+	unconditional_offense_policy = { join_offensive_wars_always = { always = yes } }
 	no_offense_policy = { join_offensive_wars_always = { always = no } }
 	conditional_call_policy = {
 		join_offensive_wars_auto_call = { situation:league_wars = { has_variable = open_war } }
