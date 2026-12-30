@@ -12,7 +12,8 @@ namespace ParadoxHelper.App.Views;
 
 /// <summary>
 /// Shows an agent answer as formatted Markdown. The text is untrusted: HTML stays literal, images are links,
-/// and only <c>http</c>/<c>https</c> links open, on a click or Enter.
+/// and only <c>http</c>/<c>https</c> links open, on a click or Enter. A <c>mermaid</c> block is drawn as a chart
+/// without links or actions; one that fails to draw, or is too large, stays as its source.
 /// </summary>
 internal sealed class AnswerView : MarkdownViewer
 {
@@ -22,6 +23,10 @@ internal sealed class AnswerView : MarkdownViewer
         AvaloniaProperty.Register<AnswerView, bool>(nameof(IsComplete));
     public static readonly RoutedEvent<RoutedEventArgs> RenderedEvent =
         RoutedEvent.Register<AnswerView, RoutedEventArgs>("Rendered", RoutingStrategies.Bubble);
+
+    // A longer chart takes seconds to lay out, and is unreadable at chat width.
+    private const int MaxChartLines = 100;
+    private const int MaxChartCharacters = 8_000;
 
     private static readonly MarkdownPipeline AnswerPipeline = CreatePipeline();
 
@@ -36,6 +41,9 @@ internal sealed class AnswerView : MarkdownViewer
         WrapCodeBlockLines = true;
         Extensions.Add(new ScrollableTables());
         Extensions.AddMermaid();
+        IsImageZoomEnabled = false;
+        IsImageSaveEnabled = false;
+        IsIncrementalRenderingEnabled = true;
         // The library writes the HTML flavor without the URL rules above.
         IsHtmlCopyEnabled = false;
         // The transcript scrolls; an answer takes its full height.
@@ -58,9 +66,29 @@ internal sealed class AnswerView : MarkdownViewer
             .UseTaskLists()
             .UseAutoLinks()
             .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
-            .UseSoftlineBreakAsHardlineBreak();
+            .UseSoftlineBreakAsHardlineBreak()
+            .EnableTrackTrivia();
         builder.DocumentProcessed += ReplaceImages;
+        builder.DocumentProcessed += LimitCharts;
         return builder.Build();
+    }
+
+    private static void LimitCharts(MarkdownDocument document)
+    {
+        foreach (var chart in document.Descendants<FencedCodeBlock>()
+                     .Where(block => string.Equals(block.Info, "mermaid", StringComparison.OrdinalIgnoreCase) &&
+                         (block.Lines.Count > MaxChartLines || block.Span.Length > MaxChartCharacters)).ToList())
+        {
+            chart.Info = "text";
+            var note = new ParagraphBlock
+            {
+                Inline = new ContainerInline(),
+                Span = new SourceSpan(chart.Span.Start, chart.Span.Start),
+            };
+            note.Inline.AppendChild(new LiteralInline("This chart is too large to draw. Its source follows."));
+            var parent = chart.Parent!;
+            parent.Insert(parent.IndexOf(chart), note);
+        }
     }
 
     // No image reaches the renderer: nothing to load, and no size hint for it to choke on.
@@ -111,7 +139,8 @@ internal sealed class AnswerView : MarkdownViewer
                 return;
             }
             if (text.Length == 0) return;
-            Markdown = "";
+            if (Markdown is null || Markdown.Length != streamed || !text.AsSpan().StartsWith(Markdown.AsSpan(), StringComparison.Ordinal))
+                Markdown = "";
             stream = BeginStreaming();
             stream.Updated += (_, _) =>
             {
@@ -120,13 +149,27 @@ internal sealed class AnswerView : MarkdownViewer
                 announced = Markdown.Length;
                 RaiseEvent(new RoutedEventArgs(RenderedEvent));
             };
-            streamed = 0;
-            announced = 0;
+            streamed = Markdown?.Length ?? 0;
+            announced = streamed;
         }
         stream.Append(text.AsSpan(streamed));
         streamed = text.Length;
-        if (!IsComplete) return;
+        if (!IsComplete && !EndsWithClosedChart(text)) return;
         stream.Complete();
         stream = null;
+    }
+
+    private static bool EndsWithClosedChart(string text)
+    {
+        // MarkView keeps the last block provisional until a blank line or a final update.
+        if (text.Length < 4 || text[^1] != '\n') return false;
+        var lineStart = text.LastIndexOf('\n', text.Length - 2) + 1;
+        var line = text.AsSpan(lineStart).TrimEnd();
+        if (line.Length < 3 || !(line.EndsWith("```", StringComparison.Ordinal) || line.EndsWith("~~~", StringComparison.Ordinal)))
+            return false;
+
+        return Markdig.Markdown.Parse(text, AnswerPipeline).Descendants<FencedCodeBlock>().Any(block =>
+            string.Equals(block.Info, "mermaid", StringComparison.OrdinalIgnoreCase) &&
+            block.ClosingFencedCharCount >= block.OpeningFencedCharCount && block.Span.End >= lineStart);
     }
 }

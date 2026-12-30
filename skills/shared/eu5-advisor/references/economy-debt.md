@@ -30,3 +30,23 @@ If a key is omitted, say **missing**, not 0. `loanCount` is not on compare-saves
 - Borrow: estates vs banking countries; 1.4 **Default on Creditor**. Bankruptcy: wiki **−50** stability, **10%** buildings, **60 months** of heavy penalties.
 
 **Not in tools:** tax rates, minting %, control, tax base, interest, creditor, estate power.
+
+## Chart
+
+Use a pie for the share of listed positive income or expense sources. Since the breakdown is partial, label it as listed sources. Use `xychart-beta` bars to compare per-good prices in the same market. Replace these example values with tool values.
+
+```mermaid
+pie showData
+    title Listed monthly income (ducats)
+    "Taxes" : 42
+    "Trade" : 18
+    "Tariffs" : 10
+```
+
+```mermaid
+xychart-beta
+    title "Capital market prices"
+    x-axis [Grain, Iron, Cloth]
+    y-axis "Ducats per unit" 0 --> 10
+    bar [2, 6, 8]
+```

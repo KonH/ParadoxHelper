@@ -41,3 +41,9 @@ Call only what the question needs after status. JSON names are camelCase. Parame
 1. **Verdict** (include `inGameDate` and age).
 2. **Reasons** with tool numbers.
 3. **Next actions** in EU5 UI terms. Ironman: player clicks; you change nothing.
+
+## Charts
+
+Add a fenced `mermaid` chart when it makes a comparison, change, or decision easier to see. Use a `pie` for positive parts of a stated total, `xychart-beta` bars for quantities across categories, a line for ordered observations, and a `flowchart` for dependencies or decisions. See [economy](references/economy-debt.md), [save comparison](references/compare-saves.md), and [expansion](references/expansion.md) for syntax.
+
+Use only numbers returned by the tools, state the units, and keep labels short and series few. Skip the chart for one or two numbers. State the verdict and relevant values in prose so the answer reads clearly in terminals that show the chart source.
