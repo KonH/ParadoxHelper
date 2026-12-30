@@ -340,6 +340,95 @@ public sealed class AnswerFormattingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task TheTableScrollBarCanBeDragged()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 800;
+        await chat.AnswerAsync(WideTable("cell"));
+        var bar = TableBar(chat.Answers.Single());
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+        var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), chat.Window)!.Value;
+
+        chat.Window.MouseDown(start, MouseButton.Left);
+        foreach (var step in new[] { 20, 60, 100 })
+            chat.Window.MouseMove(start + new Vector(step, 0), RawInputModifiers.LeftMouseButton);
+        chat.Window.MouseUp(start + new Vector(100, 0), MouseButton.Left);
+
+        Assert.True(bar.Value > 100, $"{bar.Value}");
+    }
+
+    [AvaloniaFact]
+    public async Task AStreamingTableKeepsItsScrollPosition()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 800;
+        var turn = chat.Send();
+        await chat.DeltaAsync("Report\n\n" + WideTable("cell"));
+        TableBar(chat.Answers.Single()).Value = 500;
+        chat.Window.UpdateLayout();
+
+        await chat.DeltaAsync("\n" + WideRow("more"));
+        Assert.Equal(500, TableBar(chat.Answers.Single()).Value);
+        await chat.EndTurnAsync(turn);
+        Assert.Equal(500, TableBar(chat.Answers.Single()).Value);
+    }
+
+    [AvaloniaFact]
+    public async Task AStreamedChartPreservesTheWideTableScrollPosition()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        var turn = chat.Send();
+        await chat.DeltaAsync("Report\n\n" + WideTable("cell"));
+        var answer = chat.Answers.Single();
+        TableBar(answer).Value = 500;
+
+        await chat.DeltaAsync("\n\n```mermaid\npie\n    \"Taxes\" : 42\n    \"Trade\" : 18\n");
+        Assert.Empty(Styled(answer, "markdown-mermaid"));
+        Assert.Equal(500, TableBar(answer).Value);
+
+        await chat.DeltaAsync("```\n");
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!ChartReady() && DateTime.UtcNow < deadline) await Task.Delay(20);
+        Assert.True(ChartReady(), "The chart did not render before the end of the turn.");
+        Assert.Equal(500, TableBar(answer).Value);
+
+        await chat.DeltaAsync("\nAfter the chart.");
+        await chat.EndTurnAsync(turn);
+        Assert.True(ChartReady());
+        Assert.Equal(500, TableBar(answer).Value);
+        Assert.Contains("After the chart.", ShownText(answer));
+
+        bool ChartReady() => Styled(answer, "markdown-mermaid").OfType<Border>()
+            .Any(border => border.Child is Image { Source: not null });
+    }
+
+    [AvaloniaFact]
+    public async Task ALinkFocusedByTabIsScrolledIntoView()
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.Width = 800;
+        await chat.AnswerAsync(WideTable("cell") + "\n" + WideRow("cell").TrimEnd('|')[..^4].Insert(1, "[near](https://example.com) ")
+            + "[far](https://example.com)|");
+        var answer = chat.Answers.Single();
+        var table = (Control)TableBar(answer).GetVisualParent()!;
+        var cells = Styled(answer, "markdown-table-cell").ToList();
+        void TabTo(Control cell, RawInputModifiers modifiers)
+        {
+            chat.Window.KeyPressQwerty(PhysicalKey.Tab, modifiers);
+            chat.Window.UpdateLayout();
+            var text = cell.GetVisualDescendants().OfType<TextBlock>().Single();
+            var left = text.TranslatePoint(default, table)!.Value.X;
+            var link = text.TextLayout.HitTestTextRange(0, 3).First();
+            Assert.InRange(left + link.X, 0, table.Bounds.Width - link.Width + 1);
+        }
+
+        answer.Focus();
+        TabTo(cells[^24], RawInputModifiers.None);
+        TabTo(cells[^1], RawInputModifiers.None);
+        TabTo(cells[^24], RawInputModifiers.Shift);
+    }
+
+    [AvaloniaFact]
     public async Task OtherLinesStayPlainText()
     {
         await using var chat = await ChatHost.StartAsync(root);
@@ -358,6 +447,13 @@ public sealed class AnswerFormattingTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(root, true);
+
+    private static string WideRow(string cell) => "|" + string.Concat(Enumerable.Repeat(cell + "|", 24));
+
+    private static string WideTable(string cell) => WideRow("head") + "\n" + WideRow("---") + "\n" + WideRow(cell);
+
+    private static ScrollBar TableBar(MarkdownViewer answer) =>
+        ((Control)Styled(answer, "markdown-table").Single().GetVisualParent()!).GetVisualChildren().OfType<ScrollBar>().Single();
 
     private static IEnumerable<Control> Styled(MarkdownViewer answer, string style) =>
         answer.GetVisualDescendants().OfType<Control>().Where(control => control.Classes.Contains(style));
