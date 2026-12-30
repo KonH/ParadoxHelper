@@ -131,7 +131,7 @@ public sealed class AgentSwitchTests : IDisposable
         }
 
         public Task<AgentModelCatalog> ListModelsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new AgentModelCatalog(new("default", "Default", []), 
+            Task.FromResult(new AgentModelCatalog(new("default", "Default", []),
                 [.. Enumerable.Range(2, ModelCount - 1).Select(number => new AgentModel($"{id}-{number}", $"{id} {number}", ["low"])), new(id + "-model", id, ["low"])]));
 
         public Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
