@@ -57,12 +57,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: ParadoxHelper-win-x64
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          $previous = git describe --tags --abbrev=0 --match 'v*' "$env:GITHUB_REF_NAME^"
+          if ($LASTEXITCODE -ne 0) { throw "There is no earlier version tag to list the changes from." }
+          $changes = git log --first-parent --format='- %s' "$previous..$env:GITHUB_REF_NAME"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list the changes since $previous." }
+          $compare = "https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$env:GITHUB_REF_NAME"
+          @(Get-Content .github/release-notes.md -Encoding utf8) + '' + "## Changes since $previous" + '' + $changes + '' + "[Full changelog]($compare)" |
+            Set-Content release-notes.md -Encoding utf8
       - name: Create GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create $env:GITHUB_REF_NAME ParadoxHelper.exe --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME ParadoxHelper.exe --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --notes-file release-notes.md

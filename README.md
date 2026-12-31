@@ -35,7 +35,7 @@ Supported games: Europa Universalis V. Status: early release. [Website](https://
 2. Play Europa Universalis V until it writes a save. Turn on autosaves to keep the data fresh.
 3. For the agent chat, install [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex/cli) and sign in. On the **Agent chat** page, choose the agent and press **Start**, or use a quick prompt afterwards.
 
-Coming from 0.1.0 (the zip): run the new exe, then press **Install in Claude Code / Codex** again in Settings if you used it, and delete the old folder.
+Coming from the earlier zip release: run the new exe, then press **Install in Claude Code / Codex** again in Settings if you used it, and delete the old folder.
 
 ## Settings
 
@@ -76,16 +76,16 @@ dotnet test ParadoxHelper.slnx --filter "Category!=Integration&Category!=Develop
 
 Self-contained Windows publish: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1` (output: `artifacts\win-x64\ParadoxHelper.exe`).
 
-## Version
+## Releases
 
 The project version lives in `Directory.Build.props` as the `<Version>` element. The client shows that value on the sidebar and the Diagnostics page.
 
 To release a version:
 
-1. Set the new `<Version>` (for example `0.2.0`) and commit it.
-2. Tag that commit `v0.2.0` and push the tag.
+1. Set the new `<Version>` (`X.Y.Z`) in `Directory.Build.props`, commit and push it to `main`.
+2. When CI is green, tag that commit `v<Version>` and push the tag.
 
-The Release workflow checks that the tag matches `<Version>`, runs the tests, builds the Windows exe and creates a GitHub Release with `ParadoxHelper.exe`. It never changes the repository.
+Nothing else is edited or redeployed. The Release workflow checks that the tag matches `<Version>`, runs the tests, builds `ParadoxHelper.exe` and creates the GitHub Release with it. The notes are [.github/release-notes.md](.github/release-notes.md) plus the commit subjects since the previous version tag. The asset name carries no version, and the readme, docs and site link to `releases/latest`, so they always offer the newest release. The workflow never changes the repository.
 
 ## Diagnostic logs
 
