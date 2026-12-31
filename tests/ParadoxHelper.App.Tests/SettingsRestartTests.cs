@@ -329,6 +329,20 @@ public sealed partial class ShellTests
     }
 
     [AvaloniaFact]
+    public async Task AFailedWriteIsShownOnTheChatPage()
+    {
+        var (shell, window) = await OpenSettingsPage();
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Chat);
+        window.UpdateLayout();
+        Directory.CreateDirectory(Store.FilePath);
+        Named<ComboBox>(window, "AgentBox").SelectedItem = Assert.Single(shell.Chat.OfferedAgents);
+        window.UpdateLayout();
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), block =>
+            block.IsEffectivelyVisible && block.Text?.StartsWith($"Cannot save {Store.FilePath}", StringComparison.Ordinal) == true);
+        await Exit(window);
+    }
+
+    [AvaloniaFact]
     public async Task NoSessionStartsWhileTheSettingsCannotBeRead()
     {
         Directory.CreateDirectory(root);
