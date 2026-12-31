@@ -8,7 +8,7 @@ Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 var state = Environment.GetEnvironmentVariable("FAKE_CODEX_STATE") ?? throw new InvalidOperationException("FAKE_CODEX_STATE is not set.");
 var scenario = JsonNode.Parse(File.ReadAllText(Path.Combine(state, "scenario.json")))!.AsObject();
 
-switch (args[0])
+switch (args.FirstOrDefault())
 {
     case "--version":
         Console.WriteLine("codex-cli 0.180.0");
@@ -23,8 +23,8 @@ switch (args[0])
         if (scenario["failMcpAdd"] is null) return 0;
         Console.Error.WriteLine("Error: cannot write config.toml");
         return 1;
+    case null:
     case "mcp-server": // started below like a real MCP server
-        File.WriteAllText(Path.Combine(state, "mcp.pid"), Environment.ProcessId.ToString());
         while (Console.In.ReadLine() is not null) { }
         if (scenario["lingeringServer"] is not null) Thread.Sleep(TimeSpan.FromMinutes(1));
         return 0;
@@ -138,8 +138,9 @@ internal sealed class AppServer(string state, JsonObject scenario)
             {
                 var start = new ProcessStartInfo((string)server["command"]!) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true };
                 foreach (var argument in server["args"]!.AsArray()) start.ArgumentList.Add((string)argument!);
-                mcpServers.Add(Process.Start(start)!);
-                while (!File.Exists(Path.Combine(state, "mcp.pid"))) Thread.Sleep(20);
+                var process = Process.Start(start)!;
+                mcpServers.Add(process);
+                File.WriteAllText(Path.Combine(state, "mcp.pid"), process.Id.ToString());
             }
 
         var result = Fixture("thread-start.json");
@@ -195,6 +196,17 @@ internal sealed class AppServer(string state, JsonObject scenario)
                 CompleteTurn("completed", null);
                 break;
             case "hang": Delta("m1", "ready"); break;
+            case "gated":
+                File.WriteAllText(Path.Combine(state, "turn-waiting"), "");
+                if (!SpinWait.SpinUntil(() => File.Exists(Path.Combine(state, "release-turn")), TimeSpan.FromSeconds(20)))
+                    throw new TimeoutException("The test did not release the turn.");
+                Delta("m1", "Reply received while away.");
+                CompleteTurn("completed", null);
+                break;
+            case var prompt when prompt.StartsWith("Advise from the EU5 advisor skill.", StringComparison.Ordinal):
+                Delta("m1", "The playbook opened a fresh session.\n\n| Resource | Count |\n|---|---|\n| Gold | 7 |");
+                CompleteTurn("completed", null);
+                break;
             case "usage limit":
                 CompleteTurn("failed", new JsonObject { ["message"] = "You've hit your usage limit." });
                 break;

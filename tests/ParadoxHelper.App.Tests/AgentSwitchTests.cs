@@ -77,7 +77,10 @@ public sealed class AgentSwitchTests : IDisposable
 
         await chat.NewSessionCommand.ExecuteAsync(null);
         await chat.PostAsync("three");
-        Assert.True(first.Sessions[0].Disposed);
+        Assert.False(first.Sessions[0].Disposed);
+        chat.ActiveSession = chat.Sessions[0];
+        await chat.PostAsync("four");
+        Assert.Equal(["one", "two", "four"], first.Sessions[0].Messages);
         Assert.Equal("b-model", Assert.Single(second.Sessions).Options.Model);
     }
 

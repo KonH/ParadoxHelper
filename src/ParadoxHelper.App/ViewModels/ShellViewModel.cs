@@ -12,7 +12,10 @@ using ParadoxHelper.Ui;
 
 namespace ParadoxHelper.App.ViewModels;
 
-public sealed record NavigationPage(string Title, object Content);
+public sealed record NavigationPage(string Title, object Content)
+{
+    public ChatViewModel? Chat => Content as ChatViewModel;
+}
 
 public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDisposable
 {
@@ -24,10 +27,11 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public IReadOnlyList<NavigationPage> Pages { get; }
     [ObservableProperty] private NavigationPage? selectedPage;
     private readonly NavigationPage chatPage;
+    private bool windowVisible;
     private readonly OverlayAppService overlay = new();
     private readonly AgentDirectory agents;
 
-    public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory)
+    public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory, Action<string>? log = null)
     {
         Host = host;
         agents = new(host.Agents);
@@ -36,7 +40,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
                 new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))],
             agents);
         Settings.OverlaySettingsChanged += ApplyOverlayFromSettings;
-        Chat = new(agents, Settings, dataDirectory, mcpPath, skillsDirectory);
+        Chat = new(agents, Settings, dataDirectory, mcpPath, skillsDirectory, log);
         Diagnostics = new(host, mcpPath, skillsDirectory);
         VersionText = Diagnostics.VersionText;
         var pages = new List<NavigationPage>();
@@ -69,7 +73,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     {
         var host = new PluginHost([AppPaths.BuiltInPluginsDirectory, AppPaths.UserPluginsDirectory]);
         var shell = new ShellViewModel(host, SettingsStore.Default(), AppPaths.DataDirectory,
-            Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory);
+            Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory, DiagnosticLog.Current.Write);
         foreach (var extension in host.AttachedExtensions)
             DiagnosticLog.Current.Write(extension);
         foreach (var problem in host.Problems)
@@ -93,10 +97,19 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         return new DockPanel { Children = { text, view } };
     }
 
-    public Task SendToAgentAsync(string prompt) => Dispatcher.UIThread.InvokeAsync(async () =>
+    partial void OnSelectedPageChanged(NavigationPage? value) => Chat.SetTranscriptVisible(windowVisible && value == chatPage);
+
+    public void SetWindowVisible(bool visible)
     {
+        windowVisible = visible;
+        Chat.SetTranscriptVisible(visible && SelectedPage == chatPage);
+    }
+
+    public Task SendToAgentAsync(string prompt, bool newSession = false) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (newSession && !string.IsNullOrWhiteSpace(prompt)) Chat.SelectNewSession();
         SelectedPage = chatPage;
-        await Chat.PostAsync(prompt);
+        await Chat.PostAsync(prompt, deferUntilSetup: newSession);
     });
 
     public string? OverlayError => overlay.LastError;

@@ -189,11 +189,11 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [RelayCommand]
     private Task AskAdvisorAsync() => SendPromptAsync(SelectedGoal?.Playbook, SelectedGoal);
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SendQuickPromptAsync(string? playbook)
     {
         var goal = playbook is null ? null : Goals.FirstOrDefault(item => item.Playbook == playbook);
-        return SendPromptAsync(playbook, goal);
+        return SendPromptAsync(playbook, goal, newSession: true);
     }
 
     public void Dispose()
@@ -519,7 +519,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         });
     }
 
-    private async Task SendPromptAsync(string? playbook, Eu5Goal? goal)
+    private async Task SendPromptAsync(string? playbook, Eu5Goal? goal, bool newSession = false)
     {
         if (playbook is null)
         {
@@ -528,7 +528,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         }
         try
         {
-            await context.SendToAgentAsync(BuildPrompt(playbook, goal));
+            await context.SendToAgentAsync(BuildPrompt(playbook, goal), newSession);
             AgentError = null;
         }
         catch (Exception exception)

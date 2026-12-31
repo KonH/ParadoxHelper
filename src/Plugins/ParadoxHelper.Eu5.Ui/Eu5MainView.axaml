@@ -34,10 +34,14 @@
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="12" Margin="0,8">
             <TextBlock Text="Key metrics" FontWeight="SemiBold" />
-            <ItemsControl x:Name="KeyMetricsList" ItemsSource="{Binding KeyMetrics}">
+            <ItemsControl Grid.IsSharedSizeScope="True" x:Name="KeyMetricsList" ItemsSource="{Binding KeyMetrics}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:MetricRow">
-                  <Grid ColumnDefinitions="220,*" Margin="0,2">
+                  <Grid ColumnSpacing="12" Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MetricLabel" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding Title}" Opacity="0.75" />
                     <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
                   </Grid>
@@ -51,10 +55,14 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <TextBlock Text="Diplomacy" FontWeight="SemiBold" />
-            <ItemsControl ItemsSource="{Binding Diplomacy}">
+            <ItemsControl Grid.IsSharedSizeScope="True" ItemsSource="{Binding Diplomacy}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:MetricRow">
-                  <Grid ColumnDefinitions="220,*" Margin="0,2">
+                  <Grid ColumnSpacing="12" Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MetricLabel" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding Title}" Opacity="0.75" />
                     <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
                   </Grid>
@@ -127,10 +135,14 @@
           </StackPanel>
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
-              <ItemsControl ItemsSource="{Binding ComparisonMetrics}">
+              <ItemsControl Grid.IsSharedSizeScope="True" ItemsSource="{Binding ComparisonMetrics}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:MetricRow">
-                    <Grid ColumnDefinitions="180,*" Margin="0,2">
+                    <Grid ColumnSpacing="12" Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MetricLabel" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
                       <TextBlock Text="{Binding Title}" Opacity="0.75" />
                       <TextBlock Grid.Column="1" Text="{Binding Value}" />
                     </Grid>
@@ -176,14 +188,16 @@
         </DockPanel>
       </TabItem>
       <TabItem Header="Quick prompts">
-        <ItemsControl x:Name="PromptsList" Margin="0,8" ItemsSource="{Binding Prompts}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:PromptItem">
-              <Button Content="{Binding Title}" CommandParameter="{Binding Playbook}" HorizontalAlignment="Left" Margin="0,0,0,8"
-                      Command="{Binding $parent[UserControl].((vm:Eu5Session)DataContext).SendQuickPromptCommand}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer x:Name="QuickPromptsScroll" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="PromptsList" Margin="0,8" ItemsSource="{Binding Prompts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PromptItem">
+                <Button Content="{Binding Title}" CommandParameter="{Binding Playbook}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                        Command="{Binding $parent[UserControl].((vm:Eu5Session)DataContext).SendQuickPromptCommand}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
       </TabItem>
     </TabControl>
   </Grid>

@@ -11,6 +11,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = shell;
+        void UpdateChatVisibility() => shell.SetWindowVisible(IsVisible && WindowState != WindowState.Minimized);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty || args.Property == WindowStateProperty) UpdateChatVisibility();
+        };
+        UpdateChatVisibility();
         Opened += async (_, _) => await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
         Closing += async (_, args) =>
         {

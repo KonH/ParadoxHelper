@@ -17,10 +17,10 @@ public sealed partial class ShellTests
         return shell;
     }
 
-    private string WorkspaceFile(string name) => Path.Combine(root, "agents", "shell-agent", "workspace", name);
+    private string WorkspaceFile(string name) => Path.Combine(root, "agents", "shell-agent", "workspaces", name);
 
-    private AgentSessionOptions StartedOptions() =>
-        JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(WorkspaceFile("options.json")))!;
+    private static AgentSessionOptions StartedOptions(ChatViewModel chat) =>
+        JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(Path.Combine(chat.ActiveSession.Workspace!, "options.json")))!;
 
     private (ShellViewModel Shell, string Plugin) CreateVariantShell(params string[] markers)
     {
@@ -46,6 +46,8 @@ public sealed partial class ShellTests
             var box = Named<ComboBox>(window, "AgentBox");
             Assert.Null(box.SelectedItem);
             box.SelectedItem = Assert.Single(first.Chat.OfferedAgents);
+            Assert.Null(Store.Load().SelectedAgentPluginId);
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)Named<Button>(window, "StartButton").Command!).ExecuteAsync(null);
             Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
             Assert.Null(first.Chat.AgentNotice);
             Assert.Equal("Available", Assert.Single(first.Settings.Agents!.Entries).StatusText);
@@ -120,8 +122,8 @@ public sealed partial class ShellTests
         Assert.Equal("Default (Test Default)", Assert.IsType<AgentOption>(models.SelectedItem).Label);
         Assert.Equal([null, "low", "high"], shell.Chat.EffortOptions.Select(option => option.Value));
         await shell.Chat.PostAsync("hello");
-        Assert.Null(StartedOptions().Model);
-        Assert.Null(StartedOptions().Effort);
+        Assert.Null(StartedOptions(shell.Chat).Model);
+        Assert.Null(StartedOptions(shell.Chat).Effort);
 
         models.SelectedItem = shell.Chat.ModelOptions.Single(option => option.Value == "big");
         Assert.Equal([null, "low", "high", "max"], shell.Chat.EffortOptions.Select(option => option.Value));
@@ -131,12 +133,12 @@ public sealed partial class ShellTests
         Assert.Contains("default model · default effort", shell.Chat.SessionText);
         Assert.Contains("apply from the next session", shell.Chat.SessionText);
         await shell.Chat.PostAsync("again");
-        Assert.Null(StartedOptions().Model);
+        Assert.Null(StartedOptions(shell.Chat).Model);
 
         await shell.Chat.NewSessionCommand.ExecuteAsync(null);
         await shell.Chat.PostAsync("hello");
-        Assert.Equal("big", StartedOptions().Model);
-        Assert.Equal("max", StartedOptions().Effort);
+        Assert.Equal("big", StartedOptions(shell.Chat).Model);
+        Assert.Equal("max", StartedOptions(shell.Chat).Effort);
         Assert.Equal("This session: Test agent · Big · effort max · language: auto.", shell.Chat.SessionText);
 
         models.SelectedItem = shell.Chat.ModelOptions.Single(option => option.Value == "small");
