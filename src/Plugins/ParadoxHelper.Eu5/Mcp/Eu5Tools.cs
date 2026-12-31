@@ -95,7 +95,7 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { dataAge = Age(loaded.Save), data = Eu5BestExportProduction.Compute(loaded, plugin.Snapshots.GameFiles) };
     });
 
-    [McpServerTool(Name = "eu5_best_import_production"), Description("Get the best export production from inputs brought in by new imports, ranked by the monthly gain for the whole country: good, building, location, levels, method, local and imported inputs, import routes, export route and capacity. Needs the installed game. Use for 'what should I produce from imported resources'.")]
+    [McpServerTool(Name = "eu5_best_import_production"), Description("Get the best export production from inputs brought in by new imports, ranked by what the building adds to the monthly gain of the whole country: total gain, what the imports earn without building, good, building, location, levels, method, local and imported inputs, import routes, export route and capacity. Needs the installed game. Use for 'what should I produce from imported resources'.")]
     public string GetBestImportProduction() => Run(() =>
     {
         var loaded = plugin.Snapshots.LoadLatestWorld();

@@ -64,8 +64,11 @@ public sealed class RealProductionTests(ITestOutputHelper output) : IDisposable
                 Assert.All(option.Inputs, input => Assert.True(input.Source == "local"
                     ? input.Import is null && input.OwnAvailable + 0.01 >= input.Amount
                     : input.Import is { } import && import.Volume + 0.01 >= input.Amount - input.OwnAvailable));
-                Assert.Equal(option.Gain, option.ProductionProfit + option.ImportGain + option.Export.Gain, 0.03);
+                Assert.Equal(option.Gain, option.ProductionProfit + option.Inputs.Sum(input => input.Import?.Gain ?? 0) + option.Export.Gain, 0.05);
+                Assert.True(option.ImportAloneGain >= 0);
+                Assert.Equal(option.Gain, option.ImportAloneGain + option.BuildingGain, 0.001);
             });
+            Assert.Equal(imported.Options.OrderByDescending(option => option.BuildingGain), imported.Options);
             Assert.All(imported.Options, option => Assert.True(option.Unverified.Count == 0 && option.Export.Access == "open"
                 && option.Inputs.All(input => input.Import is null || input.Import.Access == "open")));
         }

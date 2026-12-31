@@ -108,8 +108,8 @@ public sealed record Eu5RouteQuote(
     string CapacityMarket,
     IReadOnlyList<string> Risks);
 
-/// <summary>Trade capacity that a quote takes, unrounded.</summary>
-internal sealed record Eu5CapacityUse(int MarketId, double Capacity, IReadOnlyList<((int FromId, int ToId, string Good) Trade, double Capacity)> Taken);
+/// <summary>The route of a quote and the trade capacity that it takes, unrounded.</summary>
+internal sealed record Eu5CapacityUse(int MarketId, (int FromId, int ToId, string Good) Route, double Volume, double Capacity, IReadOnlyList<((int FromId, int ToId, string Good) Trade, double Capacity)> Taken);
 
 /// <summary>Finds the best new trades. Formulas, evidence and accuracy: docs/eu5-save-format.md, "Trade".</summary>
 public static class Eu5BestTrades
@@ -249,6 +249,9 @@ public static class Eu5BestTrades
         public Eu5RouteQuote? Import(int toMarketId, string good, double volume, out Eu5CapacityUse? use) => calculation.BestImport(toMarketId, good, volume, out use);
 
         public void Hold(Eu5CapacityUse use) => calculation.Hold(use);
+
+        /// <summary>The same route, volume and capacity market again, with the current markets and holds; null when it no longer fits.</summary>
+        public Eu5RouteQuote? Repeat(Eu5CapacityUse route, out Eu5CapacityUse? use) => calculation.Repeat(route, out use);
 
         /// <summary>Releases all holds. Trades that bring <paramref name="inputs"/> to <paramref name="marketId"/> stay: replacing them would not add supply.</summary>
         public void Reset(int marketId = -1, IReadOnlyCollection<string>? inputs = null) => calculation.Reset(marketId, inputs);
@@ -736,7 +739,10 @@ public static class Eu5BestTrades
                 : null;
         }
 
-        private Eu5RouteQuote? BestQuote(IEnumerable<Eu5TradeRoute> routes, Eu5Good good, double volume, bool atLeastSmallest, out Eu5CapacityUse? use)
+        public Eu5RouteQuote? Repeat(Eu5CapacityUse route, out Eu5CapacityUse? use) =>
+            BestQuote(routesTo[route.Route.ToId].Where(known => known.FromId == route.Route.FromId), GoodOf(route.Route.Good), route.Volume, atLeastSmallest: false, out use, route.MarketId);
+
+        private Eu5RouteQuote? BestQuote(IEnumerable<Eu5TradeRoute> routes, Eu5Good good, double volume, bool atLeastSmallest, out Eu5CapacityUse? use, int? capacityMarket = null)
         {
             use = null;
             if (good.Slaves)
@@ -751,7 +757,7 @@ public static class Eu5BestTrades
                 var source = StockOf(from, good);
                 if (source.Available <= 0)
                     continue;
-                foreach (var budget in budgets)
+                foreach (var budget in budgets.Where(budget => capacityMarket is null || budget.Market.Data.Id == capacityMarket))
                 {
                     var export = route.FromId == budget.Market.Data.Id;
                     if (!export && route.ToId != budget.Market.Data.Id)
@@ -782,7 +788,7 @@ public static class Eu5BestTrades
                     best = new(good.Name, from.Name, to.Name, open ? "open" : "unverified", doubts, export ? "export" : "import",
                         Round(moved), Round(capacity), Round(gain), Round(After(terms, moved).Profit),
                         Round(source.Price), Round(buy), Round(target.Price), Round(sell), Replaced(taken), budget.Market.Name, Risks(terms));
-                    use = new(budget.Market.Data.Id, capacity, taken.Select(entry => ((entry.Trade.Trade.FromId, entry.Trade.Trade.ToId, entry.Trade.Trade.Good), entry.Taken)).ToArray());
+                    use = new(budget.Market.Data.Id, (route.FromId, route.ToId, good.Key), moved, capacity, taken.Select(entry => ((entry.Trade.Trade.FromId, entry.Trade.Trade.ToId, entry.Trade.Trade.Good), entry.Taken)).ToArray());
                 }
             }
 
