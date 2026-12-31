@@ -282,22 +282,24 @@ public sealed partial class ShellTests
     [AvaloniaFact]
     public async Task AHotkeyAnotherAppAlreadyTookIsNotSaved()
     {
+        Store.Save(new AppSettings { OverlayHotkeys = new() { ["Extra"] = "Ctrl+F2" } });
         var (first, firstWindow) = await OpenSettingsPage();
         var (second, secondWindow) = await OpenSettingsPage();
+        string? Error(string id) => second.Settings.Hotkeys.Single(row => row.Id == id).Error;
         Press(HotkeyBox(firstWindow, "ToggleVisibility"), Key.F9, KeyModifiers.Control);
         Press(HotkeyBox(secondWindow, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
+        Assert.Contains("already used", Error("ToggleInteraction"));
 
+        Press(HotkeyBox(secondWindow, "Extra"), Key.F2, KeyModifiers.Alt);
+        Assert.Equal("Not saved until the other hotkeys are fixed.", Error("Extra"));
         var saved = Store.Load().OverlayHotkeys;
-        Assert.Equal(("Ctrl+F9", "Ctrl+Shift+I"), (saved["ToggleVisibility"], saved["ToggleInteraction"]));
-        Assert.Contains("already used", second.Settings.Hotkeys.Single(row => row.Id == "ToggleInteraction").Error);
+        Assert.Equal("Ctrl+F9", saved["ToggleVisibility"]);
+        Assert.Equal("Ctrl+F2", saved["Extra"]);
+        Assert.False(saved.ContainsKey("ToggleInteraction"));
 
-        Press(HotkeyBox(secondWindow, "ToggleVisibility"), Key.F2, KeyModifiers.Alt);
-        Assert.Equal("Ctrl+F9", Store.Load().OverlayHotkeys["ToggleVisibility"]);
-        Assert.Equal("Not saved until the other hotkeys are fixed.",
-            second.Settings.Hotkeys.Single(row => row.Id == "ToggleVisibility").Error);
         Press(HotkeyBox(secondWindow, "ToggleInteraction"), Key.F3, KeyModifiers.Alt);
         saved = Store.Load().OverlayHotkeys;
-        Assert.Equal(("Alt+F2", "Alt+F3"), (saved["ToggleVisibility"], saved["ToggleInteraction"]));
+        Assert.Equal(("Ctrl+F9", "Alt+F3", "Alt+F2"), (saved["ToggleVisibility"], saved["ToggleInteraction"], saved["Extra"]));
         await Exit(secondWindow);
         await Exit(firstWindow);
     }
