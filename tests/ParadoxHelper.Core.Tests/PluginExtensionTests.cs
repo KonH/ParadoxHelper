@@ -36,6 +36,22 @@ public sealed class PluginExtensionTests : IDisposable
         Assert.Contains("get-out-of-debt", GoalIds(game));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtensionUsesAParentAssemblyListedUnderAnotherFileName(bool loadUi)
+    {
+        var parentFolder = Eu5("eu5");
+        File.Move(Path.Combine(parentFolder, "ParadoxHelper.Eu5.dll"), Path.Combine(parentFolder, "Eu5Core.dll"));
+        Manifest(parentFolder, "eu5", null, ["Eu5Core.dll"], ["ParadoxHelper.Eu5.Ui.dll"]);
+        WarChest("war-chest");
+
+        var results = PluginLoader.Load([root], loadUi).Cast<LoadedPlugin>().ToArray();
+
+        var contract = Assert.Single(results[1].Assemblies[0].GetType("Eu5WarChest.WarChestGoals", true)!.GetInterfaces());
+        Assert.Same(results[0].Assemblies[0].GetType("ParadoxHelper.Eu5.Analysis.IEu5GoalExtension", true), contract);
+    }
+
     [Fact]
     public void ListedCopyOfAParentAssemblyIsRejected()
     {
@@ -146,6 +162,17 @@ public sealed class PluginExtensionTests : IDisposable
             $"{{\"id\":\"war-chest\",\"extends\":\"eu5\",{fields}}}");
 
         AssertRejected("war-chest", "eu5", "Invalid manifest");
+    }
+
+    [Theory]
+    [InlineData("\" \"", " ")]
+    [InlineData("42", "42")]
+    public void ExtensionWithAnUnusableParentIsStillNamed(string json, string parent)
+    {
+        File.WriteAllText(Path.Combine(WarChest("some-folder"), PluginManifest.FileName),
+            $"{{\"id\":\"war-chest\",\"extends\":{json},\"coreAssemblies\":[\"Eu5WarChest.dll\"],\"uiAssemblies\":[]}}");
+
+        AssertRejected("war-chest", parent, "Invalid manifest");
     }
 
     [Theory]

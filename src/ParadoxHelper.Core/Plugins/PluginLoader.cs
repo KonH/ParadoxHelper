@@ -73,7 +73,7 @@ public static class PluginLoader
                     : null;
                 var core = AssemblyPaths(candidate.Directory, manifest.CoreAssemblies);
                 var ui = loadUiAssemblies ? AssemblyPaths(candidate.Directory, manifest.UiAssemblies).Except(core).ToArray() : [];
-                foreach (var path in core.Concat(ui))
+                string Validate(string path)
                 {
                     if (!File.Exists(path))
                         throw new FileNotFoundException($"Plugin '{manifest.Id}' assembly is missing: '{path}'.", path);
@@ -83,9 +83,13 @@ public static class PluginLoader
                     // A second copy would have its own types, which the parent does not recognize.
                     if (parent is not null && parent.Provides(assemblyName))
                         throw new InvalidDataException($"Assembly '{Path.GetFileName(path)}' is provided by parent '{manifest.Extends}'; remove it from the manifest.");
+                    return assemblyName.Name!;
                 }
 
-                var context = new PluginLoadContext(core, ui, parent);
+                // The file of an entry may be named unlike its assembly.
+                var coreNames = core.Select(Validate).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var uiNames = ui.Select(Validate).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var context = new PluginLoadContext(core, ui, coreNames, uiNames, parent);
                 var assemblies = core.Concat(ui).Select(context.LoadFromAssemblyPath).ToArray();
                 results.Add(new LoadedPlugin(candidate.Directory, manifest, assemblies));
                 if (parent is null)
@@ -106,7 +110,7 @@ public static class PluginLoader
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         string? Read(string name) => root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            && root.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
         return (Read("id"), Read("extends"));
     }
 
@@ -177,17 +181,16 @@ public static class PluginLoader
 
     private sealed record Candidate(string Directory, string? Id, string? Extends, PluginManifest? Manifest, Exception? Error)
     {
-        public bool IsExtension => !string.IsNullOrWhiteSpace(Extends);
+        public bool IsExtension => Extends is not null;
     }
 
     // Collectible contexts let tests unload DLLs before deleting temporary plugin folders on Windows.
-    private sealed class PluginLoadContext(string[] corePaths, string[] uiPaths, PluginLoadContext? parent)
+    private sealed class PluginLoadContext(string[] corePaths, string[] uiPaths,
+        HashSet<string> coreNames, HashSet<string> uiNames, PluginLoadContext? parent)
         : AssemblyLoadContext(isCollectible: true)
     {
         private readonly AssemblyDependencyResolver[] coreResolvers = Resolvers(corePaths);
         private readonly AssemblyDependencyResolver[] uiResolvers = Resolvers(uiPaths);
-        private readonly HashSet<string> coreNames = Names(corePaths);
-        private readonly HashSet<string> uiNames = Names(uiPaths);
 
         /// <summary>Whether extensions get this assembly from here: core assemblies and their dependencies,
         /// the same set in hosts with and without UI. What only the UI has loaded does not count.</summary>
@@ -217,9 +220,6 @@ public static class PluginLoader
 
         private Assembly? Loaded(AssemblyName assemblyName) => Assemblies.FirstOrDefault(assembly =>
             string.Equals(assembly.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase));
-
-        private static HashSet<string> Names(string[] paths) =>
-            paths.Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         private static AssemblyDependencyResolver[] Resolvers(string[] paths) =>
             paths.Select(path => new AssemblyDependencyResolver(path)).ToArray();
