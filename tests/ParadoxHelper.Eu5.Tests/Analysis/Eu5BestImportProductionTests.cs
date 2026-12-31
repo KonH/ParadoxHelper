@@ -18,9 +18,10 @@ public sealed class Eu5BestImportProductionTests : ProductionSaveTests
         Assert.Equal(("Iron", "imported", 0d), (input.Good, input.Source, input.OwnAvailable));
         Assert.Equal((option.Market, input.Amount), (input.Import!.To, input.Import.Volume));
         Assert.Equal("Nearburg", option.Export.To);
-        Assert.InRange(option.ImportGain, 0.2, 0.3);
+        Assert.InRange(option.ImportAloneGain, 0.2, 0.3);
         Assert.InRange(option.Gain, 3.9, 4.2);
-        Assert.Equal(option.Gain, option.ProductionProfit + option.ImportGain + option.Export.Gain, 2);
+        Assert.Equal(option.Gain, option.ProductionProfit + input.Import.Gain + option.Export.Gain, 2);
+        Assert.Equal(option.Gain, option.ImportAloneGain + option.BuildingGain, 2);
         Assert.Equal(option.Capacity, input.Import.Capacity + option.Export.Capacity, 2);
         Assert.Empty(option.Unverified);
     }
@@ -170,14 +171,113 @@ public sealed class Eu5BestImportProductionTests : ProductionSaveTests
     }
 
     [Fact]
-    public void A_building_that_adds_nothing_to_a_profitable_import_is_left_out()
+    public void A_building_that_adds_nothing_to_a_profitable_import_is_listed_as_such()
     {
         homeGoods.Add(Good("iron", 20, 0, 0));
         homeGoods.Add(Good("tools", 2, 0, 0));
         nearGoods.Add(Good("tools", 3, 0, 0));
         farGoods.Add(Good("iron", 1, 100, 0));
 
-        Assert.Empty(Compute().Options);
+        var option = Assert.Single(Compute().Options);
+
+        Assert.True(option.Gain > 0);
+        Assert.True(option.BuildingGain < 0);
+        Assert.True(option.ImportAloneGain > option.Gain);
+        Assert.Contains(option.Risks, risk => risk.Contains("adds nothing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_building_that_adds_more_ranks_above_a_larger_total_that_comes_from_the_import()
+    {
+        // Stone is bought cheap and dear at home, so most of that total is plain trade.
+        homeGoods.Add(Good("iron", 2, 0, 0));
+        homeGoods.Add(Good("stone", 0.9, 0, 0));
+        homeGoods.Add(Good("tools", 2, 0, 0));
+        nearGoods.Add(Good("tools", 6, 0, 0));
+        farGoods.Add(Good("iron", 5.2, 100, 0));
+        farGoods.Add(Good("stone", 0.01, 100, 0));
+
+        var option = Assert.Single(Compute().Options);
+
+        Assert.Equal("iron_tools", option.Method);
+        Assert.Equal((0d, option.Gain), (option.ImportAloneGain, option.BuildingGain));
+        farGoods[0] = Good("iron", 5.2, 0, 0);
+        var stone = Assert.Single(Compute().Options);
+        Assert.True(stone.Gain > option.Gain && stone.BuildingGain > 0 && stone.BuildingGain < option.BuildingGain,
+            $"stone {stone.Gain}/{stone.BuildingGain}, iron {option.Gain}/{option.BuildingGain}");
+        Assert.Contains(stone.Risks, risk => risk.Contains("without the building", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_import_is_valued_alone_without_the_demand_of_the_building()
+    {
+        homeGoods.Add(Shallow("iron", 2, 5, 5));
+        homeGoods.Add(Shallow("tools", 2, 0, 0));
+        nearGoods.Add(Shallow("tools", 6, 0, 10));
+        farGoods.Add(Shallow("iron", 1, 20, 0));
+
+        var option = Assert.Single(Compute().Options);
+
+        Assert.InRange(option.ImportAloneGain, 0.01, Assert.Single(option.Inputs).Import!.Gain - 0.1);
+    }
+
+    [Fact]
+    public void The_imports_alone_are_the_best_part_of_them_that_the_capacity_takes()
+    {
+        advances = "alloy_advance=yes";
+        homeGoods.AddRange([Good("iron", 2, 0, 0), Good("stone", 1.5, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8)]);
+        nearGoods.AddRange([Good("tools", 5, 0, 0), Good("silk", 2.05, 0, 0)]);
+        farGoods.AddRange([Good("iron", 1.7, 100, 0), Good("stone", 0.5, 100, 0)]);
+        trades.Add((0, 0, 1, "silk", 2.1));
+        (capacity, used) = (3.1, 2.1);
+
+        var option = Assert.Single(Compute().Options);
+
+        // Iron would take the free capacity for 0.05 and leave stone, which earns 0.75, a current trade to give up.
+        Assert.Equal(0.75, option.ImportAloneGain, 0.02);
+        Assert.True(option.BuildingGain < 0, $"building {option.BuildingGain}, total {option.Gain}");
+    }
+
+    [Fact]
+    public void A_current_trade_that_a_later_route_takes_loses_its_price_effect_only_once()
+    {
+        advances = "alloy_advance=yes";
+        (capacity, used) = (4.1, 3.1);
+        homeGoods.AddRange([Shallow("iron", 4, 0, 1, trade: 1), Good("stone", 3.5, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8)]);
+        nearGoods.AddRange([Good("iron", 2.9, 0, 0), Good("tools", 7.5, 0, 0), Good("silk", 2.25, 0, 0)]);
+        farGoods.AddRange([Good("iron", 0.25, 100, 0), Good("stone", 0.5, 100, 0)]);
+        trades.AddRange([(0, 1, 0, "iron", 1), (0, 0, 1, "silk", 2.1)]);
+        var world = World();
+        var search = Eu5BestTrades.OpenRoutes(world, fixture.Files, world.World.Trade!);
+        search.Reset();
+        var stone = search.Import(0, "stone", 1, out var hold)!;
+        search.Hold(hold!);
+        var iron = search.Import(0, "iron", 1, out _)!;
+
+        var option = Assert.Single(Compute().Options);
+
+        // The stone import leaves no room for the current iron trade, so the order "stone first" charges its loss once.
+        Assert.Contains(iron.Replaces!.Trades, trade => trade.Good == "Iron");
+        Assert.Equal(stone.Gain + iron.Gain, option.ImportAloneGain, 0.01);
+        Assert.Equal(option.Gain, option.ProductionProfit + option.Inputs.Sum(input => input.Import!.Gain) + option.Export.Gain, 0.02);
+    }
+
+    [Fact]
+    public void The_routes_of_an_option_are_those_where_the_building_adds_more()
+    {
+        homeGoods.AddRange([Good("iron", 2.75, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8), Good("stone", 1, 0, 0)]);
+        nearGoods.AddRange([Good("tools", 6, 0, 0), Good("silk", 2.25, 0, 0), Good("stone", 1, 0, 0, trade: 8)]);
+        farGoods.AddRange([Good("iron", 1.5, 100, 0), Good("silk", 1.65, 0, 0, trade: 8), Good("stone", 1.45, 0, 0)]);
+        trades.AddRange([(0, 0, 1, "silk", 1.01), (1, 1, 2, "stone", 2), (2, 2, 1, "silk", 1)]);
+        (capacity, used) = (2.02, 1.01);
+        nearCapacity = 2;
+        (farCapacity, farUsed) = (1, 1);
+
+        var option = Assert.Single(Compute().Options);
+
+        // Importing with the free capacity at home gains more in total, but that import earns the same without the building.
+        var import = Assert.Single(option.Inputs).Import!;
+        Assert.Equal((import.From, option.Market), (import.CapacityMarket, option.Export.CapacityMarket));
     }
 
     private void Markets(double ownIron = 0)

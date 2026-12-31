@@ -184,13 +184,15 @@ Formulas and evidence: [eu5-save-format.md](eu5-save-format.md#export-production
 
 ## eu5_best_import_production
 
-Parameters: none. Export production where at least one added input has to be imported, ranked by the monthly gain for the whole country. Needs the installed game files. A save without trade paths or buildings returns only `noProduction` and empty lists.
+Parameters: none. Export production where at least one added input has to be imported, ranked by what the building adds to the monthly gain of the whole country. Needs the installed game files. A save without trade paths or buildings returns only `noProduction` and empty lists.
 
 - `noProduction`, `options`, `unverifiedOptions`, `warnings`, `model.limits`: as in `eu5_best_export_production`.
 - `inputs`: every added input with `amount`, `source` (`local`, `imported`, `partlyImported`), `ownAvailable`, estimated `playerShare` and the current `price` in the building's market.
 - `inputs[].import`: the new trade that brings the missing amount, omitted for a local input. It has the fields of `export`; `capacityMarket` names the market whose capacity it takes, `direction` is `export` when that is the source. The volume can be above the missing amount because of the smallest trade.
 - `capacity`: trade capacity of the imports and the export together. A current trade appears in several `replaces` when they share it.
-- `gain` = `productionProfit` + `importGain` + `export.gain`. `importGain` is what the imports earn as trades that sell to the market where the building buys. Options whose imports alone gain as much are left out.
+- `gain`: the total, `productionProfit` + each `inputs[].import.gain` + `export.gain`. Options without a positive total are left out.
+- `importAloneGain`: what the best part of the same imports (route, volume, capacity market) earns without the building and the export; 0 when none gains.
+- `buildingGain` = `gain` − `importAloneGain`, the building's contribution. It orders `options` and picks the option of each good; a low or negative value only ranks lower, and `risks` says so.
 
 An option whose added inputs are all covered by own production belongs to `eu5_best_export_production` and is not listed. A local sale does not qualify.
 

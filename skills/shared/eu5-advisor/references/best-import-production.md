@@ -11,23 +11,25 @@ The tool finds a good to produce for export when at least one input has to be im
 | JSON | Notes |
 |---|---|
 | `noProduction` | Why there is nothing to suggest. Omitted when there are options |
-| `options[]` | Up to 8 alternatives, the largest `gain` first, one per good. Each assumes that it is the **only** change |
+| `options[]` | Up to 8 alternatives, the largest `buildingGain` first, one per good. Each assumes that it is the **only** change |
 | `good`, `building`, `location`, `market` | What to produce, where, and in which market |
 | `action`, `levels`, `method` | `build` one level, `upgrade` by one level, or `changeMethod` of every level |
 | `inputs[]` | Added inputs: `good`, `amount`, `source` (`local`, `imported`, `partlyImported`), `ownAvailable`, estimated `playerShare`, current `price` |
 | `inputs[].import` | The new import: `from`, `to`, `volume`, `capacity`, `capacityMarket`, `direction`, `gain`, `buyPriceNow`/`After`, `sellPriceNow`/`After`, `replaces`, `risks`, `access` |
 | `output`, `export` | Extra goods per month and the export route that takes all of them |
 | `capacity` | Trade capacity of the imports and the export together |
-| `gain` | `productionProfit` + `importGain` + `export.gain` |
-| `importGain` | What the imports earn as trades, selling to the market where the building buys. A quote `gain` can be negative |
+| `gain` | Total: `productionProfit` + each `inputs[].import.gain` + `export.gain`. A quote `gain` can be negative |
+| `importAloneGain` | What the best part of the same imports earns without the building and the export; 0 when none gains |
+| `buildingGain` | `gain` − `importAloneGain`: what the building adds. It ranks the options |
 | `unverifiedOptions[]` | A location rule, method, level cap or route access is not fully checked. Listed only when better than every open option, or when there is none |
 | `warnings`, `model.limits` | Build mismatch, first year, omitted modifiers, and what the model leaves out |
 
 ## Advice
 
-- Name the best option: good, building, location, action, method and `gain`. Then the steps in order: each import (good, from, to, volume, capacity market), the building, the export.
+- Name the best option: good, building, location, action, method, `buildingGain` and then `gain` with its `importAloneGain` part. Then the steps in order: each import (good, from, to, volume, capacity market), the building, the export.
 - Say for every input whether it is local or imported. An import volume above the missing amount is the smallest possible trade.
-- With `importGain` above half of `gain`, say that most of the gain comes from the import itself, which works without the building.
+- With `importAloneGain` above `buildingGain`, say that most of the gain comes from the imports, which work without the building.
+- With `buildingGain` near 0 or below, say that the building is not worth it. Only with a positive `importAloneGain`, add that trading alone is; `eu5_best_trades` lists trades.
 - With `replaces` in any quote, name the trades to shrink.
 - `gain` is an estimate: say "about". Do not compute a treasury share.
 - `noProduction`: give the reason in plain words.

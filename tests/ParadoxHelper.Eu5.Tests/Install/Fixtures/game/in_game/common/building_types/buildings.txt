@@ -58,3 +58,15 @@ silk_mill = {
 		mill_silk = { produced = silk output = 1 }
 	}
 }
+
+alloy_guild = {
+	is_foreign = no
+	pop_type = burghers
+	max_levels = 1
+	employment_size = 0.1
+	town = yes
+	city = yes
+	unique_production_methods = {
+		alloy_tools = { iron = 1 stone = 1 produced = tools output = 1 }
+	}
+}

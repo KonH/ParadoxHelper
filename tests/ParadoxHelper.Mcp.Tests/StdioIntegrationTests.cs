@@ -179,6 +179,9 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             var input = Assert.Single(option.GetProperty("inputs").EnumerateArray());
             Assert.Equal(("imported", 1d), (input.GetProperty("source").GetString(), input.GetProperty("import").GetProperty("volume").GetDouble()));
             Assert.Equal("open", option.GetProperty("export").GetProperty("access").GetString());
+            var (total, alone) = (option.GetProperty("gain").GetDouble(), option.GetProperty("importAloneGain").GetDouble());
+            Assert.True(alone > 0);
+            Assert.Equal(total - alone, option.GetProperty("buildingGain").GetDouble(), 0.001);
             File.Delete(Path.Combine(saves, "imports.eu5"));
 
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
