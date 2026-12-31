@@ -9,6 +9,9 @@ $DownloadUrl = "https://github.com/rakaly/cli/releases/download/v$Version/$Asset
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $OutDir = Join-Path $RepoRoot 'tools\rakaly'
+# PowerShell 7 hands its module folders down through other processes, and Windows PowerShell cannot load them.
+$modulePath = $env:PSModulePath
+$env:PSModulePath = "$PSHOME\Modules"
 $tempDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([Guid]::NewGuid().ToString('N')))
 try {
     $ZipPath = Join-Path $tempDir.FullName $AssetName
@@ -33,4 +36,5 @@ try {
 }
 finally {
     Remove-Item -LiteralPath $tempDir.FullName -Recurse -Force
+    $env:PSModulePath = $modulePath
 }
