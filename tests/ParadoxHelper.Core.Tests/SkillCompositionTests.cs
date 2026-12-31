@@ -11,7 +11,8 @@ public sealed class SkillCompositionTests : IDisposable
         "eu5_get_status", "eu5_get_country_overview", "eu5_get_finances", "eu5_get_military",
         "eu5_get_diplomacy", "eu5_get_wars", "eu5_get_estates", "eu5_get_market",
         "eu5_get_recent_events", "eu5_compare_saves", "eu5_find_country", "eu5_great_power_gap",
-        "eu5_weakest_enemies", "eu5_best_trades", "eu5_best_export_production"
+        "eu5_weakest_enemies", "eu5_best_trades", "eu5_best_export_production",
+        "eu5_best_import_production"
     ];
 
     private readonly string destination = Directory.CreateTempSubdirectory("paradox-skill-compose-").FullName;
