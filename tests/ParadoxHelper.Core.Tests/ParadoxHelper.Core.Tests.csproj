@@ -12,15 +12,22 @@
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/FaultyPlugin/FaultyPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Eu5WarChest/Eu5WarChest.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../../skills/shared/eu5-advisor/references/*.md" LinkBase="skills/shared/eu5-advisor/references" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CopyTestPlugins" AfterTargets="Build">
     <ItemGroup>
       <GamePluginFiles Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <UiPluginFiles Include="../TestPlugins/UiPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <FaultyPluginFiles Include="../TestPlugins/FaultyPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <Eu5PluginFiles Include="../../src/Plugins/ParadoxHelper.Eu5.Ui/bin/$(Configuration)/$(TargetFramework)/*" />
+      <WarChestFiles Include="../../samples/Eu5WarChest/bin/$(Configuration)/$(TargetFramework)/*" />
     </ItemGroup>
     <Copy SourceFiles="@(GamePluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Game" />
     <Copy SourceFiles="@(UiPluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Ui" />
     <Copy SourceFiles="@(FaultyPluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Faulty" />
+    <Copy SourceFiles="@(Eu5PluginFiles)" DestinationFolder="$(OutDir)TestPlugins/Eu5" />
+    <Copy SourceFiles="@(WarChestFiles)" DestinationFolder="$(OutDir)TestPlugins/WarChest" />
   </Target>
 </Project>

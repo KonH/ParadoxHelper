@@ -187,8 +187,36 @@ public sealed class BuildPayloadTests : IDisposable
         Assert.DoesNotContain(FilesUnder(app), path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase));
 
         var environment = EnvironmentWithoutInstalledTools();
+        var extension = await BuildSampleExtension(app, environment["PARADOX_HELPER_DATA_DIR"]!);
         await AssertMcpServerReadsReferenceSave(Path.Combine(app, "ParadoxHelper.Mcp.exe"), environment);
-        await AssertAppShowsWindowWithPlugins(app, environment);
+        await AssertAppShowsWindowWithPlugins(app, environment, extension);
+        var log = ReadLog(Path.Combine(environment["PARADOX_HELPER_DATA_DIR"]!, "logs", "paradoxhelper.log"));
+        Assert.Contains("Extension 'eu5-war-chest' attached to 'eu5'.", log);
+        Assert.DoesNotContain("Plugin problem", log);
+    }
+
+    // Windows may still release the writer handle of the killed App, so the reader must share writing.
+    private static string ReadLog(string path)
+    {
+        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>Builds a copy of the sample outside the repository against the released app, as a user does.</summary>
+    private async Task<string> BuildSampleExtension(string app, string data)
+    {
+        var source = Path.Combine(Repository, "samples", "Eu5WarChest");
+        var copy = Path.Combine(scratch, "sample");
+        Directory.CreateDirectory(copy);
+        foreach (var file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+        var plugin = Path.Combine(data, "plugins", "eu5-war-chest");
+        var build = await RunAsync(copy, "dotnet", "build", Path.Combine(copy, "Eu5WarChest.csproj"), "-c", "Release",
+            $"-p:ParadoxHelperDir={app}", "-o", plugin, "--nologo", "-v", "quiet");
+        Assert.True(build.ExitCode == 0, build.Log);
+        Assert.DoesNotContain("warning ", build.Log);
+        Assert.DoesNotContain(FilesUnder(plugin), path => path.StartsWith("ParadoxHelper.", StringComparison.Ordinal));
+        return Path.Combine(plugin, "Eu5WarChest.dll");
     }
 
     private Dictionary<string, string?> EnvironmentWithoutInstalledTools()
@@ -205,13 +233,17 @@ public sealed class BuildPayloadTests : IDisposable
         Directory.CreateDirectory(noAgents);
         File.WriteAllBytes(Path.Combine(noAgents, "claude.exe"), []);
         File.WriteAllBytes(Path.Combine(noAgents, "codex.exe"), []);
+        // The App and the MCP server must not find the EU5 install of this machine.
+        var data = Directory.CreateDirectory(Path.Combine(scratch, "data")).FullName;
+        File.WriteAllText(Path.Combine(data, "settings.json"),
+            JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = Path.Combine(scratch, "nothing") } } }));
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         return new()
         {
             ["DOTNET_ROOT"] = emptyDotnet,
             ["DOTNET_ROOT_X64"] = emptyDotnet,
             ["PATH"] = $"{noAgents};{system};{Path.GetDirectoryName(system)}",
-            ["PARADOX_HELPER_DATA_DIR"] = Path.Combine(scratch, "data"),
+            ["PARADOX_HELPER_DATA_DIR"] = data,
             ["PARADOX_HELPER_EU5_DIR"] = game
         };
     }
@@ -234,6 +266,11 @@ public sealed class BuildPayloadTests : IDisposable
             Assert.False(result.IsError == true, text);
             using var overview = JsonDocument.Parse(text);
             Assert.Equal("MOR", overview.RootElement.GetProperty("data").GetProperty("player").GetProperty("tag").GetString());
+            var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
+            using var status = JsonDocument.Parse(string.Concat(server.Content.OfType<TextContentBlock>().Select(block => block.Text)));
+            Assert.Equal(0, status.RootElement.GetProperty("failedPlugins").GetArrayLength());
+            Assert.Contains(status.RootElement.GetProperty("loadedPlugins").EnumerateArray(),
+                plugin => plugin.GetProperty("id").GetString() == "eu5-war-chest");
         }
         catch (Exception exception) when (exception is not Xunit.Sdk.XunitException)
         {
@@ -241,7 +278,7 @@ public sealed class BuildPayloadTests : IDisposable
         }
     }
 
-    private static async Task AssertAppShowsWindowWithPlugins(string directory, Dictionary<string, string?> environment)
+    private static async Task AssertAppShowsWindowWithPlugins(string directory, Dictionary<string, string?> environment, string extension)
     {
         var start = new ProcessStartInfo(Path.Combine(directory, "ParadoxHelper.exe")) { UseShellExecute = false, WorkingDirectory = directory };
         foreach (var (name, value) in environment) start.Environment[name] = value;
@@ -249,7 +286,7 @@ public sealed class BuildPayloadTests : IDisposable
         try
         {
             var expected = new[] { "coreclr.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/ParadoxHelper.Agents.Codex.dll" }
-                .Select(path => Path.GetFullPath(path, directory)).ToArray();
+                .Select(path => Path.GetFullPath(path, directory)).Append(extension).ToArray();
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (true)
             {

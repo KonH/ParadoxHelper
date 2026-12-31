@@ -11,6 +11,7 @@
     <ProjectReference Include="../../src/Plugins/ParadoxHelper.Eu5/ParadoxHelper.Eu5.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/FaultyPlugin/FaultyPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Eu5WarChest/Eu5WarChest.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../ParadoxHelper.Eu5.Tests/Install/MapImage.cs" Link="MapImage.cs" />
@@ -27,10 +28,14 @@
       <Eu5Files Include="../../src/Plugins/ParadoxHelper.Eu5/bin/$(Configuration)/$(TargetFramework)/**/*" />
       <GameFiles Include="../TestPlugins/GamePlugin/bin/$(Configuration)/$(TargetFramework)/*" />
       <FaultyFiles Include="../TestPlugins/FaultyPlugin/bin/$(Configuration)/$(TargetFramework)/*" />
+      <WarChestFiles Include="../../samples/Eu5WarChest/bin/$(Configuration)/$(TargetFramework)/*" />
+      <SkillFiles Include="../../skills/**/*" />
     </ItemGroup>
     <Copy SourceFiles="@(ServerFiles)" DestinationFolder="$(OutDir)Payload/Server" />
     <Copy SourceFiles="@(Eu5Files)" DestinationFiles="@(Eu5Files->'$(OutDir)Payload/Eu5/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(GameFiles)" DestinationFolder="$(OutDir)Payload/Game" />
     <Copy SourceFiles="@(FaultyFiles)" DestinationFolder="$(OutDir)Payload/Faulty" />
+    <Copy SourceFiles="@(WarChestFiles)" DestinationFolder="$(OutDir)Payload/WarChest" />
+    <Copy SourceFiles="@(SkillFiles)" DestinationFiles="@(SkillFiles->'$(OutDir)Payload/Server/skills/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 </Project>

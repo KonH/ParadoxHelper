@@ -26,6 +26,7 @@ public static class PluginRegistration
         builder.Services.AddSingleton(status);
         var owners = typeof(ServerTools).GetMethods().Select(method => method.GetCustomAttribute<McpServerToolAttribute>()?.Name)
             .OfType<string>().ToDictionary(name => name, _ => "the MCP host", StringComparer.Ordinal);
+        var parents = new Dictionary<string, IReadOnlyList<IGamePlugin>>(StringComparer.OrdinalIgnoreCase);
         foreach (var result in PluginLoader.Load(roots, loadUiAssemblies: false))
         {
             try
@@ -33,6 +34,12 @@ public static class PluginRegistration
                 if (result is FailedPlugin failed)
                     throw new InvalidOperationException(failed.ErrorMessage, failed.Exception);
                 var loaded = (LoadedPlugin)result;
+                if (loaded.Manifest.Extends is { } parent)
+                {
+                    loaded.AttachTo(parents.GetValueOrDefault(parent) ?? []);
+                    status.LoadedPlugins.Add(new(loaded.Manifest.Id, loaded.Manifest.Id, loaded.Directory));
+                    continue;
+                }
                 var plugins = loaded.CreateInstances<IGamePlugin>();
                 var types = loaded.Assemblies.SelectMany(assembly => assembly.GetTypes())
                     .Where(type => type.GetCustomAttribute<McpServerToolTypeAttribute>() is not null).ToArray();
@@ -54,6 +61,7 @@ public static class PluginRegistration
                     builder.Services.AddSingleton(plugin.GetType(), plugin);
                 foreach (var name in names)
                     owners[name] = $"plugin '{loaded.Manifest.Id}'";
+                parents[loaded.Manifest.Id] = plugins;
                 status.LoadedPlugins.Add(new(loaded.Manifest.Id, plugins.FirstOrDefault()?.DisplayName ?? loaded.Manifest.Id, loaded.Directory));
             }
             catch (Exception exception)

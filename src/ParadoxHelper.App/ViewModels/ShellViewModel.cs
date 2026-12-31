@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ParadoxHelper.App.Hosting;
@@ -51,7 +53,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
                 host.ReportProblem(game.Plugin.Id, exception);
                 view = new TextBlock { Text = $"Game UI failed: {exception.Message}" };
             }
-            pages.Add(new(game.Plugin.DisplayName, view));
+            pages.Add(new(game.Plugin.DisplayName, WithProblems(view, game.ExtensionProblems)));
         }
         chatPage = new("Agent chat", Chat);
         pages.Add(chatPage);
@@ -63,10 +65,33 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
         _ = agents.RefreshCommand.ExecuteAsync(null);
     }
 
-    public static ShellViewModel CreateDefault() => new(
-        new PluginHost([AppPaths.BuiltInPluginsDirectory, AppPaths.UserPluginsDirectory]),
-        SettingsStore.Default(), AppPaths.DataDirectory,
-        Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory);
+    public static ShellViewModel CreateDefault()
+    {
+        var host = new PluginHost([AppPaths.BuiltInPluginsDirectory, AppPaths.UserPluginsDirectory]);
+        var shell = new ShellViewModel(host, SettingsStore.Default(), AppPaths.DataDirectory,
+            Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory);
+        foreach (var extension in host.AttachedExtensions)
+            DiagnosticLog.Current.Write(extension);
+        foreach (var problem in host.Problems)
+            DiagnosticLog.Current.Write($"Plugin problem [{problem.Source}]: {problem.Message}");
+        return shell;
+    }
+
+    /// <summary>A rejected extension is reported on the page where its additions are missing.</summary>
+    private static Control WithProblems(Control view, IReadOnlyList<string> problems)
+    {
+        if (problems.Count == 0) return view;
+        var text = new TextBlock
+        {
+            Name = "ExtensionProblemsText",
+            Text = string.Join(Environment.NewLine, problems),
+            Foreground = Brushes.Crimson,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        DockPanel.SetDock(text, Dock.Top);
+        return new DockPanel { Children = { text, view } };
+    }
 
     public Task SendToAgentAsync(string prompt) => Dispatcher.UIThread.InvokeAsync(async () =>
     {

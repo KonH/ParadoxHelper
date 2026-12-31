@@ -36,6 +36,8 @@ tests/
 
 App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin output ship in one folder (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
 
+A manifest with `"extends": "<plugin id>"` is an extension of that plugin ([eu5-extensions.md](eu5-extensions.md)). `PluginLoader` loads it after the other plugins, in a context that takes the parent's core assemblies and their dependencies from the parent's context, so both see the same types. Its `uiAssemblies` are empty, it cannot extend another extension, and it never makes a plugin with the same id fail. Both hosts hand it to the parent's `IExtensibleGamePlugin.AddExtension` instead of looking for entry types; `Eu5Plugin` takes it as a whole or not at all (`Eu5Catalog`).
+
 The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build, and so does a plugin library newer than the App copy it would load; fix it by referencing the newer version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
@@ -135,7 +137,7 @@ Tests outside `Category=Developer` must not depend on local machine data.
 
 The session loads the latest snapshot off the UI thread at start, on `Eu5SaveWatcher.SaveReady`, on Refresh, and once per minute while EU5 is running. The minute timer stops when the game is not running, and a load already in progress is not overlapped. Melt and extraction failures, and a missing save folder, are shown as errors with no metrics. A failed save watcher is shown as its own error until it delivers a save again. Every data view shows the save name, in-game date and a compact age (`just now`, `12 min ago`, `5 h ago`, `1 d ago`) refreshed on a timer. Connection checks stay on the App Diagnostics page.
 
-Passed goal checks and health rules are struck through. Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
+Passed goal checks and health rules are struck through. Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). Goals come from `goals.json` and extensions. The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
 
 ## Settings persistence
 
