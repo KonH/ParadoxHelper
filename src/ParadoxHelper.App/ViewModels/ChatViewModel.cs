@@ -102,8 +102,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         {
             if (replacingOptions || value is null || value.Value == Choice.Model || SelectedAgent is not { } agent) return;
             // A new model keeps the effort only if it supports it.
-            var effort = Choice.Effort is { } current && EffortsOf(value.Value)?.Contains(current) == false ? null : Choice.Effort;
-            settings.SelectModel(agent.Id, new() { Model = value.Value, Effort = effort });
+            var efforts = EffortsOf(value.Value);
+            settings.SelectModel(agent.Id, value.Value, effort => efforts?.Contains(effort) != false);
         }
     }
 
@@ -113,7 +113,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         set
         {
             if (replacingOptions || value is null || value.Value == Choice.Effort || SelectedAgent is not { } agent) return;
-            settings.SelectModel(agent.Id, Choice with { Effort = value.Value });
+            settings.SelectEffort(agent.Id, value.Value);
         }
     }
 

@@ -240,18 +240,85 @@ public sealed partial class ShellTests
         await Exit(firstWindow);
     }
 
+    [Fact]
+    public void ChangesMadeAtTheSameTimeByTwoAppsAreBothKept()
+    {
+        var first = new SettingsViewModel(Store);
+        var second = new SettingsViewModel(Store);
+        using var together = new Barrier(2);
+        var cancellation = TestContext.Current.CancellationToken;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var language = first.Languages[1 + attempt % 2];
+            var overlay = attempt % 2 == 0;
+            var other = new Thread(() => { together.SignalAndWait(cancellation); second.OverlayEnabled = overlay; });
+            other.Start();
+            together.SignalAndWait(cancellation);
+            first.SelectedLanguage = language;
+            other.Join();
+            var saved = Store.Load();
+            Assert.Equal((language.Code, overlay), (saved.AgentLanguage, saved.OverlayEnabled));
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task AnEffortPickKeepsTheModelAnotherAppPicked()
+    {
+        Store.Save(new AppSettings { SelectedAgentPluginId = "shell-agent" });
+        var (first, firstWindow) = await OpenSettingsPage();
+        var (second, secondWindow) = await OpenSettingsPage();
+        await first.Settings.Agents!.Entries[0].Loaded;
+        await second.Settings.Agents!.Entries[0].Loaded;
+
+        first.Chat.PickedModel = first.Chat.ModelOptions.Single(option => option.Value == "big");
+        second.Chat.PickedEffort = second.Chat.EffortOptions.Single(option => option.Value == "high");
+
+        Assert.Equal(new AgentChoice { Model = "big", Effort = "high" }, Store.Load().Agents["shell-agent"]);
+        Assert.Equal("big", second.Chat.PickedModel!.Value);
+        await Exit(secondWindow);
+        await Exit(firstWindow);
+    }
+
+    [AvaloniaFact]
+    public async Task AHotkeyAnotherAppAlreadyTookIsNotSaved()
+    {
+        var (first, firstWindow) = await OpenSettingsPage();
+        var (second, secondWindow) = await OpenSettingsPage();
+        Press(HotkeyBox(firstWindow, "ToggleVisibility"), Key.F9, KeyModifiers.Control);
+        Press(HotkeyBox(secondWindow, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
+
+        var saved = Store.Load().OverlayHotkeys;
+        Assert.Equal(("Ctrl+F9", "Ctrl+Shift+I"), (saved["ToggleVisibility"], saved["ToggleInteraction"]));
+        Assert.Contains("already used", second.Settings.Hotkeys.Single(row => row.Id == "ToggleInteraction").Error);
+
+        Press(HotkeyBox(secondWindow, "ToggleVisibility"), Key.F2, KeyModifiers.Alt);
+        Assert.Equal("Ctrl+F9", Store.Load().OverlayHotkeys["ToggleVisibility"]);
+        Assert.Equal("Not saved until the other hotkeys are fixed.",
+            second.Settings.Hotkeys.Single(row => row.Id == "ToggleVisibility").Error);
+        Press(HotkeyBox(secondWindow, "ToggleInteraction"), Key.F3, KeyModifiers.Alt);
+        saved = Store.Load().OverlayHotkeys;
+        Assert.Equal(("Alt+F2", "Alt+F3"), (saved["ToggleVisibility"], saved["ToggleInteraction"]));
+        await Exit(secondWindow);
+        await Exit(firstWindow);
+    }
+
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnAgentPickThatCouldNotBeSavedGoesWithTheNextChange(bool unreadableAndReloaded)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task AnAgentPickThatCouldNotBeSavedIsWrittenLater(bool unreadable, bool reload)
     {
         var (shell, window) = await OpenSettingsPage();
         Directory.CreateDirectory(Store.FilePath);
-        if (unreadableAndReloaded) shell.Settings.ReloadCommand.Execute(null);
+        if (unreadable) shell.Settings.ReloadCommand.Execute(null);
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
         Assert.NotNull(shell.Settings.Error);
         Directory.Delete(Store.FilePath);
-        if (unreadableAndReloaded) shell.Settings.ReloadCommand.Execute(null);
+        if (reload)
+        {
+            shell.Settings.ReloadCommand.Execute(null);
+            Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
+        }
         window.UpdateLayout();
 
         PickLanguage(shell, window, "Deutsch");

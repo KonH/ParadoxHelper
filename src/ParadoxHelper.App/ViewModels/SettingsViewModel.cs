@@ -15,7 +15,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly SettingsStore store;
     private readonly IReadOnlyList<PluginSettingsCatalogEntry> plugins;
     /// <summary>Changes that are not in the file yet, one per setting.</summary>
-    private readonly Dictionary<string, Func<AppSettings, AppSettings>> pending = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, Func<AppSettings, AppSettings>> pending = new(StringComparer.Ordinal);
     private bool binding;
     public AppSettings? Current { get; private set; }
     public bool CanEdit => Current is not null;
@@ -47,7 +47,7 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Reload()
     {
-        // The agent pick is kept because the chat keeps showing it; every other control is read from the file again.
+        // The chat keeps showing an unsaved agent pick, so it is written; every other control is read from the file again.
         var agent = pending.GetValueOrDefault("agent");
         pending.Clear();
         if (agent is not null) pending["agent"] = agent;
@@ -63,6 +63,7 @@ public partial class SettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(CanEdit));
             Saved?.Invoke();
             OverlaySettingsChanged?.Invoke();
+            if (pending.Count > 0) Write();
         }
         catch (Exception exception)
         {
@@ -88,8 +89,21 @@ public partial class SettingsViewModel : ObservableObject
 
     public void SelectAgent(string? id) => Change("agent", settings => settings with { SelectedAgentPluginId = id });
 
-    public void SelectModel(string agentId, AgentChoice choice) => Change($"model:{agentId}", settings =>
-        settings with { Agents = new Dictionary<string, AgentChoice>(settings.Agents) { [agentId] = choice } });
+    /// <param name="keepsEffort">Whether the new model offers the saved effort.</param>
+    public void SelectModel(string agentId, string? model, Func<string, bool> keepsEffort) => ChangeChoice($"model:{agentId}", agentId,
+        choice => new() { Model = model, Effort = choice.Effort is { } effort && keepsEffort(effort) ? effort : null });
+
+    public void SelectEffort(string agentId, string? effort) =>
+        ChangeChoice($"effort:{agentId}", agentId, choice => choice with { Effort = effort });
+
+    private void ChangeChoice(string setting, string agentId, Func<AgentChoice, AgentChoice> apply) => Change(setting, settings =>
+        settings with
+        {
+            Agents = new Dictionary<string, AgentChoice>(settings.Agents)
+            {
+                [agentId] = apply(settings.Agents.GetValueOrDefault(agentId) ?? new())
+            }
+        });
 
     /// <summary>
     /// Applies the change to the file as it is now, so another running app keeps its own changes.
@@ -97,12 +111,17 @@ public partial class SettingsViewModel : ObservableObject
     /// </summary>
     private void Change(string setting, Func<AppSettings, AppSettings> apply)
     {
-        pending[setting] = apply;
-        if (Current is not { } previous) return;
+        pending.Remove(setting);
+        pending.Add(setting, apply);
+        if (Current is not null) Write();
+    }
+
+    private void Write()
+    {
+        var previous = Current!;
         try
         {
-            var settings = pending.Values.Aggregate(store.Load(), (result, change) => change(result));
-            store.Save(settings);
+            var settings = store.Update(file => pending.Values.Aggregate(file, (result, change) => change(result)));
             pending.Clear();
             Current = settings;
             ShowSaved(settings);
@@ -212,12 +231,21 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var changes = edited.ToDictionary(row => row.Id, row => canonical[row]!);
+        var changes = edited.ToDictionary(row => row, row => canonical[row]!);
         Change("hotkeys", settings =>
         {
             var hotkeys = new Dictionary<string, string>(settings.OverlayHotkeys, StringComparer.Ordinal);
-            foreach (var (id, combination) in changes) hotkeys[id] = combination;
-            return settings with { OverlayHotkeys = hotkeys };
+            foreach (var (row, combination) in changes) hotkeys[row.Id] = combination;
+            // Another running app may have taken a combination since this page was read.
+            var merged = BuildHotkeys(hotkeys).ToList();
+            var taken = changes.ToDictionary(pair => pair.Key, pair => merged.FirstOrDefault(item => item.Id != pair.Key.Id
+                && string.Equals(item.Combination, pair.Value, StringComparison.OrdinalIgnoreCase)));
+            if (taken.Values.All(other => other is null)) return settings with { OverlayHotkeys = hotkeys };
+            foreach (var (row, other) in taken)
+                row.Error = other is null
+                    ? "Not saved until the other hotkeys are fixed."
+                    : $"Hotkey {changes[row]} is already used by {other.Label}.";
+            return settings;
         });
     }
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ParadoxHelper.Core;
@@ -56,6 +58,26 @@ public sealed class SettingsStore(string dataDirectory)
     }
 
     private static bool IsBlank(string? value) => value is not null && string.IsNullOrWhiteSpace(value);
+
+    /// <summary>Changes the file as it is now; no other running app can write between the read and the write.</summary>
+    public AppSettings Update(Func<AppSettings, AppSettings> change)
+    {
+        var id = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(FilePath).ToUpperInvariant()));
+        using var mutex = new Mutex(false, "ParadoxHelper.Settings." + Convert.ToHexString(id));
+        try
+        {
+            if (!mutex.WaitOne(TimeSpan.FromSeconds(5))) throw new IOException("Another ParadoxHelper is still writing the settings.");
+        }
+        // The owner died; the file is replaced in one step, so it is whole.
+        catch (AbandonedMutexException) { }
+        try
+        {
+            var settings = change(Load());
+            Save(settings);
+            return settings;
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
 
     public void Save(AppSettings settings)
     {
