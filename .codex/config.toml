@@ -3,4 +3,54 @@ command = "powershell"
 args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "tools/mcp.ps1"]
 env_vars = ["PARADOX_HELPER_DATA_DIR", "PARADOX_HELPER_EU5_DIR", "DOTNET_ROOT", "NUGET_PACKAGES"]
 startup_timeout_sec = 600
-default_tools_approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.get_server_status]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_status]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_country_overview]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_finances]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_military]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_diplomacy]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_wars]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_estates]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_market]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_great_power_gap]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_weakest_enemies]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_best_trades]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_best_export_production]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_best_import_production]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_get_recent_events]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_find_country]
+approval_mode = "approve"
+
+[mcp_servers.paradox-helper.tools.eu5_compare_saves]
+approval_mode = "approve"

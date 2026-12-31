@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit.Abstractions;
@@ -28,26 +29,37 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             {
                 ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5")
             };
+            // A cold start in the test must fit what the committed configs give the agents.
+            var startup = ReadStartupTimeout(repository);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             Task<McpClient> Start() => McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
             {
                 Command = command, Arguments = arguments, WorkingDirectory = repository,
                 EnvironmentVariables = environment, StandardErrorLines = line => output.WriteLine(line)
-            }), new() { InitializationTimeout = TimeSpan.FromMinutes(10) }, cancellationToken: timeout.Token);
+            }), new() { InitializationTimeout = startup }, cancellationToken: timeout.Token);
 
             await using var client = await Start();
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             Assert.Contains(tools, tool => tool.Name == "eu5_get_country_overview");
+            // Both agents pre-approve exactly the shipped tools, by name.
+            var shipped = tools.Select(tool => tool.Name).Order().ToArray();
+            Assert.Equal(shipped, ClaudeApprovedTools(repository).Order());
+            Assert.Equal(shipped, CodexApprovedTools(repository).Order());
             var overview = await client.CallToolAsync("eu5_get_country_overview", cancellationToken: timeout.Token);
             var text = string.Join("", overview.Content.OfType<TextContentBlock>().Select(block => block.Text));
             Assert.False(overview.IsError == true, text);
             Assert.Contains("\"MOR\"", text);
 
             // A running server locks neither the next start after a change nor the normal build.
-            File.WriteAllText(Path.Combine(repository, "skills", "changed.md"), "changed");
+            File.AppendAllText(Path.Combine(repository, "src", "Plugins", "ParadoxHelper.Eu5", "Eu5Plugin.cs"), "\ninternal static class Changed;\n");
             await using (var second = await Start())
+            {
                 Assert.Equal(tools.Count, (await second.ListToolsAsync(cancellationToken: timeout.Token)).Count);
+                await second.CallToolAsync("eu5_get_country_overview", cancellationToken: timeout.Token);
+            }
+            // The changed build does not read or overwrite what the other one, like the app's server, cached.
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(data, "cache", "eu5"), "*.json").Length);
             Assert.Equal(2, Directory.GetDirectories(Path.Combine(repository, "artifacts", "mcp", "run")).Length);
             var (exitCode, buildOutput, _) = await Run("dotnet",
                 ["build", "src/ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj", "--disable-build-servers", "--nologo"], repository, timeout.Token);
@@ -111,6 +123,28 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
         return (server.GetProperty("command").GetString()!,
             [.. server.GetProperty("args").EnumerateArray().Select(argument => argument.GetString()!)]);
     }
+
+    private static TimeSpan ReadStartupTimeout(string repository)
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, ".claude", "settings.json")));
+        var claude = TimeSpan.FromMilliseconds(int.Parse(settings.RootElement.GetProperty("env").GetProperty("MCP_TIMEOUT").GetString()!));
+        var codex = TimeSpan.FromSeconds(int.Parse(File.ReadAllLines(Path.Combine(repository, ".codex", "config.toml"))
+            .Single(line => line.StartsWith("startup_timeout_sec = ", StringComparison.Ordinal)).Split('=')[1]));
+        return claude < codex ? claude : codex;
+    }
+
+    private static IEnumerable<string> ClaudeApprovedTools(string repository)
+    {
+        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, ".claude", "settings.json")));
+        return settings.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray()
+            .Select(rule => Regex.Match(rule.GetString()!, "^mcp__paradox-helper__(\\w+)$").Groups[1].Value)
+            .ToArray();
+    }
+
+    private static IEnumerable<string> CodexApprovedTools(string repository) =>
+        Regex.Matches(File.ReadAllText(Path.Combine(repository, ".codex", "config.toml")),
+                "^\\[mcp_servers\\.paradox-helper\\.tools\\.(\\w+)\\]\\r?\\napproval_mode = \"approve\"", RegexOptions.Multiline)
+            .Select(match => match.Groups[1].Value);
 
     /// <summary>What a clone has, without any build output, plus rakaly so that the test needs no download.</summary>
     private static string CopyRepository(string root)
