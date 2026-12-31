@@ -239,6 +239,30 @@ public sealed class Eu5BestImportProductionTests : ProductionSaveTests
     }
 
     [Fact]
+    public void A_current_trade_that_a_later_route_takes_loses_its_price_effect_only_once()
+    {
+        advances = "alloy_advance=yes";
+        (capacity, used) = (4.1, 3.1);
+        homeGoods.AddRange([Shallow("iron", 4, 0, 1, trade: 1), Good("stone", 3.5, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8)]);
+        nearGoods.AddRange([Good("iron", 2.9, 0, 0), Good("tools", 7.5, 0, 0), Good("silk", 2.25, 0, 0)]);
+        farGoods.AddRange([Good("iron", 0.25, 100, 0), Good("stone", 0.5, 100, 0)]);
+        trades.AddRange([(0, 1, 0, "iron", 1), (0, 0, 1, "silk", 2.1)]);
+        var world = World();
+        var search = Eu5BestTrades.OpenRoutes(world, fixture.Files, world.World.Trade!);
+        search.Reset();
+        var stone = search.Import(0, "stone", 1, out var hold)!;
+        search.Hold(hold!);
+        var iron = search.Import(0, "iron", 1, out _)!;
+
+        var option = Assert.Single(Compute().Options);
+
+        // The stone import leaves no room for the current iron trade, so the order "stone first" charges its loss once.
+        Assert.Contains(iron.Replaces!.Trades, trade => trade.Good == "Iron");
+        Assert.Equal(stone.Gain + iron.Gain, option.ImportAloneGain, 0.01);
+        Assert.Equal(option.Gain, option.ProductionProfit + option.Inputs.Sum(input => input.Import!.Gain) + option.Export.Gain, 0.02);
+    }
+
+    [Fact]
     public void The_routes_of_an_option_are_those_where_the_building_adds_more()
     {
         homeGoods.AddRange([Good("iron", 2.75, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8), Good("stone", 1, 0, 0)]);

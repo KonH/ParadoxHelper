@@ -108,8 +108,16 @@ public sealed record Eu5RouteQuote(
     string CapacityMarket,
     IReadOnlyList<string> Risks);
 
-/// <summary>The route of a quote and the trade capacity that it takes, unrounded.</summary>
-internal sealed record Eu5CapacityUse(int MarketId, (int FromId, int ToId, string Good) Route, double Volume, double Capacity, IReadOnlyList<((int FromId, int ToId, string Good) Trade, double Capacity)> Taken);
+/// <summary>The route of a quote and what it does to the capacity and to current trades, unrounded.</summary>
+/// <param name="Taken">Capacity that current trades give up, by trade.</param>
+/// <param name="PriceEffects">Change in profit of the current trades that keep <c>Left</c> capacity next to this quote.</param>
+internal sealed record Eu5CapacityUse(
+    int MarketId,
+    (int FromId, int ToId, string Good) Route,
+    double Volume,
+    double Capacity,
+    IReadOnlyList<(int Trade, double Capacity)> Taken,
+    IReadOnlyList<(int Trade, double Change, double Left)> PriceEffects);
 
 /// <summary>Finds the best new trades. Formulas, evidence and accuracy: docs/eu5-save-format.md, "Trade".</summary>
 public static class Eu5BestTrades
@@ -182,6 +190,7 @@ public static class Eu5BestTrades
 
     private sealed record Existing(Eu5Trade Trade, Terms Terms, double Profit)
     {
+        public int Id { get; init; }
         public double PerCapacity => Profit / Trade.Assigned;
         public double GivenUp => Math.Max(0, PerCapacity);
     }
@@ -250,6 +259,19 @@ public static class Eu5BestTrades
 
         public void Hold(Eu5CapacityUse use) => calculation.Hold(use);
 
+        /// <summary>
+        /// The gains of quotes held in this order. A quote charges the price effect on current trades that a later quote may take;
+        /// that part is already paid as the profit given up.
+        /// </summary>
+        public static IReadOnlyList<Eu5RouteQuote> Settle(IReadOnlyList<(Eu5RouteQuote Quote, Eu5CapacityUse Use)> held) =>
+            held.Select((item, index) =>
+            {
+                var later = held.Skip(index + 1).SelectMany(other => other.Use.Taken).ToLookup(taken => taken.Trade, taken => taken.Capacity);
+                var charged = Math.Min(0, item.Use.PriceEffects.Sum(effect => effect.Change));
+                var due = Math.Min(0, item.Use.PriceEffects.Sum(effect => effect.Change * Math.Max(0, 1 - later[effect.Trade].Sum() / effect.Left)));
+                return due == charged ? item.Quote : item.Quote with { Gain = Math.Round(item.Quote.Gain - charged + due, 2) + 0d };
+            }).ToArray();
+
         /// <summary>The same route, volume and capacity market again, with the current markets and holds; null when it no longer fits.</summary>
         public Eu5RouteQuote? Repeat(Eu5CapacityUse route, out Eu5CapacityUse? use) => calculation.Repeat(route, out use);
 
@@ -284,7 +306,7 @@ public static class Eu5BestTrades
         private Existing[] existingTrades = null!;
         private HashSet<(int FromId, int ToId, string Good)> traded = null!;
         private readonly Dictionary<int, double> heldCapacity = [];
-        private readonly Dictionary<(int FromId, int ToId, string Good), double> heldTakes = [];
+        private readonly Dictionary<int, double> heldTakes = [];
         private int protectedMarket = -1;
         private IReadOnlyCollection<string> protectedGoods = [];
         private (ILookup<string, Existing> ByGood, Budget[] Budgets)? remaining;
@@ -508,20 +530,25 @@ public static class Eu5BestTrades
             return After(terms, volume).Profit - budget.Cost(capacity) + EffectOnOwnTrades(budget, terms, volume);
         }
 
-        private double EffectOnOwnTrades(Budget budget, Terms terms, double volume)
+        private double EffectOnOwnTrades(Budget budget, Terms terms, double volume) =>
+            // Only harm counts: the price effect is too uncertain to recommend a trade for lifting other trades.
+            Math.Min(0, PriceEffects(budget, terms, volume).Sum(effect => effect.Change));
+
+        /// <summary>For each affected trade, the profit change of the capacity that it keeps.</summary>
+        private IEnumerable<(Existing Trade, double Change, double Left)> PriceEffects(Budget budget, Terms terms, double volume)
         {
             if (terms.Affected.Length == 0)
-                return 0;
+                return [];
             var (buy, sell) = Prices(terms, volume);
             var taken = budget.Taken(volume * terms.CapacityPerUnit).ToDictionary(entry => entry.Trade, entry => entry.Taken, (IEqualityComparer<Existing>)ReferenceEqualityComparer.Instance);
             double Moved(Market market, Stock stock) => market.Data.Id == terms.From.Data.Id ? buy : market.Data.Id == terms.To.Data.Id ? sell : stock.Price;
-            // Only harm counts: the price effect is too uncertain to recommend a trade for lifting other trades.
-            return Math.Min(0, terms.Affected.Sum(trade =>
+            return terms.Affected.Select(trade =>
             {
                 var other = trade.Terms;
                 var kept = 1 - taken.GetValueOrDefault(trade) / trade.Trade.Assigned;
-                return kept * (MoneyOf(other, trade.Trade.Moved, trade.Trade.CapacityUsed, Moved(other.From, other.Source), Moved(other.To, other.Target)).Profit - trade.Profit);
-            }));
+                var change = MoneyOf(other, trade.Trade.Moved, trade.Trade.CapacityUsed, Moved(other.From, other.Source), Moved(other.To, other.Target)).Profit - trade.Profit;
+                return (trade, kept * change, trade.Trade.Assigned * kept);
+            });
         }
 
         private Money After(Terms terms, double volume)
@@ -788,7 +815,8 @@ public static class Eu5BestTrades
                     best = new(good.Name, from.Name, to.Name, open ? "open" : "unverified", doubts, export ? "export" : "import",
                         Round(moved), Round(capacity), Round(gain), Round(After(terms, moved).Profit),
                         Round(source.Price), Round(buy), Round(target.Price), Round(sell), Replaced(taken), budget.Market.Name, Risks(terms));
-                    use = new(budget.Market.Data.Id, (route.FromId, route.ToId, good.Key), moved, capacity, taken.Select(entry => ((entry.Trade.Trade.FromId, entry.Trade.Trade.ToId, entry.Trade.Trade.Good), entry.Taken)).ToArray());
+                    use = new(budget.Market.Data.Id, (route.FromId, route.ToId, good.Key), moved, capacity, taken.Select(entry => (entry.Trade.Id, entry.Taken)).ToArray(),
+                        PriceEffects(budget, terms, moved).Where(effect => effect.Left >= Negligible).Select(effect => (effect.Trade.Id, effect.Change, effect.Left)).ToArray());
                 }
             }
 
@@ -815,7 +843,7 @@ public static class Eu5BestTrades
 
         private Existing? Remaining(Existing trade)
         {
-            var taken = heldTakes.GetValueOrDefault((trade.Trade.FromId, trade.Trade.ToId, trade.Trade.Good));
+            var taken = heldTakes.GetValueOrDefault(trade.Id);
             if (taken <= 0)
                 return trade;
             var kept = 1 - taken / trade.Trade.Assigned;
@@ -833,7 +861,7 @@ public static class Eu5BestTrades
             routesFrom = known.ToLookup(route => route.FromId);
             routesTo = known.ToLookup(route => route.ToId);
             var own = data.Trades.Where(trade => trade.OwnerId == player.Id && markets.ContainsKey(trade.FromId) && markets.ContainsKey(trade.ToId)).ToArray();
-            existingTrades = own.Select(trade => ExistingOf(trade, routes.GetValueOrDefault((trade.FromId, trade.ToId)))).ToArray();
+            existingTrades = own.Select((trade, index) => ExistingOf(trade, routes.GetValueOrDefault((trade.FromId, trade.ToId))) with { Id = index }).ToArray();
             traded = own.Select(trade => (trade.FromId, trade.ToId, trade.Good)).ToHashSet();
         }
 

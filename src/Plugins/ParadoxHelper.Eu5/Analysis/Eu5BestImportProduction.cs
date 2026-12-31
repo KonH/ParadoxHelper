@@ -120,16 +120,16 @@ public static class Eu5BestImportProduction
         for (var part = 1; part < 1 << imports.Count; part++)
         {
             planner.Routes.Reset();
-            var total = 0d;
+            var held = new List<(Eu5RouteQuote, Eu5CapacityUse)>();
             foreach (var import in imports.Where((_, index) => (part & 1 << index) != 0))
             {
                 var quote = planner.Routes.Repeat(import, out var use)
                     ?? throw new InvalidOperationException($"The import of {import.Route.Good} from market {import.Route.FromId} fits the plan but not on its own.");
-                total += quote.Gain;
                 planner.Routes.Hold(use!);
+                held.Add((quote, use!));
             }
 
-            best = Math.Max(best, total);
+            best = Math.Max(best, Eu5BestTrades.Eu5RouteSearch.Settle(held).Sum(quote => quote.Gain));
         }
 
         return best;
@@ -142,30 +142,31 @@ public static class Eu5BestImportProduction
         var missing = needs.Where(need => need.Imported).ToArray();
         planner.Routes.Reset(market, missing.Select(need => need.Good).ToArray());
 
-        Eu5RouteQuote? Take(Eu5RouteQuote? quote, Eu5CapacityUse? use)
+        var held = new List<(Eu5RouteQuote Quote, Eu5CapacityUse Use)>();
+        bool Take(Eu5RouteQuote? quote, Eu5CapacityUse? use)
         {
-            if (use is not null)
-                planner.Routes.Hold(use);
-            return quote;
+            if (quote is null)
+                return false;
+            planner.Routes.Hold(use!);
+            held.Add((quote, use!));
+            return true;
         }
 
-        Eu5RouteQuote? Export() => Take(planner.Routes.Export(market, candidate.Output, candidate.NewOutput, out var use), use);
+        bool Export() => Take(planner.Routes.Export(market, candidate.Output, candidate.NewOutput, out var use), use);
 
-        var export = exportFirst ? Export() : null;
-        if (exportFirst && export is null)
+        if (exportFirst && !Export())
             return null;
-        var imports = new List<Eu5RouteQuote>();
-        var uses = new List<Eu5CapacityUse>();
         foreach (var need in missing)
         {
-            if (Take(planner.Routes.Import(market, need.Good, need.Missing, out var use), use) is not { } import)
+            if (!Take(planner.Routes.Import(market, need.Good, need.Missing, out var use), use))
                 return null;
-            imports.Add(import);
-            uses.Add(use!);
         }
 
-        export ??= Export();
-        return export is null ? null : new(imports, uses, export);
+        if (!exportFirst && !Export())
+            return null;
+        var quotes = Eu5BestTrades.Eu5RouteSearch.Settle(held);
+        var (first, export) = exportFirst ? (1, 0) : (0, missing.Length);
+        return new(quotes.Skip(first).Take(missing.Length).ToArray(), held.Skip(first).Take(missing.Length).Select(item => item.Use).ToArray(), quotes[export]);
     }
 
     private static Eu5ImportProductionOption? Account(Eu5ProductionPlanner planner, Eu5ProductionCandidate candidate, Need[] needs, Routes routes)
