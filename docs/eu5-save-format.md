@@ -365,9 +365,23 @@ One tea route gives about two thirds of these sums. Without it the later gain is
 
 On open employed buildings in the player's markets with `|profit| > 0.05` and `|predicted| > 0.05`, Pisa 1337 had median recorded/predicted 1.005 (202/314 within 10%). Novgorod 1530 had median 1.046 (875/2380 within 10%). Ranking of existing Novgorod player guilds matched the recorded top 8.
 
-**Gain.** The new output must have an export route under the trade rules, and that route must take the new output. Extra production and input demand change the source price before the export is priced. Production uses the same weighted demand as trade, including `export_impact_on_demand` of the market owner. Production revenue uses the source price after production and that export; input cost uses the source price after the extra demand. An upgrade keeps the saved method input share. Gain = that production profit + export gain − current building profit. Export gain can be negative when the route replaces more profitable current trades; the option is kept when the country still gains. The local sale price is not added a second time. A local sale does not qualify. Options are alternatives. The open list keeps the best verified option of each good. An unverified option of the same good is listed separately when it gains more than every open option.
+**Gain.** The new output must have an export route under the trade rules, and that route must take the new output. Extra production and input demand change the source price before the export is priced. Production uses the same weighted demand as trade, including `export_impact_on_demand` of the market owner. Production revenue uses the source price after production and that export; input cost uses the source price after the extra demand. Current trades are valued at the saved prices; what new supply or demand takes from current trades of the same good counts against the export. An upgrade keeps the saved method input share. Gain = that production profit + export gain − current building profit. Export gain can be negative when the route replaces more profitable current trades; the option is kept when the country still gains. The local sale price is not added a second time. A local sale does not qualify. Options are alternatives. The open list keeps the best verified option of each good. An unverified option of the same good is listed separately when it gains more than every open option.
 
 `RealProductionTests` (developer) ranks export production in the latest save of each playthrough.
+
+## Export production from imports
+
+`Eu5BestImportProduction` uses the same buildings, recipes, legality and profit formula as export production on own resources (`Eu5ProductionPlanner`) and the same routes, access rules and capacity as a new trade.
+
+**Imported.** An option belongs here when at least one added input exceeds the own amount of the building's market (see above). Otherwise it belongs to export production on own resources. The missing amount, or the smallest trade of 0.1 capacity when that is more, comes from one new import from one source. A source needs that volume available now. Inputs the building already takes are not imported again.
+
+**Accounting.** The import is a trade: it pays the source price and sells into the building's market. The building buys from that market. So gain = production profit (inputs at the price after the new demand and the import) + import gain (as a trade, selling at that same price) + export gain − current building profit. For the imported amount, the market price cancels between the sale and the purchase, so only the source price and the trade costs matter. An option is left out when the imports alone gain at least as much as the whole plan.
+
+**Capacity.** The imports and the export take capacity from one budget per market: free capacity first, then current trades. A current trade gives up each unit once. A trade that already brings one of the imported inputs to the building's market is not given up. Routes are chosen one after another, once imports first and once the export first, and the better result is kept; a better combination may exist. An option is verified only when the building and every route are.
+
+**Evidence.** Capacity use of current trades that use the capacity of their target market is within 0.01 per unit for 122 of 122 trades of the player on 1530.4.1 and 3 of 3 on the Pisa start save. Trade profit, price and tariff evidence is under [Trade](#trade); building profit is under [Export production](#export-production). Not measured: whether the building gets the imported goods before other demand of the market, and the price response to the whole plan.
+
+`RealProductionTests` (developer) also ranks production on imports.
 
 ## Intentionally omitted
 

@@ -173,7 +173,7 @@ Parameters: none. Export production from goods produced in the country's own mar
 - `options`: up to 8 alternatives, the largest `gain` first, one per good. Each assumes that it is the only change.
 - `action`: `build`, `upgrade` or `changeMethod`. `changeMethod` applies to every level of the existing building.
 - `inputs`: extra own-market goods the change needs, with `ownAvailable` and estimated `playerShare`.
-- `output`: extra goods per month. `export` is the route that takes that output, with the trade tool's capacity, replacement and risk fields. `export.buyPriceNow` is the source price after the new production; `export.buyPriceAfter` is that price after the export.
+- `output`: extra goods per month. `export` is the route that takes that output, with the trade tool's capacity, replacement and risk fields. `export.buyPriceNow` is the source price after the new production; `export.buyPriceAfter` is that price after the export; `sellPriceNow` and `sellPriceAfter` are the prices at the destination.
 - `gain`: production at the prices after the change, plus the export gain, minus the current building. The local sale is not counted twice.
 - `unverifiedOptions`: location rules, methods, caps or export access that are not fully checked. Listed only when better than every open option. A verified option of the same good can still appear in `options`.
 - `model.limits`: own-resource rule, omitted modifiers, omitted construction cost, and that options are alternatives.
@@ -181,6 +181,20 @@ Parameters: none. Export production from goods produced in the country's own mar
 Own means produced in the market where the building stands, after current demand and export commitments. Imports do not count. A local sale does not qualify.
 
 Formulas and evidence: [eu5-save-format.md](eu5-save-format.md#export-production).
+
+## eu5_best_import_production
+
+Parameters: none. Export production where at least one added input has to be imported, ranked by the monthly gain for the whole country. Needs the installed game files. A save without trade paths or buildings returns only `noProduction` and empty lists.
+
+- `noProduction`, `options`, `unverifiedOptions`, `warnings`, `model.limits`: as in `eu5_best_export_production`.
+- `inputs`: every added input with `amount`, `source` (`local`, `imported`, `partlyImported`), `ownAvailable`, estimated `playerShare` and the current `price` in the building's market.
+- `inputs[].import`: the new trade that brings the missing amount, omitted for a local input. It has the fields of `export`; `capacityMarket` names the market whose capacity it takes, `direction` is `export` when that is the source. The volume can be above the missing amount because of the smallest trade.
+- `capacity`: trade capacity of the imports and the export together. A current trade appears in several `replaces` when they share it.
+- `gain` = `productionProfit` + `importGain` + `export.gain`. `importGain` is what the imports earn as trades that sell to the market where the building buys. Options whose imports alone gain as much are left out.
+
+An option whose added inputs are all covered by own production belongs to `eu5_best_export_production` and is not listed. A local sale does not qualify.
+
+Formulas and evidence: [eu5-save-format.md](eu5-save-format.md#export-production-from-imports).
 
 ## eu5_get_recent_events
 

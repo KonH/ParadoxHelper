@@ -1,0 +1,165 @@
+using System.Globalization;
+using ParadoxHelper.Eu5.Install;
+using ParadoxHelper.Eu5.Runtime;
+
+namespace ParadoxHelper.Eu5.Analysis;
+
+/// <summary>Export production that needs a new import, ranked by the monthly gain for the whole country.</summary>
+public sealed record Eu5ImportProductionReport(
+    string? NoProduction,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<Eu5ImportProductionOption> Options,
+    IReadOnlyList<Eu5ImportProductionOption> UnverifiedOptions,
+    Eu5ProductionModel? Model);
+
+/// <param name="Action"><c>build</c>, <c>upgrade</c> or <c>changeMethod</c>.</param>
+/// <param name="Capacity">Trade capacity that the imports and the export take together.</param>
+/// <param name="Gain"><paramref name="ProductionProfit"/> plus <paramref name="ImportGain"/> plus the export gain.</param>
+/// <param name="ImportGain">Gain of the imports as trades: they sell to the market, and the building buys there.</param>
+public sealed record Eu5ImportProductionOption(
+    string Good,
+    string Building,
+    string Location,
+    string Market,
+    string Action,
+    int Levels,
+    string Method,
+    IReadOnlyList<Eu5SuppliedInput> Inputs,
+    double Output,
+    Eu5RouteQuote Export,
+    double Capacity,
+    double Gain,
+    double ProductionProfit,
+    double ImportGain,
+    IReadOnlyList<string> Unverified,
+    IReadOnlyList<string> Risks);
+
+/// <param name="Source"><c>local</c>, <c>imported</c>, or <c>partlyImported</c> when own production covers a part.</param>
+/// <param name="Price">Price in the building's market now.</param>
+/// <param name="Import">The new trade that brings the missing part; null for a local input.</param>
+public sealed record Eu5SuppliedInput(string Good, double Amount, string Source, double OwnAvailable, double? PlayerShare, double Price, Eu5RouteQuote? Import);
+
+/// <summary>Finds export production on imported inputs. Formulas and evidence: docs/eu5-save-format.md, "Export production from imports".</summary>
+public static class Eu5BestImportProduction
+{
+    private const double Tiny = 1e-6;
+
+    private static readonly string[] Limits =
+    [
+        "Gain is for the whole country. The split between treasury and estates is not predicted.",
+        "Imported means that at least one added input is not covered by goods produced in the building's market after current demand. The missing part comes from a new import. Options with all inputs covered belong to production on own resources.",
+        "An import brings the missing amount, or the smallest trade when that is more. The building buys from the market, so other demand may take imported goods first.",
+        "Routes are picked one after another from the same trade capacity, so a better combination may exist.",
+        "The profit formula uses employment, market access, market prices and 1% production efficiency per building level. Other production-efficiency modifiers are left out, so the gain is an estimate.",
+        "Prices after the change assume that nothing else in the markets changes. In real saves prices moved far less.",
+        "The player share of a shared market is reconstructed from owned locations and is an estimate.",
+        "Construction gold cost and payback are not shown: the gold spent in saves is not a fixed multiple of the base price.",
+        "Each option is an alternative: options that share inputs, workers or trade capacity lower each other's gain.",
+        "A local sale does not qualify. The new output needs an export route under the same rules as a new trade."
+    ];
+
+    private sealed record Routes(IReadOnlyList<Eu5RouteQuote> Imports, Eu5RouteQuote Export);
+
+    private sealed record Need(string Good, double Amount, double Own)
+    {
+        public double Missing => Amount - Own;
+        public bool Imported => Missing > Tiny;
+    }
+
+    /// <exception cref="Eu5InstallException">The installed game is missing or does not match the save.</exception>
+    public static Eu5ImportProductionReport Compute(Eu5SaveWorld loaded, Eu5GameFiles files)
+    {
+        if (Eu5ProductionPlanner.Open(loaded, files, out var missing) is not { } planner)
+            return new(missing, [], [], [], null);
+        var cache = new Dictionary<string, Routes[]>(StringComparer.Ordinal);
+        var options = planner.Candidates().Select(candidate => Evaluate(planner, candidate, cache)).OfType<Eu5ImportProductionOption>().ToArray();
+        var (open, doubtful) = Eu5ProductionPlanner.Rank(options, option => option.Good, option => option.Gain, Verified);
+        planner.Routes.Reset();
+        var none = open.Length + doubtful.Length > 0 ? null
+            : !planner.OwnsLocations ? "The country owns no location in a market."
+            : !planner.Routes.HasCapacity ? "The country has no trade capacity that a new trade can use, so it cannot import inputs."
+            : "No legal building gains from inputs that a new import can bring and has an export route for its output.";
+        return new(none, planner.Warnings(), open, doubtful, new(Limits));
+    }
+
+    private static bool Verified(Eu5ImportProductionOption option) => option.Unverified.Count == 0 && option.Export.Access == "open"
+        && option.Inputs.All(input => input.Import is null || input.Import.Access == "open");
+
+    private static Eu5ImportProductionOption? Evaluate(Eu5ProductionPlanner planner, Eu5ProductionCandidate candidate, Dictionary<string, Routes[]> cache)
+    {
+        var market = candidate.Location.MarketId;
+        var needs = candidate.Extra.Where(pair => pair.Value > Tiny).OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new Need(pair.Key, pair.Value, planner.OwnAvailable(market, pair.Key))).ToArray();
+        if (!needs.Any(need => need.Imported))
+            return null;
+
+        // Locations of one market often need the same routes.
+        var key = string.Create(CultureInfo.InvariantCulture,
+            $"{market}|{candidate.Output}|{candidate.NewOutput:R}|{candidate.DroppedGood}|{candidate.DroppedOutput:R}|{string.Join(';', candidate.Extra.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.Key}={pair.Value:R}")))}");
+        if (!cache.TryGetValue(key, out var choices))
+        {
+            planner.Routes.ReplaceMarket(planner.Adjust(candidate));
+            cache[key] = choices = new[] { Choose(planner, candidate, needs, exportFirst: false), Choose(planner, candidate, needs, exportFirst: true) }
+                .OfType<Routes>().ToArray();
+            planner.Routes.ReplaceMarket(planner.Market(market));
+        }
+
+        return choices.Select(routes => Account(planner, candidate, needs, routes)).OfType<Eu5ImportProductionOption>()
+            .OrderByDescending(Verified).ThenByDescending(option => option.Gain).FirstOrDefault();
+    }
+
+    /// <summary>One import per missing input and one export that fit the trade capacity together; null when they do not.</summary>
+    private static Routes? Choose(Eu5ProductionPlanner planner, Eu5ProductionCandidate candidate, Need[] needs, bool exportFirst)
+    {
+        var market = candidate.Location.MarketId;
+        var missing = needs.Where(need => need.Imported).ToArray();
+        planner.Routes.Reset(market, missing.Select(need => need.Good).ToArray());
+
+        Eu5RouteQuote? Take(Eu5RouteQuote? quote, Eu5CapacityUse? use)
+        {
+            if (use is not null)
+                planner.Routes.Hold(use);
+            return quote;
+        }
+
+        Eu5RouteQuote? Export() => Take(planner.Routes.Export(market, candidate.Output, candidate.NewOutput, out var use), use);
+
+        var export = exportFirst ? Export() : null;
+        if (exportFirst && export is null)
+            return null;
+        var imports = new List<Eu5RouteQuote>();
+        foreach (var need in missing)
+        {
+            if (Take(planner.Routes.Import(market, need.Good, need.Missing, out var use), use) is not { } import)
+                return null;
+            imports.Add(import);
+        }
+
+        export ??= Export();
+        return export is null ? null : new(imports, export);
+    }
+
+    private static Eu5ImportProductionOption? Account(Eu5ProductionPlanner planner, Eu5ProductionCandidate candidate, Need[] needs, Routes routes)
+    {
+        var market = candidate.Location.MarketId;
+        var imports = needs.Where(need => need.Imported).Zip(routes.Imports).ToDictionary(pair => pair.First.Good, pair => pair.Second);
+        var cost = candidate.Inputs.Sum(pair => pair.Value * (imports.TryGetValue(pair.Key, out var import) ? import.SellPriceAfter
+            : candidate.Extra.GetValueOrDefault(pair.Key) > Tiny ? planner.PriceAfterDemand(market, pair.Key, candidate.Extra[pair.Key])
+            : planner.Price(market, pair.Key)));
+        var profit = candidate.TotalOutput * routes.Export.BuyPriceAfter - cost - planner.ProfitNow(candidate);
+        var importGain = routes.Imports.Sum(import => import.Gain);
+        var gain = profit + importGain + routes.Export.Gain;
+        // The building must add something to imports that already gain as plain trades.
+        if (gain <= 0 || gain - Math.Max(0, importGain) <= 0)
+            return null;
+
+        var inputs = needs.Select(need => new Eu5SuppliedInput(planner.Name(need.Good), Eu5ProductionPlanner.Round(need.Amount),
+            !need.Imported ? "local" : need.Own > Tiny ? "partlyImported" : "imported", Eu5ProductionPlanner.Round(need.Own), planner.PlayerShare(market, need.Good),
+            Eu5ProductionPlanner.Round(planner.Price(market, need.Good)), imports.GetValueOrDefault(need.Good))).ToArray();
+        var quotes = routes.Imports.Append(routes.Export).ToArray();
+        return new(planner.Name(candidate.Output), candidate.Building.Key, candidate.Site, planner.MarketName(market), candidate.Action, candidate.Levels, candidate.Method, inputs,
+            Eu5ProductionPlanner.Round(candidate.NewOutput), routes.Export, Eu5ProductionPlanner.Round(quotes.Sum(quote => quote.Capacity)), Eu5ProductionPlanner.Round(gain),
+            Eu5ProductionPlanner.Round(profit), Eu5ProductionPlanner.Round(importGain), candidate.Unverified,
+            [.. quotes.SelectMany(quote => quote.Risks).Distinct(), .. quotes.All(quote => quote.Replaces is null) ? [] : new[] { "The new trades replace current trades." }]);
+    }
+}

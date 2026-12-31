@@ -44,7 +44,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
             Assert.Equal("paradox-helper", client.ServerInfo!.Name);
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            Assert.Equal(16, tools.Count);
+            Assert.Equal(17, tools.Count);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
             using var serverJson = Parse(server);
@@ -165,6 +165,21 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.Equal(6, trade.GetProperty("gain").GetDouble(), 0.05);
             Assert.Contains("no location in a market", (await Call("eu5_best_export_production")).GetProperty("data").GetProperty("noProduction").GetString());
             File.Delete(Path.Combine(saves, "trade.eu5"));
+
+            var imports = greatPower.Replace("diplomacy_manager={", "current_age=age_1 start_date=1337.4.1 terra_incognita={ countries={ 1={ 0 40 } } }\n"
+                + "market_manager={ database={ 0={ center=3 merchant={ country=1 capacity=10 used=0 } goods={ iron={ price=2 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } tools={ price=2 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } } } "
+                + "1={ center=6 goods={ tools={ price=6 supplied={ Production=100000 } demanded={ Pops=100000 } possible=0 allowed_export_amount=0 } } } 2={ center=14 goods={ iron={ price=1.5 supplied={ Production=100000 } demanded={ Pops=100000 } possible=100 allowed_export_amount=100 } } } } }\n"
+                + "trade_path_manager={ database={ } market_pair_costs={ { from=0 to=1 } { from=2 to=0 } } }\ndiplomacy_manager={")
+                .Replace("country_type=location", "country_type=location researched_advances={ tools_advance=yes }");
+            imports = new Regex(@"(\s3=\{\s+owner=1\s)").Replace(imports, "$1 market=0 rank=town market_access=1 population={ pop_stats={ burghers={ unemployed=1 population_ratio=1 } } }\n", 1);
+            AddSave("imports.eu5", imports, 8);
+            var production = (await Call("eu5_best_import_production")).GetProperty("data");
+            var option = Assert.Single(production.GetProperty("options").EnumerateArray());
+            Assert.Equal(("Tools", "tools_guild", "build"), (option.GetProperty("good").GetString(), option.GetProperty("building").GetString(), option.GetProperty("action").GetString()));
+            var input = Assert.Single(option.GetProperty("inputs").EnumerateArray());
+            Assert.Equal(("imported", 1d), (input.GetProperty("source").GetString(), input.GetProperty("import").GetProperty("volume").GetDouble()));
+            Assert.Equal("open", option.GetProperty("export").GetProperty("access").GetString());
+            File.Delete(Path.Combine(saves, "imports.eu5"));
 
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));
             Assert.Equal(2, unavailable.GetProperty("player").GetProperty("points").GetInt32());
