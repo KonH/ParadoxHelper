@@ -78,6 +78,19 @@ public sealed class Eu5BestImportProductionTests : ProductionSaveTests
     }
 
     [Fact]
+    public void A_local_sale_without_an_export_route_does_not_qualify()
+    {
+        Markets();
+        homeGoods[1] = Good("tools", 6, 0, 0);
+        route = false;
+
+        var report = Compute();
+
+        Assert.Empty(report.Options);
+        Assert.Empty(report.UnverifiedOptions);
+    }
+
+    [Fact]
     public void Without_trade_capacity_the_reason_says_so()
     {
         Markets();
