@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit.Abstractions;
@@ -24,6 +23,11 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(data, "settings.json"),
                 JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = Path.Combine(root, "nothing") } } }));
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Eu5Fixtures", "Saves", "reference.eu5"), Path.Combine(saves, "reference.eu5"));
+            var userPlugin = Path.Combine(data, "plugins", "test-game");
+            Directory.CreateDirectory(userPlugin);
+            foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Payload", "Game")))
+                File.Copy(file, Path.Combine(userPlugin, Path.GetFileName(file)));
+            File.WriteAllText(Path.Combine(userPlugin, "plugin.json"), "{\"id\":\"test-game\",\"coreAssemblies\":[\"GamePlugin.dll\"],\"uiAssemblies\":[]}");
             var (command, arguments) = ReadServerConfig(repository);
             var environment = new Dictionary<string, string?>
             {
@@ -42,10 +46,13 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             Assert.Contains(tools, tool => tool.Name == "eu5_get_country_overview");
-            // Both agents pre-approve exactly the shipped tools, by name.
-            var shipped = tools.Select(tool => tool.Name).Order().ToArray();
-            Assert.Equal(shipped, ClaudeApprovedTools(repository).Order());
-            Assert.Equal(shipped, CodexApprovedTools(repository).Order());
+            // The committed configs approve every tool of this server, so a plugin of the user must not get into it.
+            var status = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
+            using (var json = JsonDocument.Parse(string.Join("", status.Content.OfType<TextContentBlock>().Select(block => block.Text))))
+            {
+                Assert.Equal(["eu5"], json.RootElement.GetProperty("loadedPlugins").EnumerateArray().Select(plugin => plugin.GetProperty("id").GetString()));
+                Assert.Equal(0, json.RootElement.GetProperty("failedPlugins").GetArrayLength());
+            }
             var overview = await client.CallToolAsync("eu5_get_country_overview", cancellationToken: timeout.Token);
             var text = string.Join("", overview.Content.OfType<TextContentBlock>().Select(block => block.Text));
             Assert.False(overview.IsError == true, text);
@@ -132,19 +139,6 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             .Single(line => line.StartsWith("startup_timeout_sec = ", StringComparison.Ordinal)).Split('=')[1]));
         return claude < codex ? claude : codex;
     }
-
-    private static IEnumerable<string> ClaudeApprovedTools(string repository)
-    {
-        using var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, ".claude", "settings.json")));
-        return settings.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray()
-            .Select(rule => Regex.Match(rule.GetString()!, "^mcp__paradox-helper__(\\w+)$").Groups[1].Value)
-            .ToArray();
-    }
-
-    private static IEnumerable<string> CodexApprovedTools(string repository) =>
-        Regex.Matches(File.ReadAllText(Path.Combine(repository, ".codex", "config.toml")),
-                "^\\[mcp_servers\\.paradox-helper\\.tools\\.(\\w+)\\]\\r?\\napproval_mode = \"approve\"", RegexOptions.Multiline)
-            .Select(match => match.Groups[1].Value);
 
     /// <summary>What a clone has, without any build output, plus rakaly so that the test needs no download.</summary>
     private static string CopyRepository(string root)

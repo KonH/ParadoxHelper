@@ -1,25 +1,7 @@
 {
   "enabledMcpjsonServers": ["paradox-helper"],
   "permissions": {
-    "allow": [
-      "mcp__paradox-helper__get_server_status",
-      "mcp__paradox-helper__eu5_get_status",
-      "mcp__paradox-helper__eu5_get_country_overview",
-      "mcp__paradox-helper__eu5_get_finances",
-      "mcp__paradox-helper__eu5_get_military",
-      "mcp__paradox-helper__eu5_get_diplomacy",
-      "mcp__paradox-helper__eu5_get_wars",
-      "mcp__paradox-helper__eu5_get_estates",
-      "mcp__paradox-helper__eu5_get_market",
-      "mcp__paradox-helper__eu5_great_power_gap",
-      "mcp__paradox-helper__eu5_weakest_enemies",
-      "mcp__paradox-helper__eu5_best_trades",
-      "mcp__paradox-helper__eu5_best_export_production",
-      "mcp__paradox-helper__eu5_best_import_production",
-      "mcp__paradox-helper__eu5_get_recent_events",
-      "mcp__paradox-helper__eu5_find_country",
-      "mcp__paradox-helper__eu5_compare_saves"
-    ]
+    "allow": ["mcp__paradox-helper"]
   },
   "env": {
     "MCP_TIMEOUT": "600000"

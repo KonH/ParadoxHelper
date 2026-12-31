@@ -112,7 +112,7 @@ try {
     }
 
     # No redirection: the server talks to the agent through the inherited stdin and stdout.
-    $server = New-Object System.Diagnostics.ProcessStartInfo 'dotnet', "`"$folder\ParadoxHelper.Mcp.dll`""
+    $server = New-Object System.Diagnostics.ProcessStartInfo 'dotnet', "`"$folder\ParadoxHelper.Mcp.dll`" --shipped-plugins-only"
     $server.UseShellExecute = $false
     $process = [System.Diagnostics.Process]::Start($server)
     $process.WaitForExit()

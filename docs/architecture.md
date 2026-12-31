@@ -80,7 +80,7 @@ World-wide data for such analysis (`Eu5World`: owners and tax of every location,
 
 Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
 
-Agents started in the repository root run `tools/mcp.ps1` (`.mcp.json`, `.codex/config.toml`; keep the command the same in both). It builds the server and the EU5 plugin with their own `--artifacts-path`, then runs a copy in `artifacts/mcp/run/<content hash>/`, so neither a normal build nor the next start touches the files of a running server. The committed configs raise the startup timeout to 600 s for a cold restore and pre-approve the server and each shipped tool by name (tools of user plugins still prompt). An integration test keeps both lists equal to the server's tools; only tools that read may be listed.
+Agents started in the repository root run `tools/mcp.ps1` (`.mcp.json`, `.codex/config.toml`; keep the command the same in both). It builds the server and the EU5 plugin with their own `--artifacts-path`, then runs a copy in `artifacts/mcp/run/<content hash>/`, so neither a normal build nor the next start touches the files of a running server. The committed configs raise the startup timeout to 600 s for a cold restore and pre-approve the server with all its tools, so the launcher passes `--shipped-plugins-only` (user plugins are not loaded) and a shipped tool that writes must not be added without revisiting the approval.
 
 ## Agent integration
 

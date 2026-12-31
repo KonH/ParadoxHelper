@@ -32,7 +32,7 @@ The dashboard works offline. When you use the agent chat, your messages and the 
 Claude Code and Codex started in the repository root get the `paradox-helper` MCP server from the committed `.mcp.json`, `.claude/settings.json` and `.codex/config.toml`. Windows only.
 
 - Prerequisites: the .NET 10 SDK, and internet on the first start (NuGet packages; rakaly from GitHub through `tools/fetch-rakaly.ps1`, which checks its pinned SHA256).
-- The only step left to you is trusting the folder: each agent asks once. The server and its shipped tools, which only read, are then allowed without further prompts; tools of your own plugins still ask. Codex on a new machine also asks once to set up its Windows sandbox.
+- The only step left to you is trusting the folder: each agent asks once. The server and its tools, which only read, are then allowed without further prompts. For that reason it loads only the plugins of the repository, not those in your plugins folder. Codex on a new machine also asks once to set up its Windows sandbox.
 - `tools/mcp.ps1` builds the working tree into `artifacts/mcp/` on every start, apart from the normal `bin/` and `obj/`. The first build can take a minute: Claude Code does not hold your first message for it, so check `/mcp` if the tools are missing.
 - Inside the clone this server replaces a `paradox-helper` installed from Settings.
 
