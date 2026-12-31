@@ -3,75 +3,114 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ParadoxHelper</title>
+  <title>ParadoxHelper: desktop companion for Europa Universalis V</title>
+  <meta name="description" content="A Windows app that reads your Europa Universalis V saves, shows country and goal progress, and lets Claude Code or Codex advise you.">
   <style>
     :root { color-scheme: dark; --bg: #12141a; --fg: #e8eaef; --muted: #9aa3b2; --accent: #d4a017; --card: #1c2028; }
     body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
-    header, main, footer { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+    header, main, footer { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
     header { padding-top: 2.5rem; }
     h1 { font-size: 1.8rem; margin: 0 0 0.35rem; }
-    h2 { font-size: 1.2rem; margin: 2rem 0 0.6rem; }
-    p, li { color: var(--fg); }
+    h2 { font-size: 1.2rem; margin: 0 0 0.6rem; }
     .lede { color: var(--muted); margin-top: 0; }
     nav { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 1.25rem 0 0; }
-    nav a, main a { color: var(--accent); }
+    a { color: var(--accent); }
     section { background: var(--card); border-radius: 0.5rem; padding: 1rem 1.15rem; margin-top: 1rem; }
-    code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 0.92em; overflow-wrap: anywhere; }
+    .button { display: inline-block; background: var(--accent); color: var(--bg); padding: 0.55rem 1rem; border-radius: 0.35rem; font-weight: 600; text-decoration: none; }
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; align-items: start; }
+    figure { margin: 0; }
+    figure img { display: block; width: 100%; height: auto; border-radius: 0.35rem; }
+    figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.35rem; }
     footer { color: var(--muted); font-size: 0.9rem; }
   </style>
 </head>
 <body>
   <header>
     <h1>ParadoxHelper</h1>
-    <p class="lede">A Windows desktop assistant for Paradox strategy games. Europa Universalis V first: it reads your saves, logs and installed game files, shows country and goal progress, and lets an AI advisor use game-aware tools. It never writes into the game or your save folder.</p>
+    <p class="lede">A Windows desktop companion for Paradox strategy games, Europa Universalis V first. It reads your saves and game logs, shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you. It never writes into the game or your save folder, needs no debug mode, and achievements stay enabled.</p>
+    <p><a class="button" href="https://github.com/KonH/ParadoxHelper/releases/latest/download/ParadoxHelper-win-x64.zip">Download for Windows x64</a></p>
     <nav>
+      <a href="#features">Features</a>
+      <a href="#chat">Agent chat</a>
       <a href="#setup">Setup</a>
       <a href="#reads">What it reads</a>
-      <a href="#overlay">Overlay</a>
-      <a href="#download">Download</a>
+      <a href="#mcp">Your own agent</a>
+      <a href="https://github.com/KonH/ParadoxHelper">Source</a>
     </nav>
   </header>
   <main>
+    <figure>
+      <a href="images/key-metrics.png"><img src="images/key-metrics.png" width="1632" height="1311" alt="Dashboard with the key metrics of a Novgorod campaign"></a>
+    </figure>
+    <section id="features">
+      <h2>Features</h2>
+      <ul>
+        <li><strong>Dashboard:</strong> treasury and balance, debt, stability, population, levies, army, manpower, war exhaustion, estates, wars, diplomacy and the age of the data.</li>
+        <li><strong>Goals:</strong> checklists with tips: get out of debt, prepare for war, stabilize estates, expand, secure diplomacy. <a href="https://github.com/KonH/ParadoxHelper/blob/main/docs/eu5-extensions.md">Extensions</a> add your own goals.</li>
+        <li><strong>Health:</strong> warnings about weak spots, ordered by severity.</li>
+        <li><strong>Save diff and events:</strong> what changed between two saves, and world events from the current game log.</li>
+        <li><strong>Overlay:</strong> an optional click-through panel over the game with the current goal, alerts and data age.</li>
+      </ul>
+      <div class="shots">
+        <figure>
+          <a href="images/goals-prepare-for-war.png"><img src="images/goals-prepare-for-war.png" width="1632" height="991" loading="lazy" alt="Prepare for war checklist with two passed checks and one failed"></a>
+          <figcaption>Goals: prepare for war</figcaption>
+        </figure>
+        <figure>
+          <a href="images/quick-prompts.png"><img src="images/quick-prompts.png" width="1632" height="1191" loading="lazy" alt="List of quick prompts"></a>
+          <figcaption>Quick prompts</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="chat">
+      <h2>Agent chat</h2>
+      <p>Ask Claude Code or Codex about your campaign, or start from a quick prompt: economy, war readiness, estates, expansion, diplomacy, save comparison, becoming a great power, the weakest enemy, the best trade and export production. The agent reads your save through game-aware tools and states which save it used and how old it is. Choose the model, effort and answer language, and run several sessions side by side.</p>
+      <div class="shots">
+        <figure>
+          <a href="images/chat-economy-claude-en.png"><img src="images/chat-economy-claude-en.png" width="1632" height="2151" loading="lazy" alt="Claude answering the economy quick prompt, with tool calls, a table and a partial answer"></a>
+          <figcaption>Review my economy: Claude, English, still answering</figcaption>
+        </figure>
+        <figure>
+          <a href="images/chat-expansion-codex-de.png"><img src="images/chat-expansion-codex-de.png" width="1632" height="1691" loading="lazy" alt="Codex answer to the expansion quick prompt in German"></a>
+          <figcaption>Expansion advice: Codex, German</figcaption>
+        </figure>
+        <figure>
+          <a href="images/chat-unite-france-claude-fr.png"><img src="images/chat-unite-france-claude-fr.png" width="1632" height="2151" loading="lazy" alt="Claude answer about uniting France in French, with a plan chart"></a>
+          <figcaption>"How to unite France?": Claude, French</figcaption>
+        </figure>
+      </div>
+    </section>
     <section id="setup">
       <h2>Setup</h2>
       <ol>
-        <li>Install Europa Universalis V and play until you have at least one save (autosave or manual).</li>
-        <li>Download the Windows zip from this page when a release is published, extract it, and run <code>ParadoxHelper.exe</code>.</li>
-        <li>Optional advisor: install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> or <a href="https://learn.chatgpt.com/docs/codex/cli">Codex</a> and sign in with your existing subscription. ParadoxHelper talks to it locally; it does not collect your login.</li>
-        <li>In EU5, prefer windowed or borderless display if you want the overlay. Exclusive fullscreen hides it.</li>
-        <li>Turn on autosaves in the game if you want the dashboard to refresh without making a manual save.</li>
+        <li>Play Europa Universalis V until you have at least one save. Turn on autosaves to keep the data fresh.</li>
+        <li>Download <a href="https://github.com/KonH/ParadoxHelper/releases/latest">the latest release</a>, extract the zip and run <code>ParadoxHelper.exe</code>. .NET is not required. The build is not code-signed, so Windows may ask you to confirm the first start.</li>
+        <li>For the agent chat, install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a> and sign in. ParadoxHelper starts it locally and does not collect your login.</li>
+        <li>For the overlay, enable it in Settings and use windowed or borderless mode. <code>Ctrl+Shift+O</code> shows or hides it, <code>Ctrl+Shift+I</code> switches between click-through and interactive.</li>
       </ol>
     </section>
     <section id="reads">
-      <h2>What the app reads</h2>
+      <h2>What it reads and sends</h2>
       <p>Files of the game, never changed:</p>
       <ul>
-        <li>Saves under <code>Documents\Paradox Interactive\Europa Universalis V\save games</code> (<code>*.eu5</code>). Binary and ironman saves are decoded with bundled <a href="https://github.com/rakaly/cli">rakaly</a> (MIT).</li>
-        <li><code>logs\game.log</code> for the global event feed (wars, colonization, and similar).</li>
-        <li><code>logs\debug.log</code> for whether you are in the menu, loading, or in game.</li>
-        <li>Data files of the installed game, for advice that needs its map and rules. The Steam install is found automatically; set another folder in Settings.</li>
+        <li>Saves under <code>Documents\Paradox Interactive\Europa Universalis V\save games</code>. Binary and ironman saves are decoded with the bundled <a href="https://github.com/rakaly/cli">rakaly</a> (MIT).</li>
+        <li><code>logs\game.log</code> for world events and <code>logs\debug.log</code> for whether the game is running a campaign.</li>
+        <li>Data files of the installed game, for advice that needs its map and rules. The Steam install is found automatically.</li>
       </ul>
-      <p>Data is only as fresh as your last autosave or manual save. The UI shows that age. Cache, plugins, and ParadoxHelper diagnostic logs live under <code>%LOCALAPPDATA%\ParadoxHelper</code>, not in the game directories. Diagnostic logs are in <code>%LOCALAPPDATA%\ParadoxHelper\logs\</code> (<code>paradoxhelper.log</code> plus rotated copies). Set <code>PARADOX_HELPER_DATA_DIR</code> to move that data folder. These files are not EU5 <code>game.log</code> or <code>debug.log</code>.</p>
+      <p>Data is only as fresh as your last save. The dashboard works offline. When you use the agent chat, your messages and the campaign data the agent asks for go to that agent's provider, under your own account. Settings, cache, plugins and diagnostic logs live in <code>%LOCALAPPDATA%\ParadoxHelper</code>.</p>
     </section>
-    <section id="overlay">
-      <h2>Overlay notes</h2>
-      <p>The overlay is a separate topmost window. It does not inject into EU5 and does not use the Steam overlay. Enable it in ParadoxHelper settings (off by default).</p>
+    <section id="mcp">
+      <h2>Use it in your own agent</h2>
+      <p>The game tools are an MCP server, <code>paradox-helper</code> (<a href="https://github.com/KonH/ParadoxHelper/blob/main/docs/mcp-tools.md">tool reference</a>).</p>
       <ul>
-        <li>Shown while <code>eu5.exe</code> is in the foreground (or while you are clicking the overlay in interactive mode).</li>
-        <li>Default hotkeys: <code>Ctrl+Shift+O</code> toggles visibility, <code>Ctrl+Shift+I</code> toggles click-through vs interactive.</li>
-        <li>Passive mode lets clicks pass through to the game. Interactive mode lets you use the panel.</li>
-        <li>v1 shows the selected goal checklist, top health alerts, and data age. There is no chat in the overlay.</li>
-        <li>Use windowed or borderless mode in EU5. Exclusive fullscreen will not show the overlay.</li>
+        <li><strong>From the app:</strong> <em>Settings &gt; Install in Claude Code</em> or <em>Install in Codex</em> adds the server and the advisor skills.</li>
+        <li><strong>From a clone:</strong> Claude Code or Codex started in the repository root gets the server after you trust the folder. Needs Windows and the .NET 10 SDK. This server does not load plugins from your plugins folder. See the <a href="https://github.com/KonH/ParadoxHelper#mcp-server-from-a-clone">details</a>.</li>
       </ul>
-    </section>
-    <section id="download">
-      <h2>Download</h2>
-      <p>Windows x64 zip is not published yet. When a release is ready, the self-contained package will be linked here. It includes <code>ParadoxHelper.exe</code>, the MCP server, the EU5, Claude and Codex plugins, bundled rakaly, and advisor skills.</p>
-      <p>Source: <a href="https://github.com/KonH/ParadoxHelper">github.com/KonH/ParadoxHelper</a>. License: MIT.</p>
     </section>
   </main>
   <footer>
-    ParadoxHelper is unofficial and is not affiliated with Paradox Interactive.
+    MIT license. ParadoxHelper is unofficial and is not affiliated with Paradox Interactive.
   </footer>
 </body>
 </html>
