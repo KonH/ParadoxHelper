@@ -46,7 +46,7 @@ Changes are saved as you make them.
 
 ## What it reads and sends
 
-ParadoxHelper only reads saves, logs and, for some advice, the data files of the installed game (for example, which locations form an area). It never writes to the game or save folders, never touches the game's memory and never sends it input. Ironman and binary saves are decoded locally with the bundled rakaly.
+ParadoxHelper only reads saves, logs and, for levy estimates and some advice, the data files of the installed game (for example, which locations form an area). It never writes to the game or save folders, never touches the game's memory and never sends it input. Ironman and binary saves are decoded locally with the bundled rakaly.
 
 The dashboard works offline. When you use the agent chat, your messages and the campaign data the agent asks for go to that agent's provider, under your own account.
 

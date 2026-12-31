@@ -43,7 +43,7 @@ Requires the .NET 10 SDK. Copy the sample folder, then build it against the fold
 dotnet build Eu5WarChest.csproj -c Release -p:ParadoxHelperDir="C:\Apps\ParadoxHelper" -o "$env:LOCALAPPDATA\ParadoxHelper\plugins\eu5-war-chest"
 ```
 
-With `PARADOX_HELPER_DATA_DIR` set, use `<that folder>\plugins\`. Restart the app; restart the agent too if it uses the installed MCP server. To remove an extension, delete its folder. A selected goal of a removed extension is reported and the choice stays stored until you pick another goal.
+With `PARADOX_HELPER_DATA_DIR` set, use `<that folder>\plugins\`. Restart the app; restart the agent too if it uses the installed MCP server. Codex passes only a filtered environment to that server, so a `codex` session outside the app does not see `PARADOX_HELPER_DATA_DIR`. To remove an extension, delete its folder. A selected goal of a removed extension is reported and the choice stays stored until you pick another goal.
 
 Inside this repository `dotnet build` needs no property: the sample references the EU5 project.
 
