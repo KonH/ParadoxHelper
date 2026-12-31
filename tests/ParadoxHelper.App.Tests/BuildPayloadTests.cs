@@ -214,6 +214,7 @@ public sealed class BuildPayloadTests : IDisposable
         var build = await RunAsync(copy, "dotnet", "build", Path.Combine(copy, "Eu5WarChest.csproj"), "-c", "Release",
             $"-p:ParadoxHelperDir={app}", "-o", plugin, "--nologo", "-v", "quiet");
         Assert.True(build.ExitCode == 0, build.Log);
+        Assert.DoesNotContain("warning ", build.Log);
         Assert.DoesNotContain(FilesUnder(plugin), path => path.StartsWith("ParadoxHelper.", StringComparison.Ordinal));
         return Path.Combine(plugin, "Eu5WarChest.dll");
     }

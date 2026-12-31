@@ -8,6 +8,11 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
 
+  <!-- The app folder also holds newer copies of some framework libraries; the extension gets them from the app at run time. -->
+  <PropertyGroup Condition="'$(ParadoxHelperDir)' != ''">
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
   <!-- In the repository: reference the project. The app provides its assemblies, so none is copied. -->
   <ItemGroup Condition="'$(ParadoxHelperDir)' == ''">
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" Private="false" ExcludeAssets="runtime" />
