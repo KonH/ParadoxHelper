@@ -134,7 +134,7 @@ public sealed class Eu5ProductionRules
             buildings[pair.Key!] = new(
                 pair.Key!,
                 Scalar(pair.Value, "pop_type") ?? "",
-                Number(Scalar(pair.Value, "employment_size"), numbers, pair.Key + " employment_size"),
+                Required(Scalar(pair.Value, "employment_size"), numbers, pair.Key + " employment_size"),
                 Scalar(pair.Value, "max_levels"),
                 ranks,
                 slots,
@@ -394,7 +394,9 @@ public sealed class Eu5ProductionRules
         foreach (var pair in node.Pairs)
             if (pair.Key is { } name && goods.Contains(name))
                 inputs[name] = Number(pair.Value.Kind == ClausewitzNodeKind.Scalar ? pair.Value.Scalar : null, numbers, key + " " + name);
-        return new(key, Scalar(node, "produced"), Number(Scalar(node, "output"), numbers, key + " output"), inputs, Node(node, "potential"), Node(node, "allow"), []);
+        var produced = Scalar(node, "produced");
+        var output = produced is null ? Number(Scalar(node, "output"), numbers, key + " output") : Required(Scalar(node, "output"), numbers, key + " output");
+        return new(key, produced, output, inputs, Node(node, "potential"), Node(node, "allow"), []);
     }
 
     private static List<ClausewitzPair> ReadFolder(Eu5Install install, string folder) =>
@@ -439,6 +441,9 @@ public sealed class Eu5ProductionRules
     private static double Number(string? text, Dictionary<string, double> numbers, string what) =>
         text is null ? 0 : TryNumber(text, numbers, out var value) ? value
             : throw new Eu5InstallException($"The installed game has an unknown number '{text}' for {what}.");
+
+    private static double Required(string? text, Dictionary<string, double> numbers, string what) =>
+        text is null ? throw new Eu5InstallException($"The installed game is missing {what}.") : Number(text, numbers, what);
 
     private static bool TryNumber(string text, Dictionary<string, double> numbers, out double value)
     {

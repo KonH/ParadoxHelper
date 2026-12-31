@@ -173,9 +173,9 @@ Parameters: none. Export production from goods produced in the country's own mar
 - `options`: up to 8 alternatives, the largest `gain` first, one per good. Each assumes that it is the only change.
 - `action`: `build`, `upgrade` or `changeMethod`. `changeMethod` applies to every level of the existing building.
 - `inputs`: extra own-market goods the change needs, with `ownAvailable` and estimated `playerShare`.
-- `output`: extra goods per month. `export` is the route that takes that output, with the trade tool's capacity, replacement and risk fields.
+- `output`: extra goods per month. `export` is the route that takes that output, with the trade tool's capacity, replacement and risk fields. `export.buyPriceNow` is the source price after the new production; `export.buyPriceAfter` is that price after the export.
 - `gain`: production at the prices after the change, plus the export gain, minus the current building. The local sale is not counted twice.
-- `unverifiedOptions`: location rules, methods, caps or export access that are not fully checked.
+- `unverifiedOptions`: location rules, methods, caps or export access that are not fully checked. Listed only when better than every open option. A verified option of the same good can still appear in `options`.
 - `model.limits`: own-resource rule, omitted modifiers, omitted construction cost, and that options are alternatives.
 
 Own means produced in the market where the building stands, after current demand and export commitments. Imports do not count. A local sale does not qualify.

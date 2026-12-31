@@ -166,6 +166,40 @@ public sealed class Eu5BestExportProductionTests : IDisposable
     }
 
     [Fact]
+    public void A_verified_option_stays_when_an_unverified_option_of_the_same_good_gains_more()
+    {
+        advances += " capped_advance=yes";
+        unemployed = 2;
+        StockHome();
+        OfferExport("tools", 2, 6);
+
+        var report = Compute();
+
+        var open = Assert.Single(report.Options);
+        Assert.Equal("tools_guild", open.Building);
+        Assert.Empty(open.Unverified);
+        var doubtful = Assert.Single(report.UnverifiedOptions);
+        Assert.Equal("capped_guild", doubtful.Building);
+        Assert.True(doubtful.Gain > open.Gain);
+    }
+
+    [Fact]
+    public void Export_impact_on_demand_changes_the_source_price_after_production()
+    {
+        homeGoods.Add(Shallow("iron", 2, 10, 1));
+        homeGoods.Add(Shallow("tools", 2, 1, 0, tradeDemand: 0.5));
+        homeGoods.Add(Shallow("stone", 1, 0, 0));
+        nearGoods.Add(Shallow("tools", 6, 0, 10));
+        var before = Assert.Single(Compute().Options).Export.BuyPriceNow;
+
+        var path = Path.Combine(fixture.Install.Root, "game", "in_game", "common", "auto_modifiers", "country.txt");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("trade_range = 300", "trade_range = 300 export_impact_on_demand = 1", StringComparison.Ordinal));
+        var after = Assert.Single(Compute().Options).Export.BuyPriceNow;
+
+        Assert.NotEqual(before, after);
+    }
+
+    [Fact]
     public void Extra_production_lowers_the_source_price_before_the_export()
     {
         homeGoods.Add(Shallow("iron", 2, 10, 1));
@@ -206,9 +240,9 @@ public sealed class Eu5BestExportProductionTests : IDisposable
         string.Create(CultureInfo.InvariantCulture,
             $"{good}={{ price={price} supplied={{ Production={production + 100000} Trade={trade} }} demanded={{ Pops={demand + 100000} }} possible={Math.Max(0, production + trade - demand)} allowed_export_amount={Math.Max(0, production + trade - demand)} }}");
 
-    private static string Shallow(string good, double price, double production, double demand, double trade = 0) =>
+    private static string Shallow(string good, double price, double production, double demand, double trade = 0, double tradeDemand = 0) =>
         string.Create(CultureInfo.InvariantCulture,
-            $"{good}={{ price={price} supplied={{ Production={production} Trade={trade} }} demanded={{ Pops={demand} }} possible={Math.Max(0, production + trade - demand)} allowed_export_amount={Math.Max(0, production + trade - demand)} }}");
+            $"{good}={{ price={price} supplied={{ Production={production} Trade={trade} }} demanded={{ Pops={demand} Trade={tradeDemand} }} possible={Math.Max(0, production + trade - demand - tradeDemand)} allowed_export_amount={Math.Max(0, production + trade - demand - tradeDemand)} }}");
 
     private Eu5ProductionReport Compute()
     {

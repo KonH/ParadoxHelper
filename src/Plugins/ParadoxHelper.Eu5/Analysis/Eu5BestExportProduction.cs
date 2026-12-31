@@ -147,10 +147,11 @@ public static class Eu5BestExportProduction
                 }
             }
 
-            var ranked = options.GroupBy(option => option.Good).Select(group => group.MaxBy(option => option.Gain)!).OrderByDescending(option => option.Gain).ToArray();
-            var open = ranked.Where(option => option.Unverified.Count == 0 && option.Export.Access == "open").Take(MaxOptions).ToArray();
-            var doubtful = ranked.Where(option => option.Unverified.Count > 0 || option.Export.Access != "open")
-                .Where(option => open.Length == 0 || option.Gain > open[0].Gain).Take(MaxUnverified).ToArray();
+            static bool Verified(Eu5ProductionOption option) => option.Unverified.Count == 0 && option.Export.Access == "open";
+            var open = options.Where(Verified).GroupBy(option => option.Good).Select(group => group.MaxBy(option => option.Gain)!)
+                .OrderByDescending(option => option.Gain).Take(MaxOptions).ToArray();
+            var doubtful = options.Where(option => !Verified(option)).GroupBy(option => option.Good).Select(group => group.MaxBy(option => option.Gain)!)
+                .Where(option => open.Length == 0 || option.Gain > open[0].Gain).OrderByDescending(option => option.Gain).Take(MaxUnverified).ToArray();
             var none = open.Length + doubtful.Length > 0 ? null
                 : production.Locations.All(location => location.OwnerId != player) ? "The country owns no location in a market."
                 : "No legal building can turn own-market resources into a good that has a profitable export route.";
@@ -275,7 +276,7 @@ public static class Eu5BestExportProduction
                 var demanded = new Dictionary<string, double>(current.Demand ?? new Dictionary<string, double>()) { ["Building"] = (current.Demand?.GetValueOrDefault("Building") ?? 0) + demand };
                 var next = current with { Supply = supplied, Demand = demanded, Possible = Math.Max(0, current.Possible + supply - demand), AllowedExport = current.AllowedExport + Math.Max(0, supply) };
                 var price = current.Price ?? goods.Goods.GetValueOrDefault(good)?.BasePrice ?? 1;
-                next = next with { Price = ShiftPrice(good, price, WeightedSupply(current), WeightedDemand(current), WeightedSupply(next), WeightedDemand(next)) };
+                next = next with { Price = ShiftPrice(good, price, WeightedSupply(current), WeightedDemand(marketId, current), WeightedSupply(next), WeightedDemand(marketId, next)) };
                 if (index >= 0) list[index] = next; else list.Add(next);
             }
 
@@ -330,7 +331,7 @@ public static class Eu5BestExportProduction
             if (stock is null)
                 return price;
             var supply = WeightedSupply(stock);
-            var used = WeightedDemand(stock);
+            var used = WeightedDemand(market, stock);
             return ShiftPrice(good, price, supply, used, supply, used + demand);
         }
 
@@ -355,13 +356,16 @@ public static class Eu5BestExportProduction
             _ => 1
         });
 
-        private double WeightedDemand(Eu5MarketGood stock) =>
-            (stock.Demand ?? new Dictionary<string, double>()).Sum(part => part.Value * part.Key switch
+        private double WeightedDemand(int market, Eu5MarketGood stock)
+        {
+            var impact = exports!.DemandImpact(market);
+            return (stock.Demand ?? new Dictionary<string, double>()).Sum(part => part.Value * part.Key switch
             {
-                "Trade" => goods.Defines.TradeDemandWeight,
-                "BurgherTrades" => goods.Defines.BurgherDemandWeight,
+                "Trade" => goods.Defines.TradeDemandWeight * impact,
+                "BurgherTrades" => goods.Defines.BurgherDemandWeight * impact,
                 _ => 1
             });
+        }
 
         private Eu5MarketGood? Stock(int market, string good) => trade.Markets.FirstOrDefault(item => item.Id == market)?.Goods.FirstOrDefault(item => item.Good == good);
 

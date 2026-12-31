@@ -35,6 +35,18 @@ silk_guild = {
 	}
 }
 
+capped_guild = {
+	is_foreign = no
+	pop_type = burghers
+	max_levels = missing_cap
+	employment_size = 0.1
+	town = yes
+	city = yes
+	unique_production_methods = {
+		capped_tools = { iron = 0.1 produced = tools output = 4 }
+	}
+}
+
 silk_mill = {
 	is_foreign = no
 	pop_type = peasants

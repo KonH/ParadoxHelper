@@ -19,6 +19,28 @@ public sealed class Eu5ProductionRulesTests : IDisposable
     }
 
     [Fact]
+    public void A_missing_employment_size_is_an_error()
+    {
+        var path = Path.Combine(fixture.Install.Root, "game", "in_game", "common", "building_types", "buildings.txt");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\temployment_size = 0.1\r\n", "", StringComparison.Ordinal).Replace("\temployment_size = 0.1\n", "", StringComparison.Ordinal));
+
+        var error = Assert.Throws<Eu5InstallException>(() => Eu5ProductionRules.Read(fixture.Install));
+
+        Assert.Contains("employment_size", error.Message);
+    }
+
+    [Fact]
+    public void A_produced_method_without_output_is_an_error()
+    {
+        var path = Path.Combine(fixture.Install.Root, "game", "in_game", "common", "building_types", "buildings.txt");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("produced = tools output = 1", "produced = tools", StringComparison.Ordinal));
+
+        var error = Assert.Throws<Eu5InstallException>(() => Eu5ProductionRules.Read(fixture.Install));
+
+        Assert.Contains("output", error.Message);
+    }
+
+    [Fact]
     public void An_unknown_script_value_is_an_error()
     {
         var path = Path.Combine(fixture.Install.Root, "game", "in_game", "common", "building_types", "buildings.txt");

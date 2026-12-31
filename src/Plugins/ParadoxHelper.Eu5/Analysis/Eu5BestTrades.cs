@@ -235,6 +235,8 @@ public static class Eu5BestTrades
         public void ReplaceMarket(Eu5TradeMarket market) => calculation.ReplaceMarket(market);
 
         public Eu5ExportQuote? Best(int fromMarketId, string good, double volume) => calculation.BestExport(fromMarketId, good, volume);
+
+        public double DemandImpact(int marketId) => calculation.DemandImpact(marketId);
     }
 
     internal sealed class Calculation
@@ -295,6 +297,8 @@ public static class Eu5BestTrades
         }
 
         public void ReplaceMarket(Eu5TradeMarket market) => markets[market.Id] = MarketOf(market);
+
+        public double DemandImpact(int marketId) => 1 + markets[marketId].Owner["export_impact_on_demand"];
 
         public Eu5TradeReport Report(bool sameBuild)
         {
