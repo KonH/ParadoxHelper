@@ -48,5 +48,21 @@ internal sealed class FakeCodex : IDisposable
         return (CodexSession)await Plugin.StartSessionAsync(change?.Invoke(Options) ?? Options, timeout.Token);
     }
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    // Windows releases the folder of a killed process a moment after it has exited.
+    public void Dispose()
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && clock.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                Thread.Sleep(100);
+            }
+        }
+    }
 }

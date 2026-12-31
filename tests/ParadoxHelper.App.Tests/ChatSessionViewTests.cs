@@ -179,7 +179,7 @@ public sealed class ChatSessionViewTests : IDisposable
     private static async Task WaitUntil(Func<bool> condition)
     {
         var clock = Stopwatch.StartNew();
-        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(8))
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
             await Task.Delay(20);
         Assert.True(condition(), "The chat did not reach the expected state.");
     }

@@ -47,15 +47,36 @@ internal sealed class ChatHost : IAsyncDisposable
 
     public async Task DeltaAsync(string text)
     {
+        var expected = AnswerLength() + text.Length;
         await EmitAsync(new AgentMessageEvent(text));
-        // Rendering is timed; a cold first update takes longer than the pause above.
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (Answers.LastOrDefault() is { } answer && answer.Markdown != answer.Text && clock.Elapsed < TimeSpan.FromSeconds(5))
-            await Task.Delay(10);
-        Window.UpdateLayout();
+        // A busy machine takes longer than the pause above to receive the text, to create its view and to render it.
+        await WaitAsync(() => AnswerLength() == expected && (!Window.GetVisualDescendants().OfType<ChatView>().Any() ||
+            Answers.LastOrDefault() is { } answer && answer.Text == Model.Lines.OfType<AnswerLine>().Last().Text &&
+            answer.Markdown == answer.Text));
     }
 
-    public Task ToolAsync(string name, string input) => EmitAsync(new AgentToolCallEvent(name, input));
+    public async Task ToolAsync(string name, string input)
+    {
+        var expected = ToolCount() + 1;
+        await EmitAsync(new AgentToolCallEvent(name, input));
+        await WaitAsync(() => ToolCount() == expected);
+    }
+
+    private int AnswerLength() => Model.Lines.OfType<AnswerLine>().Sum(line => line.Text.Length);
+
+    private int ToolCount() => Model.Lines.Count(line => line.IsTool);
+
+    private async Task WaitAsync(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            Window.UpdateLayout();
+            if (condition()) return;
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The chat did not show the agent event.");
+            await Task.Delay(10);
+        }
+    }
 
     public void Fail(string message) => agent.Events.Writer.TryWrite(new InvalidOperationException(message));
 

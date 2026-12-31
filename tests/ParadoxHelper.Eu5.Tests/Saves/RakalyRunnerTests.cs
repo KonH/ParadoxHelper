@@ -73,7 +73,25 @@ public sealed class RakalyRunnerTests
         }
         finally
         {
-            Directory.Delete(directory, true);
+            await DeleteReleasedDirectoryAsync(directory);
+        }
+    }
+
+    /// <summary>Windows can keep the files of an exited process locked for a moment.</summary>
+    private static async Task DeleteReleasedDirectoryAsync(string directory)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                Directory.Delete(directory, true);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && clock.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                await Task.Delay(100);
+            }
         }
     }
 

@@ -259,7 +259,7 @@ public sealed class MermaidChartTests : IDisposable
 
     private static async Task WaitForAsync(Func<bool> condition, TimeSpan? duration = null)
     {
-        using var timeout = new CancellationTokenSource(duration ?? TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(duration ?? TimeSpan.FromSeconds(30));
         while (!condition() && !timeout.IsCancellationRequested)
             await Task.Delay(20);
     }

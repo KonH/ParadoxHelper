@@ -41,6 +41,7 @@ public sealed class ShellTestUi : IGameUi
 public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller, IAgentModelProvider
 {
     public static void ReleaseHungTurns() => FakeModelSession.ReleaseHungTurns();
+    public static bool HasHungTurn() => FakeModelSession.HasHungTurn;
     public string Id => "shell-agent";
     public string DisplayName => "Test agent";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks => [new WorkspaceCheck(), new AgentCheck()];
@@ -115,6 +116,8 @@ internal sealed class ThrowingCheck : IConnectionCheck
 internal sealed class FakeModelSession(string workspace) : IAgentSession
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<TaskCompletionSource> hungTurns = [];
+
+    public static bool HasHungTurn => !hungTurns.IsEmpty;
 
     public static void ReleaseHungTurns()
     {
