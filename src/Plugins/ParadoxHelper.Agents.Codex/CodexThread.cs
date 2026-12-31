@@ -16,13 +16,18 @@ internal static class CodexThread
 
         var servers = DisableUserServers(config);
         var own = new HashSet<string>();
+        // Codex starts MCP servers with a filtered environment, which would drop our data and game folder overrides.
+        var forwarded = Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(variable => variable.StartsWith("PARADOX_HELPER_", StringComparison.OrdinalIgnoreCase))
+            .Order().ToArray();
         foreach (var server in options.McpServers)
         {
             // An own name keeps the user's entry for an installed ParadoxHelper from merging into this one.
             var name = $"{server.Name}-app";
             if (!own.Add(name) || !servers.TryAdd(name, new
                 {
-                    command = server.Command, args = server.Arguments, enabled = true, required = true, default_tools_approval_mode = "approve"
+                    command = server.Command, args = server.Arguments, env_vars = forwarded, enabled = true, required = true,
+                    default_tools_approval_mode = "approve"
                 }))
                 throw new InvalidOperationException($"The Codex MCP server name {name} is reserved for ParadoxHelper. Rename that server in config.toml.");
         }

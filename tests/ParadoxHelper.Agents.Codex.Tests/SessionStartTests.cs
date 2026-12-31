@@ -30,6 +30,26 @@ public sealed class SessionStartTests
     }
 
     [Fact]
+    public async Task OurMcpServerGetsTheFolderOverridesOfTheApp()
+    {
+        const string name = "PARADOX_HELPER_FORWARDING_TEST";
+        Environment.SetEnvironmentVariable(name, "value");
+        try
+        {
+            using var codex = new FakeCodex();
+            await using var session = await codex.StartAsync();
+
+            var forwarded = codex.Request("thread/start")["config"]!["mcp_servers"]!["paradox-helper-app"]!["env_vars"]!.AsArray();
+            Assert.Contains(name, forwarded.Select(variable => (string)variable!));
+            Assert.All(forwarded, variable => Assert.StartsWith("PARADOX_HELPER_", (string)variable!));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Fact]
     public async Task AnswerLanguageIsASessionInstruction()
     {
         using var codex = new FakeCodex();
