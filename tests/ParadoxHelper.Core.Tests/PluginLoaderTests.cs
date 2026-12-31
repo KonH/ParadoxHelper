@@ -1,5 +1,4 @@
 using System.Runtime.Loader;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ParadoxHelper.Core.Agents;
@@ -118,6 +117,17 @@ public sealed class PluginLoaderTests : IDisposable
             Assert.Contains(second, failed.ErrorMessage);
             Assert.IsType<InvalidDataException>(failed.Exception);
         });
+    }
+
+    [Fact]
+    public void OverlappingRootsLoadEachFolderOnce()
+    {
+        CreatePlugin("built-in", "game", "game");
+        var plugins = Path.Combine(root, "built-in");
+
+        var result = Assert.Single(PluginLoader.Load([plugins, plugins.ToUpperInvariant() + Path.DirectorySeparatorChar], false));
+
+        Assert.IsType<LoadedPlugin>(result);
     }
 
     [Fact]
@@ -270,27 +280,5 @@ public sealed class PluginLoaderTests : IDisposable
         return directory;
     }
 
-    public void Dispose()
-    {
-        var contexts = UnloadContexts();
-        for (var attempt = 0; attempt < 10 && contexts.Any(context => context.IsAlive); attempt++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-        Assert.All(contexts, context => Assert.False(context.IsAlive, "Test plugin context did not unload."));
-        Directory.Delete(root, true);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private WeakReference[] UnloadContexts()
-    {
-        var contexts = AssemblyLoadContext.All.Where(context => context.IsCollectible &&
-            context.Assemblies.Any(assembly => assembly.Location.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        var references = contexts.Select(context => new WeakReference(context)).ToArray();
-        foreach (var context in contexts)
-            context.Unload();
-        return references;
-    }
+    public void Dispose() => PluginFolders.Delete(root);
 }

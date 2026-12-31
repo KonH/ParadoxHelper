@@ -19,7 +19,9 @@ public static class PluginLoader
 
     public static IReadOnlyList<PluginLoadResult> Load(IEnumerable<string> roots, bool loadUiAssemblies)
     {
-        var candidates = new List<(string Directory, PluginManifest? Manifest, Exception? Error)>();
+        var candidates = new List<Candidate>();
+        // Roots overlap when the data directory is the App folder; a folder is still one plugin.
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)
         {
             if (!Directory.Exists(root))
@@ -28,20 +30,22 @@ public static class PluginLoader
             foreach (var directory in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
             {
                 var manifestPath = Path.Combine(directory, PluginManifest.FileName);
-                if (!File.Exists(manifestPath))
+                if (!File.Exists(manifestPath) || !visited.Add(Path.GetFullPath(directory)))
                     continue;
 
-                PluginManifest? manifest = null;
+                (string? Id, string? Extends) identity = (null, null);
                 try
                 {
-                    manifest = JsonSerializer.Deserialize<PluginManifest>(File.ReadAllText(manifestPath), ManifestOptions)
+                    var json = File.ReadAllText(manifestPath);
+                    identity = Identity(json);
+                    var manifest = JsonSerializer.Deserialize<PluginManifest>(json, ManifestOptions)
                         ?? throw new InvalidDataException("Manifest must be a JSON object.");
                     ValidateManifest(manifest);
-                    candidates.Add((Path.GetFullPath(directory), manifest, null));
+                    candidates.Add(new(Path.GetFullPath(directory), manifest.Id, manifest.Extends, manifest, null));
                 }
                 catch (Exception exception)
                 {
-                    candidates.Add((Path.GetFullPath(directory), manifest,
+                    candidates.Add(new(Path.GetFullPath(directory), identity.Id, identity.Extends, null,
                         new InvalidDataException($"Invalid manifest '{manifestPath}': {exception.Message}", exception)));
                 }
             }
@@ -51,11 +55,11 @@ public static class PluginLoader
         var results = new List<PluginLoadResult>();
         var contexts = new Dictionary<string, PluginLoadContext>(StringComparer.OrdinalIgnoreCase);
         // Extensions load last: each needs the load context of its parent.
-        foreach (var candidate in candidates.OrderBy(candidate => IsExtension(candidate.Manifest)))
+        foreach (var candidate in candidates.OrderBy(candidate => candidate.IsExtension))
         {
             if (candidate.Error is not null)
             {
-                results.Add(Failed(candidate.Directory, candidate.Manifest, candidate.Error));
+                results.Add(Failed(candidate, candidate.Error));
                 continue;
             }
 
@@ -65,7 +69,7 @@ public static class PluginLoader
                 if (duplicates.TryGetValue(candidate.Directory, out var directories))
                     throw new InvalidDataException($"Duplicate plugin id '{manifest.Id}' in folders: {directories}.");
                 var parent = manifest.Extends is { } parentId
-                    ? ParentContext(parentId, contexts, candidates.Select(other => other.Manifest))
+                    ? ParentContext(parentId, contexts, candidates)
                     : null;
                 var core = AssemblyPaths(candidate.Directory, manifest.CoreAssemblies);
                 var ui = loadUiAssemblies ? AssemblyPaths(candidate.Directory, manifest.UiAssemblies).Except(core).ToArray() : [];
@@ -89,37 +93,44 @@ public static class PluginLoader
             }
             catch (Exception exception)
             {
-                results.Add(Failed(candidate.Directory, manifest, exception));
+                results.Add(Failed(candidate, exception));
             }
         }
 
         return results;
     }
 
-    private static bool IsExtension(PluginManifest? manifest) => !string.IsNullOrWhiteSpace(manifest?.Extends);
+    /// <summary>Names the plugin of a manifest that may be invalid otherwise.</summary>
+    private static (string? Id, string? Extends) Identity(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        string? Read(string name) => root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        return (Read("id"), Read("extends"));
+    }
 
     private static string[] AssemblyPaths(string directory, IReadOnlyList<string> names) =>
         names.Distinct(StringComparer.Ordinal).Select(name => Path.Combine(directory, name)).ToArray();
 
-    private static FailedPlugin Failed(string directory, PluginManifest? manifest, Exception exception)
+    private static FailedPlugin Failed(Candidate candidate, Exception exception)
     {
-        var parent = IsExtension(manifest) ? manifest!.Extends : null;
-        var message = parent is null ? exception.Message : FailedPlugin.ExtensionMessage(manifest!.Id, parent, exception.Message);
-        return new FailedPlugin(directory, message, exception) { PluginId = manifest?.Id, Extends = parent };
+        var parent = candidate.IsExtension ? candidate.Extends : null;
+        var message = parent is null ? exception.Message : FailedPlugin.ExtensionMessage(candidate.Id, parent, exception.Message);
+        return new FailedPlugin(candidate.Directory, message, exception) { PluginId = candidate.Id, Extends = parent };
     }
 
     /// <summary>Maps each folder that fails for a shared id to all folders with that id.</summary>
-    private static Dictionary<string, string> DuplicateIds(
-        IEnumerable<(string Directory, PluginManifest? Manifest, Exception? Error)> candidates)
+    private static Dictionary<string, string> DuplicateIds(IEnumerable<Candidate> candidates)
     {
         var failing = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var group in candidates.GroupBy(candidate => candidate.Manifest!.Id, StringComparer.OrdinalIgnoreCase)
+        foreach (var group in candidates.GroupBy(candidate => candidate.Id!, StringComparer.OrdinalIgnoreCase)
                      .Where(group => group.Count() > 1))
         {
             var directories = string.Join(", ", group.Select(candidate => $"'{candidate.Directory}'"));
-            var plugins = group.Count(candidate => !IsExtension(candidate.Manifest));
+            var plugins = group.Count(candidate => !candidate.IsExtension);
             // An extension never takes a plugin down by claiming its id.
-            foreach (var candidate in group.Where(candidate => plugins != 1 || IsExtension(candidate.Manifest)))
+            foreach (var candidate in group.Where(candidate => plugins != 1 || candidate.IsExtension))
                 failing.Add(candidate.Directory, directories);
         }
 
@@ -127,14 +138,14 @@ public static class PluginLoader
     }
 
     private static PluginLoadContext ParentContext(string parentId, Dictionary<string, PluginLoadContext> contexts,
-        IEnumerable<PluginManifest?> manifests)
+        IEnumerable<Candidate> candidates)
     {
         if (contexts.TryGetValue(parentId, out var context))
             return context;
-        var named = manifests.Where(manifest => string.Equals(manifest?.Id, parentId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var named = candidates.Where(candidate => string.Equals(candidate.Id, parentId, StringComparison.OrdinalIgnoreCase)).ToArray();
         throw new InvalidOperationException(
             named.Length == 0 ? $"No plugin with id '{parentId}' is installed."
-            : named.All(IsExtension) ? $"Plugin '{parentId}' is an extension itself and cannot be extended."
+            : named.All(candidate => candidate.IsExtension) ? $"Plugin '{parentId}' is an extension itself and cannot be extended."
             : $"Plugin '{parentId}' failed to load.");
     }
 
@@ -164,19 +175,24 @@ public static class PluginLoader
         }
     }
 
+    private sealed record Candidate(string Directory, string? Id, string? Extends, PluginManifest? Manifest, Exception? Error)
+    {
+        public bool IsExtension => !string.IsNullOrWhiteSpace(Extends);
+    }
+
     // Collectible contexts let tests unload DLLs before deleting temporary plugin folders on Windows.
     private sealed class PluginLoadContext(string[] corePaths, string[] uiPaths, PluginLoadContext? parent)
         : AssemblyLoadContext(isCollectible: true)
     {
         private readonly AssemblyDependencyResolver[] coreResolvers = Resolvers(corePaths);
         private readonly AssemblyDependencyResolver[] uiResolvers = Resolvers(uiPaths);
-        private readonly HashSet<string> uiNames = uiPaths.Select(path => Path.GetFileNameWithoutExtension(path))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> coreNames = Names(corePaths);
+        private readonly HashSet<string> uiNames = Names(uiPaths);
 
         /// <summary>Whether extensions get this assembly from here: core assemblies and their dependencies,
-        /// the same set in hosts with and without UI.</summary>
-        public bool Provides(AssemblyName assemblyName) =>
-            !uiNames.Contains(assemblyName.Name!) && (Loaded(assemblyName) is not null || Resolve(coreResolvers, assemblyName) is not null);
+        /// the same set in hosts with and without UI. What only the UI has loaded does not count.</summary>
+        public bool Provides(AssemblyName assemblyName) => !uiNames.Contains(assemblyName.Name!)
+            && (coreNames.Contains(assemblyName.Name!) || Resolve(coreResolvers, assemblyName) is not null);
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
@@ -201,6 +217,9 @@ public static class PluginLoader
 
         private Assembly? Loaded(AssemblyName assemblyName) => Assemblies.FirstOrDefault(assembly =>
             string.Equals(assembly.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase));
+
+        private static HashSet<string> Names(string[] paths) =>
+            paths.Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         private static AssemblyDependencyResolver[] Resolvers(string[] paths) =>
             paths.Select(path => new AssemblyDependencyResolver(path)).ToArray();

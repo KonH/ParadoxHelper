@@ -1,5 +1,5 @@
 using System.Collections;
-using System.Runtime.CompilerServices;
+using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
 using ParadoxHelper.Core.Plugins;
@@ -136,6 +136,42 @@ public sealed class PluginExtensionTests : IDisposable
         Assert.Equal("Extension 'eu5-war-chest' of 'eu5': Plugin 'eu5' has no game plugin that accepts extensions.", error.Message);
     }
 
+    [Theory]
+    [InlineData("\"coreAssemblies\":42,\"uiAssemblies\":[]")]
+    [InlineData("\"coreAssemblies\":[\"Eu5WarChest.dll\"],\"uiAssemblies\":\"none\"")]
+    public void ExtensionWithAnUnreadableFieldIsStillNamed(string fields)
+    {
+        Eu5("eu5");
+        File.WriteAllText(Path.Combine(WarChest("some-folder"), PluginManifest.FileName),
+            $"{{\"id\":\"war-chest\",\"extends\":\"eu5\",{fields}}}");
+
+        AssertRejected("war-chest", "eu5", "Invalid manifest");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExtensionSharesOnlyWhatTheCoreOfItsParentUses(bool loadUi)
+    {
+        var parentFolder = Path.Combine(root, "game");
+        Copy("Game", parentFolder);
+        Copy("Ui", parentFolder);
+        Copy("Faulty", parentFolder);
+        Manifest(parentFolder, "game", null, ["GamePlugin.dll"], ["UiPlugin.dll"]);
+        WarChest("war-chest", extends: "game");
+        var results = PluginLoader.Load([root], loadUi).Cast<LoadedPlugin>().ToArray();
+        var parent = AssemblyLoadContext.GetLoadContext(results[0].Assemblies[0])!;
+        var extension = AssemblyLoadContext.GetLoadContext(results[1].Assemblies[0])!;
+        // Stands for a library that only the UI of the parent uses, loaded when a view needed it.
+        if (loadUi) parent.LoadFromAssemblyPath(Path.Combine(parentFolder, "FaultyPlugin.dll"));
+
+        var shared = extension.LoadFromAssemblyName(new AssemblyName("PrivateDependency"));
+
+        Assert.Same(parent, AssemblyLoadContext.GetLoadContext(shared));
+        Assert.Throws<FileNotFoundException>(() => extension.LoadFromAssemblyName(new AssemblyName("FaultyPlugin")));
+        Assert.Throws<FileNotFoundException>(() => extension.LoadFromAssemblyName(new AssemblyName("UiPlugin")));
+    }
+
     private void AssertRejected(string id, string parent, string cause)
     {
         var failed = Assert.Single(Load().OfType<FailedPlugin>(), item => item.PluginId == id);
@@ -181,27 +217,5 @@ public sealed class PluginExtensionTests : IDisposable
         File.WriteAllText(Path.Combine(directory, PluginManifest.FileName), JsonSerializer.Serialize(
             new PluginManifest(id, core, ui, extends), new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
 
-    public void Dispose()
-    {
-        var contexts = UnloadContexts();
-        for (var attempt = 0; attempt < 10 && contexts.Any(context => context.IsAlive); attempt++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
-        Assert.All(contexts, context => Assert.False(context.IsAlive, "Test plugin context did not unload."));
-        Directory.Delete(root, true);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private WeakReference[] UnloadContexts()
-    {
-        var contexts = AssemblyLoadContext.All.Where(context => context.IsCollectible &&
-            context.Assemblies.Any(assembly => assembly.Location.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        var references = contexts.Select(context => new WeakReference(context)).ToArray();
-        foreach (var context in contexts)
-            context.Unload();
-        return references;
-    }
+    public void Dispose() => PluginFolders.Delete(root);
 }

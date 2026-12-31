@@ -233,13 +233,17 @@ public sealed class BuildPayloadTests : IDisposable
         Directory.CreateDirectory(noAgents);
         File.WriteAllBytes(Path.Combine(noAgents, "claude.exe"), []);
         File.WriteAllBytes(Path.Combine(noAgents, "codex.exe"), []);
+        // The App and the MCP server must not find the EU5 install of this machine.
+        var data = Directory.CreateDirectory(Path.Combine(scratch, "data")).FullName;
+        File.WriteAllText(Path.Combine(data, "settings.json"),
+            JsonSerializer.Serialize(new { pluginSettings = new { eu5 = new { installPath = Path.Combine(scratch, "nothing") } } }));
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         return new()
         {
             ["DOTNET_ROOT"] = emptyDotnet,
             ["DOTNET_ROOT_X64"] = emptyDotnet,
             ["PATH"] = $"{noAgents};{system};{Path.GetDirectoryName(system)}",
-            ["PARADOX_HELPER_DATA_DIR"] = Path.Combine(scratch, "data"),
+            ["PARADOX_HELPER_DATA_DIR"] = data,
             ["PARADOX_HELPER_EU5_DIR"] = game
         };
     }
