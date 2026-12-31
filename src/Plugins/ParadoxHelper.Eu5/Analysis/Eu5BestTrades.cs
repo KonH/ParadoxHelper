@@ -86,6 +86,24 @@ public sealed record Eu5TradeVolume(double Volume, double Capacity, double Profi
 /// <param name="NotModeled">Modifiers of the player that depend on conditions the model does not evaluate.</param>
 public sealed record Eu5TradeModel(double TradeRange, IReadOnlyList<string> NotModeled, IReadOnlyList<string> Limits);
 
+/// <summary>An export of newly produced goods, priced with the trade model.</summary>
+public sealed record Eu5ExportQuote(
+    string Good,
+    string From,
+    string To,
+    string Access,
+    IReadOnlyList<string> Unverified,
+    string Direction,
+    double Volume,
+    double Capacity,
+    double Gain,
+    double Profit,
+    double BuyPriceNow,
+    double BuyPriceAfter,
+    Eu5ReplacedTrades? Replaces,
+    string CapacityMarket,
+    IReadOnlyList<string> Risks);
+
 /// <summary>Finds the best new trades. Formulas, evidence and accuracy: docs/eu5-save-format.md, "Trade".</summary>
 public static class Eu5BestTrades
 {
@@ -110,6 +128,18 @@ public static class Eu5BestTrades
         "Other countries may take the same goods first, especially where they have more merchant power.",
         "Routes the player already trades and the slave trade are not considered."
     ];
+
+    /// <summary>Best export of a good that a market does not yet have as spare supply. Uses the same access, capacity and price rules as a new trade.</summary>
+    public static Eu5ExportQuote? BestExport(Eu5SaveWorld loaded, Eu5GameFiles files, int fromMarketId, string good, double volume, Eu5TradeData data) =>
+        OpenExport(loaded, files, data).Best(fromMarketId, good, volume);
+
+    /// <summary>Reusable export search. Replace a market after production changes its supply and demand.</summary>
+    internal static Eu5ExportSearch OpenExport(Eu5SaveWorld loaded, Eu5GameFiles files, Eu5TradeData data)
+    {
+        var install = files.Locate();
+        files.GetMap(install).RequireSameMap(loaded.World);
+        return new(new Calculation(loaded.Save.Snapshot, loaded.World, data, files.GetTradeRules(install), files.GetCountryNames(install)));
+    }
 
     /// <exception cref="Eu5InstallException">The installed game is missing or does not match the save.</exception>
     public static Eu5TradeReport Compute(Eu5SaveWorld loaded, Eu5GameFiles files)
@@ -195,7 +225,21 @@ public static class Eu5BestTrades
 
     private sealed record Candidate(Budget Budget, Terms Terms, double Volume, string LimitedBy, double Maximum, double Gain, List<string> Unverified, List<string> Risks);
 
-    private sealed class Calculation
+    /// <summary>Export quotes that reuse the trade model of one save.</summary>
+    internal sealed class Eu5ExportSearch
+    {
+        private readonly Calculation calculation;
+
+        internal Eu5ExportSearch(Calculation calculation) => this.calculation = calculation;
+
+        public void ReplaceMarket(Eu5TradeMarket market) => calculation.ReplaceMarket(market);
+
+        public Eu5ExportQuote? Best(int fromMarketId, string good, double volume) => calculation.BestExport(fromMarketId, good, volume);
+
+        public double DemandImpact(int marketId) => calculation.DemandImpact(marketId);
+    }
+
+    internal sealed class Calculation
     {
         private readonly Eu5Snapshot snapshot;
         private readonly Eu5World world;
@@ -213,6 +257,11 @@ public static class Eu5BestTrades
         private readonly Dictionary<int, IReadOnlyList<string>> variables;
         private readonly HashSet<(string Flag, int Giver)> granted = [];
         private readonly HashSet<int> enemies = [];
+        private Dictionary<(int FromId, int ToId), Eu5TradeRoute>? exportRoutes;
+        private Existing[]? exportExisting;
+        private ILookup<string, Existing>? exportByGood;
+        private ILookup<int, Existing>? exportByMarket;
+        private HashSet<(int FromId, int ToId, string Good)>? exportTraded;
         private readonly Country player;
         private bool outbid;
 
@@ -246,6 +295,10 @@ public static class Eu5BestTrades
                 enemies.UnionWith(war.AttackerIds.Contains(id) ? war.DefenderIds : war.DefenderIds.Contains(id) ? war.AttackerIds : []);
             markets = data.Markets.ToDictionary(market => market.Id, MarketOf);
         }
+
+        public void ReplaceMarket(Eu5TradeMarket market) => markets[market.Id] = MarketOf(market);
+
+        public double DemandImpact(int marketId) => 1 + markets[marketId].Owner["export_impact_on_demand"];
 
         public Eu5TradeReport Report(bool sameBuild)
         {
@@ -619,6 +672,84 @@ public static class Eu5BestTrades
                 return new Stock(good, stock.Price ?? good.BasePrice, supply, demand, defines.TradeDemandWeight * impact, Target(good, supply, demand), available,
                     total > 0 ? (Math.Max(0, added) + built) / total : 0, cause, available > 0 && added < 0 ? Math.Min(1, -added / available) : 0, origin);
             }));
+        }
+
+        public Eu5ExportQuote? BestExport(int fromMarketId, string goodKey, double volume)
+        {
+            if (volume <= 0 || !markets.TryGetValue(fromMarketId, out var from))
+                return null;
+            var good = GoodOf(goodKey);
+            if (good.Slaves)
+                return null;
+            if (StockOf(from, good).Available <= 0)
+                return null;
+            EnsureExportIndex();
+            var budgets = markets.Values.SelectMany(market => market.Data.Merchants.Where(merchant => merchant.CountryId == player.Id && merchant.Capacity > 0)
+                .Select(merchant =>
+                {
+                    var trades = exportByMarket![market.Data.Id].ToArray();
+                    return new Budget(market, merchant.Capacity, Math.Max(0, merchant.Capacity - merchant.Used), trades,
+                        trades.Where(trade => trade.Trade.Moved > 0 && trade.Trade.Assigned > 0 && !GoodOf(trade.Trade.Good).Slaves).OrderBy(trade => trade.PerCapacity).ToArray());
+                })).ToArray();
+            Eu5ExportQuote? best = null;
+            foreach (var budget in budgets.Where(budget => budget.Total >= defines.MinimumCapacity))
+            foreach (var route in exportRoutes!.Values.Where(route => route.FromId == fromMarketId))
+            {
+                var export = route.FromId == budget.Market.Data.Id;
+                if (!export && route.ToId != budget.Market.Data.Id)
+                    continue;
+                if (exportTraded!.Contains((route.FromId, route.ToId, good.Key)))
+                    continue;
+                var to = markets[route.ToId];
+                if (to.Data.Id == from.Data.Id)
+                    continue;
+                var source = StockOf(from, good);
+                var target = StockOf(to, good);
+                var closed = !to.Data.Discovered ? "undiscovered" : Closed(from.Owner) ?? Closed(to.Owner) ?? Banned(from, to, good);
+                if (closed is not null)
+                    continue;
+                var multiplier = Multiplier(route);
+                var terms = TermsOf(from, to, source, target, export, good.TransportCost * multiplier, route);
+                var capacity = Math.Min(budget.Total, MaxCapacity);
+                var moved = Math.Min(volume, Math.Min(source.Available, capacity / terms.CapacityPerUnit));
+                if (moved * terms.CapacityPerUnit < defines.MinimumCapacity || moved + 0.01 < volume)
+                    continue;
+                var doubts = Doubts(from, to, route);
+                if (good.Food > 0 && from.Data.Food <= 0)
+                    doubts = [.. doubts, $"{from.Name} has no food in stock, which can stop exports of food."];
+                if (terms.ImportTariff > 0)
+                    doubts = [.. doubts, $"{NameOf(to.Owner.Id)} charges an import tariff of {Percent(terms.ImportTariff)} on this good, whose cost is unknown and left out of the profit."];
+                var affected = exportByGood![good.Key].Where(trade => Touches(trade.Trade, route.FromId) || Touches(trade.Trade, route.ToId)).ToArray();
+                terms = affected.Length > 0 ? terms with { Affected = affected } : terms;
+                var gain = Gain(budget, terms, moved);
+                var money = After(terms, moved);
+                var risks = new List<string>();
+                if (terms.Target.TemporaryShare >= 0.25)
+                    risks.Add($"{Percent(terms.Target.TemporaryShare)} of the demand in {terms.To.Name} comes from {terms.Target.TemporaryCause}.");
+                if (terms.Source.EventSupplyShare >= 0.25)
+                    risks.Add($"{Percent(terms.Source.EventSupplyShare)} of the goods available in {terms.From.Name} come from {terms.Source.EventCause}, which lowers the demand there.");
+                if (terms.Target is { Supply: 0, Demand: 0 })
+                    risks.Add($"This good has no supply or demand in {terms.To.Name} now.");
+                var quote = new Eu5ExportQuote(good.Name, from.Name, to.Name, doubts.Count > 0 ? "unverified" : "open", doubts,
+                    export ? "export" : "import", Round(moved), Round(moved * terms.CapacityPerUnit), Round(gain), Round(money.Profit),
+                    Round(source.Price), Round(Prices(terms, moved).Buy), Replaced(budget.Taken(moved * terms.CapacityPerUnit).ToArray()), budget.Market.Name, risks);
+                if (best is null || quote.Access == "open" && best.Access != "open" || quote.Access == best.Access && quote.Gain > best.Gain)
+                    best = quote;
+            }
+
+            return best;
+        }
+
+        private void EnsureExportIndex()
+        {
+            if (exportRoutes is not null)
+                return;
+            exportRoutes = data.Routes.DistinctBy(route => (route.FromId, route.ToId)).ToDictionary(route => (route.FromId, route.ToId));
+            var own = data.Trades.Where(trade => trade.OwnerId == player.Id && markets.ContainsKey(trade.FromId) && markets.ContainsKey(trade.ToId)).ToArray();
+            exportExisting = own.Select(trade => ExistingOf(trade, exportRoutes.GetValueOrDefault((trade.FromId, trade.ToId)))).ToArray();
+            exportByGood = exportExisting.Where(trade => trade.Trade.Moved > 0 && trade.Trade.Assigned > 0).ToLookup(trade => trade.Trade.Good);
+            exportByMarket = exportExisting.ToLookup(trade => trade.Trade.CapacityMarketId);
+            exportTraded = own.Select(trade => (trade.FromId, trade.ToId, trade.Good)).ToHashSet();
         }
 
         private Stock StockOf(Market market, Eu5Good good)

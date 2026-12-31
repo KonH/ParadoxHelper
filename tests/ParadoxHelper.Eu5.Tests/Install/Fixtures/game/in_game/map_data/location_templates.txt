@@ -1,0 +1,1 @@
+home_1 = { topography = plains climate = temperate raw_material = goods:iron }

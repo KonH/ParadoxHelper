@@ -17,7 +17,8 @@ public sealed record Eu5World(
     Eu5WorldDiplomacy Diplomacy,
     string? GameCodeHash = null,
     Eu5LevyData? Levies = null,
-    Eu5TradeData? Trade = null);
+    Eu5TradeData? Trade = null,
+    Eu5ProductionData? Production = null);
 
 /// <param name="PossibleTax">Tax base without control losses; 0 when the save has no value.</param>
 public sealed record Eu5WorldLocation(int Id, double PossibleTax, int? OwnerId = null);

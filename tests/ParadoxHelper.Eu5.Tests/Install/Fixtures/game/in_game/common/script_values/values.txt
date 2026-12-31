@@ -1,0 +1,1 @@
+guild_employment = 0.1

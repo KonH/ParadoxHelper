@@ -19,6 +19,7 @@ public sealed record Eu5Install(string Root)
         .Select(name => Path.Combine(Root, "game", "main_menu", "localization", "english", $"{name}_l_english.yml"))];
     public string GoodsNamesPath => Path.Combine(Root, "game", "main_menu", "localization", "english", "goods_l_english.yml");
     public string ScriptValuesPath => Path.Combine(Root, "game", "main_menu", "common", "script_values", "default_values.txt");
+    public string LocationTemplatesPath => Path.Combine(MapData, "location_templates.txt");
 
     /// <summary>Script files of one database folder, such as <c>in_game/common/levies</c>, in the base game and in every DLC.</summary>
     /// <exception cref="Eu5InstallException">The base game has no such folder, or a folder cannot be read.</exception>

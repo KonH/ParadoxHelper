@@ -44,7 +44,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
             Assert.Equal("paradox-helper", client.ServerInfo!.Name);
             var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
-            Assert.Equal(15, tools.Count);
+            Assert.Equal(16, tools.Count);
             Assert.Contains(tools, tool => tool.Name == "get_server_status");
             var server = await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token);
             using var serverJson = Parse(server);
@@ -163,6 +163,7 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
             Assert.Equal(("Silk", "open", 4d, 2d), (trade.GetProperty("good").GetString(), trade.GetProperty("access").GetString(), trade.GetProperty("volume").GetDouble(), trade.GetProperty("capacity").GetDouble()));
             Assert.Equal("Iron", trade.GetProperty("replaces").GetProperty("trades")[0].GetProperty("good").GetString());
             Assert.Equal(6, trade.GetProperty("gain").GetDouble(), 0.05);
+            Assert.Contains("no location in a market", (await Call("eu5_best_export_production")).GetProperty("data").GetProperty("noProduction").GetString());
             File.Delete(Path.Combine(saves, "trade.eu5"));
 
             var unavailable = await GreatPower(Path.Combine(root, "nothing"));

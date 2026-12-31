@@ -165,6 +165,23 @@ Formulas, evidence and accuracy: [eu5-save-format.md](eu5-save-format.md#trade).
 {"dataAge":{},"data":{"current":{"trades":388,"estimatedProfit":546.23,"crownIncome":251.63,"capacityCheck":1,"losing":[{"good":"Pepper","from":"Pest","to":"London","capacity":2.39,"profit":-2.16}]},"markets":[{"market":"Genoa","capacity":13.91,"free":0,"idle":0,"trades":4,"estimatedProfit":6.7}],"warnings":[],"routes":[{"good":"Coffee","from":"Debra Berhan","to":"Genoa","access":"open","unverified":[],"direction":"import","volume":4.79,"available":5.28,"limitedBy":"capacity","capacity":12.91,"capacityPerUnit":2.69,"gain":24.74,"profit":30.87,"profitAtCurrentPrices":38.41,"effectOnOwnTrades":0,"breakdown":{"buy":13.56,"sell":46.05,"maintenance":1.61,"toll":0,"tariff":0},"buyPrice":{"now":2.28,"after":2.83},"sellPrice":{"now":9.74,"after":8.88},"replaces":{"capacity":12.91,"profitGivenUp":6.13,"trades":[{"good":"Iron","from":"Kraków","to":"Genoa","capacity":0.78,"profit":0.31},{"good":"Silver","from":"Pest","to":"Genoa","capacity":9.28,"profit":4.16},{"good":"Copper","from":"Pest","to":"Genoa","capacity":2.85,"profit":1.66}]},"volumes":[{"volume":2.4,"capacity":6.46,"profit":17.26,"gain":14.41},{"volume":4.79,"capacity":12.91,"profit":30.87,"gain":24.74}],"risks":["99% of the demand in Genoa comes from an event with 15 months left."]}],"unverifiedRoutes":[],"excluded":{"exportBan":48,"importBan":103,"undiscovered":11546},"model":{"tradeRange":880,"notModeled":[],"limits":["Profit is for the whole country. The split between treasury and estates is not predicted."]}}}
 ```
 
+## eu5_best_export_production
+
+Parameters: none. Export production from goods produced in the country's own markets, ranked by the monthly gain for the whole country. Needs the installed game files. A save without trade paths or buildings returns only `noProduction` and empty lists.
+
+- `noProduction`: why there is nothing to suggest. Omitted when there are options.
+- `options`: up to 8 alternatives, the largest `gain` first, one per good. Each assumes that it is the only change.
+- `action`: `build`, `upgrade` or `changeMethod`. `changeMethod` applies to every level of the existing building.
+- `inputs`: extra own-market goods the change needs, with `ownAvailable` and estimated `playerShare`.
+- `output`: extra goods per month. `export` is the route that takes that output, with the trade tool's capacity, replacement and risk fields. `export.buyPriceNow` is the source price after the new production; `export.buyPriceAfter` is that price after the export.
+- `gain`: production at the prices after the change, plus the export gain, minus the current building. The local sale is not counted twice.
+- `unverifiedOptions`: location rules, methods, caps or export access that are not fully checked. Listed only when better than every open option. A verified option of the same good can still appear in `options`.
+- `model.limits`: own-resource rule, omitted modifiers, omitted construction cost, and that options are alternatives.
+
+Own means produced in the market where the building stands, after current demand and export commitments. Imports do not count. A local sale does not qualify.
+
+Formulas and evidence: [eu5-save-format.md](eu5-save-format.md#export-production).
+
 ## eu5_get_recent_events
 
 Parameters: `category` (optional, case-insensitive enum name; numbers are rejected), `limit` (integer, default 50, range 1-500). Categories: `General`, `WarDeclared`, `Colonisation`, `Exploration`, `NewYear`, `Religion`, `CivilWar`, `Revolt`. Invalid filters or limits are errors.
