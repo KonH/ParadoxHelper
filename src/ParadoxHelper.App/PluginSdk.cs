@@ -5,7 +5,7 @@ internal static class PluginSdk
 {
     public const string FolderName = "sdk";
 
-    private static readonly string[] Assemblies = ["ParadoxHelper.Core.dll", "plugins/eu5/ParadoxHelper.Eu5.dll"];
+    private static readonly string[] Assemblies = ["ParadoxHelper.Core.dll", "ParadoxHelper.Ui.dll", "plugins/eu5/ParadoxHelper.Eu5.dll"];
 
     public static void Export(string appDirectory, string dataDirectory)
     {

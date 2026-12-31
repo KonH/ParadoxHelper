@@ -1,6 +1,6 @@
 # ParadoxHelper
 
-[![Build](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml) [![Latest version](https://img.shields.io/github/v/release/KonH/ParadoxHelper)](https://github.com/KonH/ParadoxHelper/releases)
+[![Build](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml) [![Latest version](https://img.shields.io/github/v/release/KonH/ParadoxHelper)](https://github.com/KonH/ParadoxHelper/releases/latest)
 
 Desktop companion for Paradox strategy games on Windows. It reads your saves and game logs, shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you using game-aware tools. No debug mode is needed, and achievements stay enabled.
 

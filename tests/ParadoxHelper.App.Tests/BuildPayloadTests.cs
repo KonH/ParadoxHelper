@@ -106,7 +106,8 @@ public sealed class BuildPayloadTests : IDisposable
         File.WriteAllText(Path.Combine(sdk, "ParadoxHelper.Core.dll"), "old");
 
         // The first start extracts the exe and writes the assemblies that extensions are built against.
-        await RunAppUntilWindow(executable, environment, _ => File.Exists(Path.Combine(sdk, "ParadoxHelper.Eu5.dll")));
+        await RunAppUntilWindow(executable, environment, _ => File.Exists(Path.Combine(sdk, "ParadoxHelper.Eu5.dll")) && File.Exists(Path.Combine(sdk, "ParadoxHelper.Ui.dll")));
+        Assert.Equal(["ParadoxHelper.Core.dll", "ParadoxHelper.Eu5.dll", "ParadoxHelper.Ui.dll"], FilesUnder(sdk));
         var extension = await BuildSampleExtension(sdk, data);
         var logs = Path.Combine(data, "logs");
         var logsBeforeServer = FilesUnder(logs);

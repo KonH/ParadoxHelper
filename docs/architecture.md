@@ -46,7 +46,7 @@ The release (`tools/publish.ps1`) is one self-contained `ParadoxHelper.exe`: use
 - The MCP server is a mode of the same executable: `ParadoxHelper.exe mcp` runs it over stdio, without a window and without touching the diagnostic log. The App gives this command to its chat agents and to **Install in Claude Code / Codex**.
 - Never store a path into the extraction folder outside the app's own processes: it changes with every build and temp cleanup removes it. Agents get the exe path; skills are copied.
 - A plugin library newer than the App copy it would load fails the build; fix it by referencing the newer version from `ParadoxHelper.App.csproj`.
-- Plugins compile against `<DataDirectory>/sdk/` (`ParadoxHelper.Core.dll`, `ParadoxHelper.Eu5.dll`), which the App rewrites at start when it differs.
+- Plugins compile against `<DataDirectory>/sdk/` (`ParadoxHelper.Core.dll`, `ParadoxHelper.Ui.dll`, `ParadoxHelper.Eu5.dll`), which the App rewrites at start when it differs. A plugin with UI takes Avalonia from NuGet, in the version the App uses.
 - The exe contains no debug symbols.
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once. A cache entry belongs to the EU5 plugin build that wrote it.
