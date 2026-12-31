@@ -442,13 +442,12 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private void BindGoal()
     {
         GoalChecks.Clear();
-        if (SelectedGoal is null || metrics is null) return;
-        foreach (var check in SelectedGoal.Checks)
-        {
-            var result = check.Evaluate(metrics);
-            GoalChecks.Add(new(check.Id, check.Title, result.Outcome.ToString(), Tip(check), null));
-        }
+        if (SelectedGoal is null) return;
+        foreach (var row in CheckRows(SelectedGoal)) GoalChecks.Add(row);
     }
+
+    private IEnumerable<RuleRow> CheckRows(Eu5Goal goal) => metrics is not { } values ? [] : goal.Checks.Select(check =>
+        new RuleRow(check.Id, check.Title, check.Evaluate(values).Outcome.ToString(), Tip(check), null));
 
     private void BindHealth(IReadOnlyDictionary<string, double?> values)
     {
@@ -534,7 +533,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         if (goal is not null)
         {
             lines.Add($"Selected goal: {goal.Title} ({goal.Id}).");
-            foreach (var row in GoalChecks.Where(item => item.Outcome != nameof(Eu5RuleOutcome.Passed)))
+            foreach (var row in CheckRows(goal).Where(item => item.Outcome != nameof(Eu5RuleOutcome.Passed)))
                 lines.Add($"{row.Outcome}: {row.Title}. {row.Tip}");
         }
         return string.Join('\n', lines);

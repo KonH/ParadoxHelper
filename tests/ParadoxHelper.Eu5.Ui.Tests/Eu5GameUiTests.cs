@@ -319,6 +319,25 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task QuickPromptSendsTheChecksOfItsOwnGoal()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var context = new RecordingContext();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, context, Options(fixture));
+        ui.CreateMainView(fixture.Plugin, context);
+        await session.RefreshTask;
+
+        session.SelectedGoal = session.Goals.Single(goal => goal.Id == "expand");
+        await session.SendQuickPromptCommand.ExecuteAsync("economy-debt");
+        session.SelectedGoal = session.Goals.Single(goal => goal.Id == "get-out-of-debt");
+        await session.AskAdvisorCommand.ExecuteAsync(null);
+
+        Assert.Equal(context.Prompts[1], context.Prompts[0]);
+    }
+
+    [AvaloniaFact]
     public async Task QuickPromptReachesContextAndBusyErrorIsShown()
     {
         using var fixture = new UiFixture();
