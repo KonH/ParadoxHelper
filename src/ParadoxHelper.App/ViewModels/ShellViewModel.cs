@@ -107,8 +107,9 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
 
     public Task SendToAgentAsync(string prompt, bool newSession = false) => Dispatcher.UIThread.InvokeAsync(async () =>
     {
+        if (newSession && !string.IsNullOrWhiteSpace(prompt)) Chat.SelectNewSession();
         SelectedPage = chatPage;
-        await Chat.PostAsync(prompt, newSession);
+        await Chat.PostAsync(prompt, deferUntilSetup: newSession);
     });
 
     public string? OverlayError => overlay.LastError;

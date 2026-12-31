@@ -73,6 +73,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         set
         {
             if (value is null || value == activeSession || !sessions.Contains(value)) return;
+            activeSession.ClearReadMarker();
             activeSession = value;
             if (transcriptVisible) activeSession.MarkRead();
             OnPropertyChanged(nameof(ActiveSession));
@@ -92,7 +93,12 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     public void SetTranscriptVisible(bool visible)
     {
         transcriptVisible = visible;
-        if (!visible || !ActiveSession.HasUnread) return;
+        if (!visible)
+        {
+            ActiveSession.ClearReadMarker();
+            return;
+        }
+        if (!ActiveSession.HasUnread) return;
         ActiveSession.MarkRead();
         OnPropertyChanged(nameof(Lines));
     }
@@ -310,15 +316,14 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         return PostAsync(prompt);
     }
 
-    public Task PostAsync(string prompt, bool newSession = false)
+    public Task PostAsync(string prompt, bool deferUntilSetup = false)
     {
         Dispatcher.UIThread.VerifyAccess();
         ObjectDisposedException.ThrowIf(disposed, this);
         if (string.IsNullOrWhiteSpace(prompt)) return Task.CompletedTask;
-        if (newSession) SelectNewSession();
         if (NeedsSetup)
         {
-            if (newSession)
+            if (deferUntilSetup)
             {
                 ActiveSession.PendingPrompt = prompt;
                 return Task.CompletedTask;
@@ -343,7 +348,11 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         chat.IsBusy = true;
 
         if (setup) StartError = null;
-        if (prompt is not null) chat.Lines.Add(new(ChatRole.User, prompt));
+        if (prompt is not null)
+        {
+            chat.ClearReadMarker();
+            chat.Lines.Add(new(ChatRole.User, prompt));
+        }
         AnswerLine? answer = null;
         void EndAnswer()
         {
@@ -436,7 +445,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     private static string FormatToolCall(AgentToolCallEvent tool)
     {
         var args = tool.InputJson.Trim();
-        return args.Length == 0 || args == "{}" ||
+        return args.Length == 0 ||
             (args.StartsWith('{') && args.EndsWith('}') && string.IsNullOrWhiteSpace(args[1..^1]))
             ? tool.ToolName : $"{tool.ToolName}  {args.ReplaceLineEndings(" ")}";
     }
@@ -500,7 +509,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    private void SelectNewSession()
+    internal void SelectNewSession()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (ActiveSession.IsBusy || ActiveSession.Connection is not null || Lines.Count > 0 || ActiveSession.PendingPrompt is not null)

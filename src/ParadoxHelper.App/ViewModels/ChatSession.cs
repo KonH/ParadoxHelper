@@ -34,6 +34,13 @@ public sealed partial class ChatSession : ObservableObject
 
     internal void MarkRead() => HasUnread = false;
 
+    internal void ClearReadMarker()
+    {
+        if (HasUnread || unreadStart is null) return;
+        unreadStart.StartsUnread = false;
+        unreadStart = null;
+    }
+
     internal async Task CloseAsync()
     {
         if (Connection is not null)

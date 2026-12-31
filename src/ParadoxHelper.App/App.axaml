@@ -8,10 +8,12 @@
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="MainBackground">#FAFAFA</SolidColorBrush>
           <SolidColorBrush x:Key="UserMessageBackground">#E8E8E8</SolidColorBrush>
+          <SolidColorBrush x:Key="ToolCallBackground">#EFEFEF</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="MainBackground">#282828</SolidColorBrush>
-          <SolidColorBrush x:Key="UserMessageBackground">#2C2C2C</SolidColorBrush>
+          <SolidColorBrush x:Key="UserMessageBackground">#303030</SolidColorBrush>
+          <SolidColorBrush x:Key="ToolCallBackground">#353535</SolidColorBrush>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

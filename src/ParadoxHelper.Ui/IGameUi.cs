@@ -15,5 +15,8 @@ public interface IGameUiContext
 {
     /// <summary>May be called from any thread. Marshals to the UI thread, opens chat and starts a turn without changing the user's draft.</summary>
     /// <exception cref="InvalidOperationException">The current session is busy, or an agent must be set up first.</exception>
-    Task SendToAgentAsync(string prompt, bool newSession = false);
+    Task SendToAgentAsync(string prompt) => SendToAgentAsync(prompt, newSession: false);
+
+    /// <summary>Opens chat and starts a turn, optionally creating a new conversation first.</summary>
+    Task SendToAgentAsync(string prompt, bool newSession);
 }

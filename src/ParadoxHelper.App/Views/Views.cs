@@ -73,7 +73,9 @@ public partial class ChatView : UserControl
     private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
     {
         WatchLines();
-        QueueScroll();
+        var sent = args.NewItems?.OfType<ChatLine>().Any(line => line.IsUser) == true;
+        if (sent) showUnread = false;
+        QueueScroll(force: sent);
     }
 
     private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)

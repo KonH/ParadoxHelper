@@ -141,7 +141,12 @@ public sealed partial class ShellTests : IDisposable
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
         window.UpdateLayout();
         Assert.True(transcript.Offset.Y > before);
-        window.Close();
+
+        transcript.Offset = default;
+        await shell.Chat.PostAsync("Send from the top");
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        Assert.True(transcript.Offset.Y > before);
+        await Exit(window);
     }
 
     [AvaloniaTheory]
@@ -180,6 +185,57 @@ public sealed partial class ShellTests : IDisposable
         Assert.False(sidebar.Unread);
         Assert.False(header.Unread);
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "NEW" && block.IsEffectivelyVisible);
+        await Exit(window);
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningAQuickPromptPreservesUnreadInTheSessionItReplaces()
+    {
+        var shell = CreateSelectedShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await Ready(shell);
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        var previous = shell.Chat.ActiveSession;
+        await shell.Chat.PostAsync("Answer while on the game page");
+        Assert.True(previous.HasUnread);
+
+        await shell.SendToAgentAsync("Quick prompt", newSession: true);
+
+        Assert.Equal("Agent chat", shell.SelectedPage!.Title);
+        Assert.NotSame(previous, shell.Chat.ActiveSession);
+        Assert.True(previous.HasUnread);
+        Assert.False(shell.Chat.ActiveSession.HasUnread);
+        await Exit(window);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadDividerDisappearsAfterSendingOrLeaving(bool send)
+    {
+        var shell = CreateSelectedShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await Ready(shell);
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        var game = shell.SelectedPage;
+        var chat = shell.Pages.Single(page => page.Chat is not null);
+        await shell.Chat.PostAsync("Answer while on the game page");
+        shell.SelectedPage = chat;
+        window.UpdateLayout();
+
+        bool ShowsDivider() => window.GetVisualDescendants().OfType<TextBlock>()
+            .Any(block => block.Text == "NEW" && block.IsEffectivelyVisible);
+        Assert.True(ShowsDivider());
+        if (send) await shell.Chat.PostAsync("Continue");
+        else
+        {
+            shell.SelectedPage = game;
+            shell.SelectedPage = chat;
+        }
+        window.UpdateLayout();
+        Assert.False(ShowsDivider());
         await Exit(window);
     }
 

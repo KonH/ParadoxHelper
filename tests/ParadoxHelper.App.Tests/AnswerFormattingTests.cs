@@ -468,7 +468,7 @@ public sealed class AnswerFormattingTests : IDisposable
         var sender = Assert.IsAssignableFrom<ISolidColorBrush>(user.Background).Color.R;
         Assert.True(Application.Current!.TryGetResource("MainBackground", chat.Window.ActualThemeVariant, out var resource));
         var background = Assert.IsAssignableFrom<ISolidColorBrush>(resource).Color.R;
-        Assert.InRange(Math.Abs(sender - background), 1, (int)(background * 0.2));
+        Assert.InRange(Math.Abs(sender - background), dark ? 6 : 12, (int)(background * 0.2));
         Assert.DoesNotContain(chat.Window.GetVisualDescendants().OfType<TextBlock>(),
             text => text.IsEffectivelyVisible && text.Text is "User" or "Assistant");
 

@@ -10,7 +10,7 @@
     <Style Selector="Border.tool-call">
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="Padding" Value="8,4" />
-      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeLowBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ToolCallBackground}" />
       <Setter Property="TextElement.FontFamily" Value="Consolas, monospace" />
       <Setter Property="TextElement.FontSize" Value="12" />
     </Style>
