@@ -96,27 +96,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        row.ApplyCapture(captured);
-        if (DataContext is SettingsViewModel model)
-            ValidateHotkeyDuplicates(model, row);
-    }
-
-    private static void ValidateHotkeyDuplicates(SettingsViewModel model, HotkeySettingRow changed)
-    {
-        if (changed.Error is not null) return;
-        var parsed = HotkeyParser.TryParse(changed.Combination);
-        if (!parsed.Success) return;
-        var canonical = HotkeyParser.Format(parsed.Modifiers, parsed.VirtualKey);
-        foreach (var row in model.Hotkeys)
-        {
-            if (ReferenceEquals(row, changed) || row.Error is not null) continue;
-            var other = HotkeyParser.TryParse(row.Combination);
-            if (other.Success && HotkeyParser.Format(other.Modifiers, other.VirtualKey) == canonical)
-            {
-                changed.Error = $"Hotkey {canonical} is already used by {row.Label}.";
-                return;
-            }
-        }
+        row.ApplyCapture(captured!);
     }
 
     internal static bool TryFormatCapture(KeyModifiers modifiers, Key key, out string? captured, out string? error)

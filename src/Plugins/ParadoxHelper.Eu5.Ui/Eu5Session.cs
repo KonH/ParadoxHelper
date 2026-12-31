@@ -205,8 +205,15 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         OnPropertyChanged(nameof(GoalDescription));
         BindGoal();
         if (suppressGoalSave || value is null) return;
-        store.SaveSelectedGoalId(value.Id);
-        StateError = null;
+        try
+        {
+            store.SaveSelectedGoalId(value.Id);
+            StateError = null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            StateError = $"Cannot save {store.FilePath}: {exception.Message}";
+        }
     }
 
     partial void OnOlderSaveChanged(string? value) => OnSavePicked();

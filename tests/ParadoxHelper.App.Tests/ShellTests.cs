@@ -195,7 +195,8 @@ public sealed partial class ShellTests : IDisposable
         var model = new SettingsViewModel(Store);
         Assert.NotNull(model.Error);
         Assert.Null(model.Current);
-        model.SaveCommand.Execute(null);
+        model.OverlayEnabled = true;
+        model.SelectedLanguage = model.Languages[1];
         model.SelectAgent("shell-agent");
         Assert.Equal(content, File.ReadAllText(Store.FilePath));
         File.WriteAllText(Store.FilePath, "{}");
@@ -213,12 +214,11 @@ public sealed partial class ShellTests : IDisposable
         Directory.Delete(Store.FilePath);
         model.ReloadCommand.Execute(null);
         model.Hotkeys[0].Combination = "";
-        model.SaveCommand.Execute(null);
-        Assert.NotNull(model.Error);
-        Assert.False(File.Exists(Store.FilePath));
-        model.Hotkeys[0].Combination = OverlayController.DefaultVisibilityHotkey;
+        Assert.NotNull(model.Hotkeys[0].Error);
+        Assert.Equal(OverlayController.DefaultVisibilityHotkey, Store.Load().OverlayHotkeys["ToggleVisibility"]);
+        File.Delete(Store.FilePath);
         Directory.CreateDirectory(Store.FilePath);
-        model.SaveCommand.Execute(null);
+        model.Hotkeys[0].Combination = OverlayController.DefaultVisibilityHotkey;
         Assert.Contains("Cannot save", model.Error);
     }
 
@@ -288,7 +288,6 @@ public sealed partial class ShellTests : IDisposable
         var box = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "AgentLanguageBox");
         Assert.Equal("Auto", Assert.IsType<AgentLanguage>(box.SelectedItem).DisplayName);
         box.SelectedItem = shell.Settings.Languages.Single(language => language.DisplayName == "Русский");
-        shell.Settings.SaveCommand.Execute(null);
         Assert.Equal("ru", Store.Load().AgentLanguage);
 
         await shell.Chat.PostAsync("/eu5-advisor");

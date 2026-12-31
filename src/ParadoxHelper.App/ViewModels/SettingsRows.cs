@@ -22,10 +22,11 @@ public sealed partial class HotkeySettingRow : ObservableObject
     public bool HasError => Error is not null;
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
-    public void ApplyCapture(string? captured)
+    /// <summary>Pressing the shown combination again counts as a change, so it is checked and saved again.</summary>
+    public void ApplyCapture(string captured)
     {
-        Combination = captured ?? "";
-        Error = Validate(Combination);
+        if (Combination == captured) OnPropertyChanged(nameof(Combination));
+        else Combination = captured;
     }
 
     public string? Validate(string? value)

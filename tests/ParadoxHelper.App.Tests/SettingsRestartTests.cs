@@ -1,0 +1,242 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using ParadoxHelper.App.Settings;
+using ParadoxHelper.App.ViewModels;
+using ParadoxHelper.Core;
+
+namespace ParadoxHelper.App.Tests;
+
+public sealed partial class ShellTests
+{
+    private async Task<(ShellViewModel Shell, MainWindow Window)> OpenSettingsPage()
+    {
+        var shell = await Ready(CreateShell());
+        var window = new MainWindow(shell);
+        window.Show();
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        window.UpdateLayout();
+        return (shell, window);
+    }
+
+    private static async Task Exit(ShellViewModel shell, Window window)
+    {
+        await shell.DisposeAsync();
+        window.Close();
+    }
+
+    private static ComboBox LanguageBox(Window window) => Named<ComboBox>(window, "AgentLanguageBox");
+
+    private static CheckBox OverlayBox(Window window) => window.GetVisualDescendants().OfType<CheckBox>()
+        .Single(box => box.Content as string == "Enable in-game overlay");
+
+    private static TextBox HotkeyBox(Window window, string id) => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(box => box.Name == "HotkeyInput" && box.DataContext is HotkeySettingRow row && row.Id == id);
+
+    private static TextBox PluginBox(Window window, string key) => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(box => box.Name == "PluginSettingInput" && box.DataContext is PluginSettingRow row && row.Key == key);
+
+    private static void Press(TextBox box, Key key, KeyModifiers modifiers) =>
+        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = box, Key = key, KeyModifiers = modifiers });
+
+    private static void PickLanguage(ShellViewModel shell, Window window, string name) =>
+        LanguageBox(window).SelectedItem = shell.Settings.Languages.Single(language => language.DisplayName == name);
+
+    [AvaloniaFact]
+    public async Task EveryChoiceOnTheSettingsPageSurvivesARestartAndReachesTheAgent()
+    {
+        var (first, firstWindow) = await OpenSettingsPage();
+        first.Chat.SelectedAgent = Assert.Single(first.Host.Agents);
+        PickLanguage(first, firstWindow, "Русский");
+        OverlayBox(firstWindow).IsChecked = true;
+        Press(HotkeyBox(firstWindow, "ToggleVisibility"), Key.F8, KeyModifiers.Alt);
+        Press(HotkeyBox(firstWindow, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
+        PluginBox(firstWindow, "testPath").Text = @"D:\Games\EU5";
+        foreach (var page in first.Pages.Append(first.Pages.Single(page => page.Content == first.Settings)))
+        {
+            first.SelectedPage = page;
+            firstWindow.UpdateLayout();
+        }
+        await Exit(first, firstWindow);
+
+        var (second, secondWindow) = await OpenSettingsPage();
+        Assert.Equal("Русский", Assert.IsType<AgentLanguage>(LanguageBox(secondWindow).SelectedItem).DisplayName);
+        Assert.True(OverlayBox(secondWindow).IsChecked);
+        Assert.Equal("Alt+F8", HotkeyBox(secondWindow, "ToggleVisibility").Text);
+        Assert.Equal("Ctrl+F9", HotkeyBox(secondWindow, "ToggleInteraction").Text);
+        Assert.Equal(@"D:\Games\EU5", PluginBox(secondWindow, "testPath").Text);
+        Assert.Equal(@"D:\Games\EU5", PluginSettingsFile.ReadText("shell-game", "testPath", root));
+        await second.Chat.PostAsync("hello");
+        Assert.Equal("Russian", StartedOptions().ResponseLanguage);
+
+        PickLanguage(second, secondWindow, "Auto");
+        OverlayBox(secondWindow).IsChecked = false;
+        PluginBox(secondWindow, "testPath").Text = "";
+        await Exit(second, secondWindow);
+
+        var (third, thirdWindow) = await OpenSettingsPage();
+        Assert.Equal("Auto", Assert.IsType<AgentLanguage>(LanguageBox(thirdWindow).SelectedItem).DisplayName);
+        Assert.False(OverlayBox(thirdWindow).IsChecked);
+        Assert.Equal("", PluginBox(thirdWindow, "testPath").Text);
+        Assert.Null(PluginSettingsFile.ReadText("shell-game", "testPath", root));
+        await third.Chat.PostAsync("hello");
+        Assert.Null(StartedOptions().ResponseLanguage);
+        await Exit(third, thirdWindow);
+    }
+
+    [AvaloniaFact]
+    public async Task AgentModelAndEffortPickedInTheChatSurviveARestart()
+    {
+        var first = await Ready(CreateShell());
+        first.Chat.SelectedAgent = Assert.Single(first.Host.Agents);
+        await first.Settings.Agents!.Entries[0].Loaded;
+        first.Chat.PickedModel = first.Chat.ModelOptions.Single(option => option.Value == "big");
+        first.Chat.PickedEffort = first.Chat.EffortOptions.Single(option => option.Value == "max");
+        await first.DisposeAsync();
+
+        await using var second = await Ready(CreateShell());
+        await second.Settings.Agents!.Entries[0].Loaded;
+        var window = new MainWindow(second);
+        window.Show();
+        second.SelectedPage = second.Pages.Single(page => page.Content == second.Chat);
+        window.UpdateLayout();
+        Assert.Equal("shell-agent", Assert.IsType<AgentEntry>(Named<ComboBox>(window, "AgentBox").SelectedItem).Plugin.Id);
+        Assert.Equal("big", Assert.IsType<AgentOption>(Named<ComboBox>(window, "ModelBox").SelectedItem).Value);
+        Assert.Equal("max", Assert.IsType<AgentOption>(Named<ComboBox>(window, "EffortBox").SelectedItem).Value);
+        await second.Chat.PostAsync("hello");
+        Assert.Equal(("big", "max"), (StartedOptions().Model, StartedOptions().Effort));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task AValueThatCannotBeSavedDoesNotBlockTheOtherSettings()
+    {
+        Store.Save(new AppSettings { PluginSettings = new() { ["shell-game"] = new() { ["limit"] = System.Text.Json.JsonSerializer.SerializeToElement(3) } } });
+        var (shell, window) = await OpenSettingsPage();
+        PluginBox(window, "limit").Text = "nope";
+        Press(HotkeyBox(window, "ToggleVisibility"), Key.I, KeyModifiers.Control | KeyModifiers.Shift);
+        PickLanguage(shell, window, "Deutsch");
+
+        var saved = Store.Load();
+        Assert.Equal("de", saved.AgentLanguage);
+        Assert.Equal(3, saved.PluginSettings["shell-game"]["limit"].GetInt32());
+        Assert.Equal("Ctrl+Shift+O", saved.OverlayHotkeys["ToggleVisibility"]);
+        var rows = shell.Settings.PluginGroups.SelectMany(group => group.Settings);
+        Assert.Contains("must be a number", rows.Single(row => row.Key == "limit").Error);
+        Assert.Contains("already used", shell.Settings.Hotkeys.Single(row => row.Id == "ToggleVisibility").Error);
+
+        Press(HotkeyBox(window, "ToggleInteraction"), Key.O, KeyModifiers.Control | KeyModifiers.Alt);
+        saved = Store.Load();
+        Assert.Equal("Ctrl+Shift+I", saved.OverlayHotkeys["ToggleVisibility"]);
+        Assert.Equal("Ctrl+Alt+O", saved.OverlayHotkeys["ToggleInteraction"]);
+        Assert.All(shell.Settings.Hotkeys, row => Assert.Null(row.Error));
+        await Exit(shell, window);
+    }
+
+    [AvaloniaFact]
+    public async Task HotkeysWaitForAnUnreadableStoredOneAndAnotherPressClearsACaptureError()
+    {
+        Store.Save(new AppSettings { OverlayHotkeys = new() { ["ToggleVisibility"] = "NotAHotkey", ["ToggleInteraction"] = "Ctrl+Shift+I" } });
+        var (shell, window) = await OpenSettingsPage();
+        var interaction = shell.Settings.Hotkeys.Single(row => row.Id == "ToggleInteraction");
+        Press(HotkeyBox(window, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
+        Assert.Equal("Not saved until the other hotkeys are fixed.", interaction.Error);
+        Assert.Equal("Ctrl+Shift+I", Store.Load().OverlayHotkeys["ToggleInteraction"]);
+
+        Press(HotkeyBox(window, "ToggleVisibility"), Key.F8, KeyModifiers.Alt);
+        Assert.Equal("Ctrl+F9", Store.Load().OverlayHotkeys["ToggleInteraction"]);
+        Assert.All(shell.Settings.Hotkeys, row => Assert.Null(row.Error));
+
+        Press(HotkeyBox(window, "ToggleInteraction"), Key.F9, KeyModifiers.None);
+        Assert.Contains("must include", interaction.Error);
+        Press(HotkeyBox(window, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
+        Assert.Null(interaction.Error);
+        await Exit(shell, window);
+    }
+
+    [AvaloniaFact]
+    public async Task OnlyOverlayChangesAndReloadRestartTheOverlay()
+    {
+        var (shell, window) = await OpenSettingsPage();
+        var applied = 0;
+        shell.Settings.OverlaySettingsChanged += () => applied++;
+        PickLanguage(shell, window, "Deutsch");
+        PluginBox(window, "testPath").Text = @"D:\Games";
+        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        Assert.Equal(0, applied);
+        OverlayBox(window).IsChecked = true;
+        Press(HotkeyBox(window, "ToggleVisibility"), Key.F8, KeyModifiers.Alt);
+        shell.Settings.ReloadCommand.Execute(null);
+        Assert.Equal(3, applied);
+        await Exit(shell, window);
+    }
+
+    [AvaloniaFact]
+    public async Task FailedSaveIsShownAndTheNextChangeSavesEverything()
+    {
+        var (shell, window) = await OpenSettingsPage();
+        Directory.CreateDirectory(Store.FilePath);
+        PickLanguage(shell, window, "Polski");
+        Assert.Contains($"Cannot save {Store.FilePath}", shell.Settings.Error);
+        Directory.Delete(Store.FilePath);
+        OverlayBox(window).IsChecked = true;
+        Assert.Null(shell.Settings.Error);
+        Assert.Equal(("pl", true), (Store.Load().AgentLanguage, Store.Load().OverlayEnabled));
+        await Exit(shell, window);
+    }
+
+    [AvaloniaFact]
+    public async Task UnreadableSettingsDisableEditingAndReloadDoesNotWrite()
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Store.FilePath, "{");
+        var (shell, window) = await OpenSettingsPage();
+        Assert.Contains("Cannot read", shell.Settings.Error);
+        Assert.False(LanguageBox(window).IsEffectivelyEnabled);
+        Assert.False(OverlayBox(window).IsEffectivelyEnabled);
+
+        const string repaired = "{\"agentLanguage\":\"fr\",\"overlayEnabled\":true}";
+        File.WriteAllText(Store.FilePath, repaired);
+        shell.Settings.ReloadCommand.Execute(null);
+        window.UpdateLayout();
+        Assert.Null(shell.Settings.Error);
+        Assert.True(LanguageBox(window).IsEffectivelyEnabled);
+        Assert.Equal(repaired, File.ReadAllText(Store.FilePath));
+        await Exit(shell, window);
+    }
+
+    /// <summary>The first text is what the app wrote before the language and model settings existed.</summary>
+    [AvaloniaTheory]
+    [InlineData("""
+        {
+          "selectedAgentPluginId": null,
+          "overlayEnabled": true,
+          "overlayHotkeys": { "ToggleVisibility": "Ctrl\u002BShift\u002BO", "ToggleInteraction": "Ctrl\u002BShift\u002BI" },
+          "pluginSettings": { "claude": {}, "eu5": {} }
+        }
+        """, "Auto")]
+    [InlineData("""
+        {
+          "selectedAgentPluginId": "shell-agent",
+          "overlayEnabled": true,
+          "agentLanguage": "ru",
+          "agents": { "shell-agent": { "model": "big", "effort": null } },
+          "overlayHotkeys": { "ToggleVisibility": "Alt\u002BF8", "ToggleInteraction": "Ctrl\u002BShift\u002BI" },
+          "pluginSettings": { "claude": {}, "eu5": { "installPath": "D:\\Games\\EU5" }, "codex": {} }
+        }
+        """, "Русский")]
+    public async Task SettingsFilesWrittenByTheAppStillLoad(string content, string language)
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Store.FilePath, content);
+        var (shell, window) = await OpenSettingsPage();
+        Assert.Null(shell.Settings.Error);
+        Assert.Equal(language, Assert.IsType<AgentLanguage>(LanguageBox(window).SelectedItem).DisplayName);
+        Assert.True(OverlayBox(window).IsChecked);
+        Assert.Equal(content, File.ReadAllText(Store.FilePath));
+        await Exit(shell, window);
+    }
+}

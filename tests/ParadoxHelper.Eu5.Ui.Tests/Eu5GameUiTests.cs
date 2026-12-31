@@ -266,6 +266,49 @@ public sealed class Eu5GameUiTests
     }
 
     [AvaloniaFact]
+    public async Task GoalThatCannotBeSavedIsReported()
+    {
+        using var fixture = new UiFixture();
+        fixture.Save();
+        var path = Path.Combine(fixture.Root, "ui-state.json");
+        var context = new RecordingContext();
+        var ui = new Eu5GameUi();
+        using var session = ui.GetSession(fixture.Plugin, context, new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(path),
+            SaveGamesDirectory = fixture.Root
+        });
+        var window = new Window { Width = 800, Height = 700, Content = ui.CreateMainView(fixture.Plugin, context) };
+        window.Show();
+        await session.RefreshTask;
+        window.UpdateLayout();
+        var sections = window.GetVisualDescendants().OfType<TabControl>().Single();
+        sections.SelectedIndex = 1;
+        window.UpdateLayout();
+        var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "GoalPicker");
+
+        Directory.CreateDirectory(path);
+        picker.SelectedItem = Eu5Rules.Goals.Single(goal => goal.Id == "expand");
+        Assert.Contains($"Cannot save {path}", session.StateError);
+
+        Directory.Delete(path);
+        picker.SelectedItem = Eu5Rules.Goals.Single(goal => goal.Id == "get-out-of-debt");
+        Assert.Null(session.StateError);
+        Assert.Equal("get-out-of-debt", new Eu5UiStateStore(path).LoadSelectedGoalId());
+        window.Close();
+
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        using var unreadable = new Eu5GameUi().GetSession(fixture.Plugin, context, new Eu5SessionOptions
+        {
+            Store = new Eu5UiStateStore(path),
+            SaveGamesDirectory = fixture.Root
+        });
+        Assert.Contains(path, unreadable.StateError);
+        Assert.Null(unreadable.SelectedGoal);
+    }
+
+    [AvaloniaFact]
     public void RetiredGoalSelectsNothingAndIsReported()
     {
         using var fixture = new UiFixture();

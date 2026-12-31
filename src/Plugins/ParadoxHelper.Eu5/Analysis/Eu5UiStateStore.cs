@@ -11,10 +11,12 @@ public sealed class Eu5UiStateStore(string? filePath = null)
     /// <summary>Returns null when no state was saved yet.</summary>
     public string? LoadSelectedGoalId()
     {
-        if (!File.Exists(FilePath)) return null;
+        string json;
+        try { json = File.ReadAllText(FilePath); }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { return null; }
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(FilePath));
+            using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Any(p => p.Name != "selectedGoalId")
                 || !root.TryGetProperty("selectedGoalId", out var goal) || goal.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))

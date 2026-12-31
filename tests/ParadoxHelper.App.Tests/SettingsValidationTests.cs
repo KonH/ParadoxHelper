@@ -42,34 +42,29 @@ public sealed class SettingsValidationTests : IDisposable
         var model = new SettingsViewModel(Store, [new("eu5", "Europa Universalis V")]);
 
         model.Hotkeys[0].Combination = "";
-        model.SaveCommand.Execute(null);
-        Assert.NotNull(model.Error);
+        Assert.NotNull(model.Hotkeys[0].Error);
         Assert.Equal(original, File.ReadAllText(Store.FilePath));
 
         model.ReloadCommand.Execute(null);
         model.Hotkeys[0].Combination = "Ctrl+Shift+I";
-        model.SaveCommand.Execute(null);
-        Assert.Contains("already used", model.Error);
+        Assert.Contains("already used", model.Hotkeys[0].Error);
         Assert.Equal(original, File.ReadAllText(Store.FilePath));
 
         model.ReloadCommand.Execute(null);
         model.Hotkeys[0].Combination = "Shift+O";
-        model.SaveCommand.Execute(null);
-        Assert.NotNull(model.Error);
+        Assert.NotNull(model.Hotkeys[0].Error);
         Assert.Equal(original, File.ReadAllText(Store.FilePath));
 
         model.ReloadCommand.Execute(null);
         var number = model.PluginGroups.Single().Settings.Single(row => row.Key == "limit");
         number.TextValue = "nope";
-        model.SaveCommand.Execute(null);
-        Assert.Contains("must be a number", model.Error);
+        Assert.Contains("must be a number", number.Error);
         Assert.Equal(original, File.ReadAllText(Store.FilePath));
 
         model.ReloadCommand.Execute(null);
         var path = model.PluginGroups.Single().Settings.Single(row => row.Key == "savePath");
         path.TextValue = " ";
-        model.SaveCommand.Execute(null);
-        Assert.Contains("must be a path", model.Error);
+        Assert.Contains("must be a path", path.Error);
         Assert.Equal(original, File.ReadAllText(Store.FilePath));
     }
 
@@ -94,7 +89,6 @@ public sealed class SettingsValidationTests : IDisposable
         });
         model.ReloadCommand.Execute(null);
         model.PluginGroups.Single().Settings.Single(row => row.Key == "country").TextValue = "FRA";
-        model.SaveCommand.Execute(null);
         Assert.Null(model.Error);
 
         var loaded = Store.Load();
@@ -118,11 +112,10 @@ public sealed class SettingsValidationTests : IDisposable
         void Save(string value)
         {
             model.PluginGroups.Single().Settings.Single().TextValue = value;
-            model.SaveCommand.Execute(null);
             Assert.Null(model.Error);
         }
         Save("");
-        Assert.Empty(Store.Load().PluginSettings["eu5"]);
+        Assert.False(File.Exists(Store.FilePath));
         Save(@"D:\Games\EU5");
         Assert.Equal(@"D:\Games\EU5", PluginSettingsFile.ReadText("eu5", "installPath", root));
         Save(" ");
