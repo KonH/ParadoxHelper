@@ -268,6 +268,7 @@ public sealed class MermaidChartTests : IDisposable
     {
         await WaitForAsync(() => ChartBorders(chat).Any() && ChartBorders(chat).All(border => border.Child is Image { Source: not null }));
         chat.Window.UpdateLayout();
+        Assert.True(ChartBorders(chat).Any(), $"No chart was drawn. Visible: {ShownText(chat.Answers.Single())}");
         return ChartBorders(chat).Select(border => Assert.IsType<Image>(border.Child)).ToList();
     }
 
