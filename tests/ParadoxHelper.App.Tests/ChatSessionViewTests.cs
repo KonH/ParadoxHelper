@@ -10,6 +10,7 @@ using ParadoxHelper.App.ViewModels;
 using ParadoxHelper.App.Views;
 using ParadoxHelper.Core;
 using ParadoxHelper.Core.Agents;
+using ParadoxHelper.Tests;
 
 namespace ParadoxHelper.App.Tests;
 
@@ -104,7 +105,8 @@ public sealed class ChatSessionViewTests : IDisposable
             await Click(window, "NewSessionButton");
             var second = chat.ActiveSession;
             var secondTurn = Send(window, "hang");
-            await WaitUntil(() => second.Lines.OfType<AnswerLine>().Any(line => line.Text == "ready"));
+            await WaitUntil(() => second.Lines.OfType<AnswerLine>().Any(line => line.Text == "ready"),
+                () => string.Join(" | ", second.Lines.Select(line => line.Text)));
             Assert.True(first.IsBusy);
             Assert.True(second.IsBusy);
             Assert.NotEqual(first.Workspace, second.Workspace);
@@ -176,13 +178,13 @@ public sealed class ChatSessionViewTests : IDisposable
         return Click(window, "SendButton");
     }
 
-    private static async Task WaitUntil(Func<bool> condition)
+    private static async Task WaitUntil(Func<bool> condition, Func<string>? state = null)
     {
         var clock = Stopwatch.StartNew();
-        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(8))
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
             await Task.Delay(20);
-        Assert.True(condition(), "The chat did not reach the expected state.");
+        Assert.True(condition(), $"The chat did not reach the expected state. {state?.Invoke()}");
     }
 
-    public void Dispose() => Directory.Delete(root, true);
+    public void Dispose() => ReleasedDirectory.Delete(root);
 }

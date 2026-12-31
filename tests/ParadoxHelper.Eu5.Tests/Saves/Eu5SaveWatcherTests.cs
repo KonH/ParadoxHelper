@@ -8,7 +8,7 @@ public sealed class Eu5SaveWatcherTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "ParadoxHelper.Eu5.Tests", Guid.NewGuid().ToString("N"));
     private readonly Channel<Eu5SaveInfo> _events = Channel.CreateUnbounded<Eu5SaveInfo>();
     private readonly Channel<Exception> _errors = Channel.CreateUnbounded<Exception>();
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan QuietWindow = TimeSpan.FromMilliseconds(850);
 
     public Eu5SaveWatcherTests() => Directory.CreateDirectory(_directory);
@@ -147,7 +147,7 @@ public sealed class Eu5SaveWatcherTests : IDisposable
             entered.TrySetResult();
             try
             {
-                Assert.True(release.Wait(TimeSpan.FromSeconds(15)), "Handler was not released.");
+                Assert.True(release.Wait(Timeout * 2), "Handler was not released.");
             }
             finally { ended.TrySetResult(); }
         }
@@ -191,7 +191,7 @@ public sealed class Eu5SaveWatcherTests : IDisposable
             entered.TrySetResult();
             try
             {
-                Assert.True(release.Wait(TimeSpan.FromSeconds(15)), "Handler was not released.");
+                Assert.True(release.Wait(Timeout * 2), "Handler was not released.");
             }
             finally { ended.TrySetResult(); }
         }

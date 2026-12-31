@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ParadoxHelper.Core.Agents;
+using ParadoxHelper.Tests;
 
 namespace ParadoxHelper.Agents.Codex.Tests;
 
@@ -48,5 +49,5 @@ internal sealed class FakeCodex : IDisposable
         return (CodexSession)await Plugin.StartSessionAsync(change?.Invoke(Options) ?? Options, timeout.Token);
     }
 
-    public void Dispose() => Directory.Delete(root, recursive: true);
+    public void Dispose() => ReleasedDirectory.Delete(root);
 }

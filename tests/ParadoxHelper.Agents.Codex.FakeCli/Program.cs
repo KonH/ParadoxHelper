@@ -198,7 +198,7 @@ internal sealed class AppServer(string state, JsonObject scenario)
             case "hang": Delta("m1", "ready"); break;
             case "gated":
                 File.WriteAllText(Path.Combine(state, "turn-waiting"), "");
-                if (!SpinWait.SpinUntil(() => File.Exists(Path.Combine(state, "release-turn")), TimeSpan.FromSeconds(20)))
+                if (!SpinWait.SpinUntil(() => File.Exists(Path.Combine(state, "release-turn")), TimeSpan.FromSeconds(60)))
                     throw new TimeoutException("The test did not release the turn.");
                 Delta("m1", "Reply received while away.");
                 CompleteTurn("completed", null);

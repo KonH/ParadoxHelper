@@ -56,7 +56,8 @@ public sealed partial class ShellTests : IDisposable
         window.Show();
         await shell.Diagnostics.RefreshCommand.ExecutionTask!;
         var turn = shell.Chat.PostAsync("hang");
-        await Task.Yield();
+        var hung = shell.Chat.SelectedAgent!.GetType().GetMethod("HasHungTurn")!;
+        await WaitUntil(() => (bool)hung.Invoke(null, null)!);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.Closed += (_, _) => closed.TrySetResult();
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -562,5 +563,15 @@ public sealed partial class ShellTests : IDisposable
         var references = contexts.Select(context => new WeakReference(context)).ToArray();
         foreach (var context in contexts) context.Unload();
         return references;
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The turn did not reach the expected state.");
+            await Task.Delay(10);
+        }
     }
 }

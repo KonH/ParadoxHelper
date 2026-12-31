@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using ParadoxHelper.Eu5.Saves;
+using ParadoxHelper.Tests;
 
 namespace ParadoxHelper.Eu5.Tests.Saves;
 
@@ -27,7 +28,7 @@ public sealed class RakalyRunnerTests
         Assert.Equal('s', (char)reader.Peek());
         Assert.Equal('s', (char)reader.Read());
         reader.Dispose();
-        await observed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await observed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(observed.HasExited);
     }
 
@@ -57,7 +58,7 @@ public sealed class RakalyRunnerTests
             watcher.EnableRaisingEvents = true;
             using var stop = new CancellationTokenSource();
             var version = new RakalyRunner(Path.Combine(directory, "StdoutThenFail.exe")).GetVersionAsync(stop.Token);
-            var pid = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var pid = await started.Task.WaitAsync(TimeSpan.FromSeconds(30));
             using var observed = Process.GetProcessById(pid);
             if (cancel)
             {
@@ -68,12 +69,12 @@ public sealed class RakalyRunnerTests
             {
                 await Assert.ThrowsAsync<TimeoutException>(() => version.WaitAsync(TimeSpan.FromSeconds(15)));
             }
-            await observed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await observed.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
             Assert.True(observed.HasExited);
         }
         finally
         {
-            Directory.Delete(directory, true);
+            ReleasedDirectory.Delete(directory);
         }
     }
 

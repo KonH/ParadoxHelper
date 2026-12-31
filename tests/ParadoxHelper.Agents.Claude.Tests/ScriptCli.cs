@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using ParadoxHelper.Core.Agents;
+using ParadoxHelper.Tests;
 
 namespace ParadoxHelper.Agents.Claude.Tests;
 
@@ -26,5 +27,5 @@ internal sealed class ScriptCli : IDisposable
         return AgentProcess.CreateStartInfo(executable, ["-NoProfile", "-NonInteractive", "-File", scriptPath, .. arguments], Root);
     }
 
-    public void Dispose() => Directory.Delete(Root, true);
+    public void Dispose() => ReleasedDirectory.Delete(Root);
 }

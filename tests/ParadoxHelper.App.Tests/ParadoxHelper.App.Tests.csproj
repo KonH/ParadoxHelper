@@ -34,4 +34,7 @@
     <Copy SourceFiles="@(ShippedEu5)" DestinationFiles="@(ShippedEu5->'$(OutDir)Fixtures/Eu5/%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(WarChest)" DestinationFolder="$(OutDir)Fixtures/WarChest" />
   </Target>
+  <ItemGroup>
+    <Compile Include="../Shared/ReleasedDirectory.cs" Link="Shared/ReleasedDirectory.cs" />
+  </ItemGroup>
 </Project>
