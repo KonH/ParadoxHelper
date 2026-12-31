@@ -13,6 +13,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5.Ui\ParadoxHelper.Eu5.Ui.csproj" />
+    <ProjectReference Include="..\..\samples\Eu5WarChest\Eu5WarChest.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\ParadoxHelper.Eu5.Tests\Install\GameInstallFixture.cs" Link="GameInstallFixture.cs" />

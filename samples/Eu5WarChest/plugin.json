@@ -1,0 +1,1 @@
+{ "id": "eu5-war-chest", "extends": "eu5", "coreAssemblies": ["Eu5WarChest.dll"], "uiAssemblies": [] }

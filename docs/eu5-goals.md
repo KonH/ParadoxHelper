@@ -4,7 +4,7 @@ Code: `src/Plugins/ParadoxHelper.Eu5/Analysis/`. Rules are data in `goals.json` 
 
 ## Metrics
 
-`Eu5Metrics` computes a fixed set from one `Eu5Snapshot`. A metric is `null` when the snapshot lacks the data; it is never defaulted here. Zeros that the game leaves out of a save are already filled in by the extractor ([eu5-save-format.md](eu5-save-format.md#values-the-game-leaves-out)).
+`Eu5Metrics` computes the built-in set from one `Eu5Snapshot`; [extensions](eu5-extensions.md) can add metrics and goals. A metric is `null` when the snapshot lacks the data; it is never defaulted here. Zeros that the game leaves out of a save are already filled in by the extractor ([eu5-save-format.md](eu5-save-format.md#values-the-game-leaves-out)).
 
 | Id | Source | Null when |
 |---|---|---|
@@ -43,7 +43,7 @@ Save comparison (`Eu5SaveComparison`, used by the Save diff view and `eu5_compar
 
 - A rule states the **healthy or desired** condition `metric comparison value`. `comparison` is one of `lt`, `le`, `gt`, `ge`, `eq` (lowercase).
 - Evaluation: **Passed** when the condition holds, **Failed** when it does not, **Unknown** when the metric is `null`.
-- `Eu5Metrics.UnavailableReason` explains every `null` metric: which input is missing from the save, why levies could not be estimated, that the save has no loan data, or that no estate has a recorded satisfaction. The dashboard prints it next to the dash and the goal or health tip starts with "Not checked: …".
+- Every `null` metric is explained (`Eu5Metrics.UnavailableReason`): which input is missing from the save, why levies could not be estimated, that the save has no loan data, or that no estate has a recorded satisfaction. The dashboard prints it next to the dash and the goal or health tip starts with "Not checked: …".
 - Goal checks have no `severity`; their `title` names the target ("Treasury is not negative"). Health rules require `severity` (`info`, `warning`, `critical`); their `title` names the problem raised when the rule fails ("Monthly balance is negative").
 - Loading fails with `InvalidDataException` on an unknown metric, comparison or severity, a duplicate id (goal ids and check ids are unique per file), a missing or unknown field, a non-number value or a goal without checks.
 
@@ -52,6 +52,8 @@ Prefer sign checks (grounded in game rules about negative gold, stability and ba
 No rule checks manpower, levies or army size: how much is enough depends on the target of the war. `war-levies` and `estate-no-levies` check estate satisfaction, which does not depend on it.
 
 ## Goals
+
+A goal may carry `"advice"`: instructions that are added to the agent prompt for that goal. No built-in goal uses it yet.
 
 | Goal | Playbook | Check | Condition | Reason |
 |---|---|---|---|---|

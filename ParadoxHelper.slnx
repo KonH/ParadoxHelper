@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Eu5WarChest/Eu5WarChest.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/ParadoxHelper.App/ParadoxHelper.App.csproj" />
     <Project Path="src/ParadoxHelper.Core/ParadoxHelper.Core.csproj" />

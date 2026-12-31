@@ -9,7 +9,7 @@ Supported games: Europa Universalis V. Status: in development.
 ## Features
 
 - **Dashboard:** finances, stability, military, estates and the age of the data, refreshed after each save.
-- **Goals and health:** checklists with tips for goals such as preparing for war, and warnings about weak spots.
+- **Goals and health:** checklists with tips for goals such as preparing for war, and warnings about weak spots. [Extensions](docs/eu5-extensions.md) add your own goals.
 - **Save diff and events:** what changed between two saves, and world events from the current session.
 - **Agent chat:** ask Claude Code or Codex about your campaign. Choose the model, effort and answer language, or start from a quick prompt.
 - **Overlay:** an optional click-through panel over the game with the current goal and alerts.

@@ -197,6 +197,47 @@ public sealed class StdioIntegrationTests(ITestOutputHelper output)
         }
     }
 
+    [Fact, Trait("Category", "Integration")]
+    public async Task RealServerLoadsTheSampleExtensionAndReportsABrokenOne()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.StdioTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            CopyTree(Path.Combine(AppContext.BaseDirectory, "Payload", "Server"), root);
+            var plugin = Path.Combine(root, "plugins", "eu5");
+            CopyTree(Path.Combine(AppContext.BaseDirectory, "Payload", "Eu5"), plugin);
+            File.WriteAllText(Path.Combine(plugin, "plugin.json"), "{\"id\":\"eu5\",\"coreAssemblies\":[\"ParadoxHelper.Eu5.dll\"],\"uiAssemblies\":[]}");
+            var data = Path.Combine(root, "data");
+            // The second folder sorts after the first, so its goal is the duplicate.
+            foreach (var id in new[] { "eu5-war-chest", "eu5-war-chest-copy" })
+            {
+                var extension = Path.Combine(data, "plugins", id);
+                CopyTree(Path.Combine(AppContext.BaseDirectory, "Payload", "WarChest"), extension);
+                File.WriteAllText(Path.Combine(extension, "plugin.json"),
+                    JsonSerializer.Serialize(new { id, extends = "eu5", coreAssemblies = new[] { "Eu5WarChest.dll" }, uiAssemblies = Array.Empty<string>() }));
+            }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Command = "dotnet", Arguments = [Path.Combine(root, "ParadoxHelper.Mcp.dll")],
+                EnvironmentVariables = new Dictionary<string, string?> { ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5") },
+                StandardErrorLines = line => output.WriteLine(line)
+            });
+            await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
+            Assert.Equal(17, (await client.ListToolsAsync(cancellationToken: timeout.Token)).Count);
+            using var status = Parse(await client.CallToolAsync("get_server_status", cancellationToken: timeout.Token));
+            Assert.Equal(["eu5", "eu5-war-chest"], status.RootElement.GetProperty("loadedPlugins").EnumerateArray()
+                .Select(loaded => loaded.GetProperty("id").GetString()));
+            var failed = Assert.Single(status.RootElement.GetProperty("failedPlugins").EnumerateArray());
+            Assert.StartsWith("Extension 'eu5-war-chest-copy' of 'eu5': Duplicate", failed.GetProperty("error").GetString());
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     private static JsonDocument Parse(CallToolResult result)
     {
         var text = string.Join("", result.Content.OfType<TextContentBlock>().Select(block => block.Text));
