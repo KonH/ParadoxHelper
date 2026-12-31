@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "paradox-helper": {
+      "command": "powershell",
+      "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "tools/mcp.ps1"]
+    }
+  }
+}

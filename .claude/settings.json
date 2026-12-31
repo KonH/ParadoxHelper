@@ -1,0 +1,9 @@
+{
+  "enabledMcpjsonServers": ["paradox-helper"],
+  "permissions": {
+    "allow": ["mcp__paradox-helper"]
+  },
+  "env": {
+    "MCP_TIMEOUT": "600000"
+  }
+}

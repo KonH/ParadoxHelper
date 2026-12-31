@@ -80,6 +80,8 @@ World-wide data for such analysis (`Eu5World`: owners and tax of every location,
 
 Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
 
+Agents started in the repository root run `tools/mcp.ps1` (`.mcp.json`, `.codex/config.toml`; keep the command the same in both). It builds the server and the EU5 plugin with their own `--artifacts-path`, then runs a copy in `artifacts/mcp/run/<content hash>/`, so neither a normal build nor the next start touches the files of a running server. The committed configs raise the startup timeout to 600 s for a cold restore and pre-approve the server and its tools, which only read: a tool that writes must not be added without revisiting that.
+
 ## Agent integration
 
 The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The Codex plugin runs `codex app-server`; see [Codex](#codex). The same MCP server and skills can be installed into the user's own agent with **Settings > Install in Claude Code** or **Install in Codex**.
