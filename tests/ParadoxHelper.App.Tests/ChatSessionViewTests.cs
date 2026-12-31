@@ -31,7 +31,7 @@ public sealed class ChatSessionViewTests : IDisposable
     }
 
     private ChatViewModel CreateChat(AgentDirectory agents, DiagnosticLog log) =>
-        new(agents, new SettingsViewModel(Store, agents: agents), root, FakeCli,
+        new(agents, new SettingsViewModel(Store, agents: agents), root, new("paradox-helper", FakeCli, []),
             Path.Combine(AppContext.BaseDirectory, "skills"), log.Write);
 
     private void Scenario(bool unavailable = false) => File.WriteAllText(Path.Combine(root, "scenario.json"),

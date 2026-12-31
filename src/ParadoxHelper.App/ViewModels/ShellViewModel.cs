@@ -31,17 +31,17 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     private readonly OverlayAppService overlay = new();
     private readonly AgentDirectory agents;
 
-    public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, string mcpPath, string skillsDirectory, Action<string>? log = null)
+    public ShellViewModel(PluginHost host, SettingsStore settingsStore, string dataDirectory, McpServerSpec mcpServer, string skillsDirectory, Action<string>? log = null)
     {
         Host = host;
         agents = new(host.Agents);
         Settings = new(settingsStore, [..host.Plugins.Select(plugin => new PluginSettingsCatalogEntry(plugin.Id, plugin.DisplayName, (plugin as IConfigurablePlugin)?.Settings))],
             [..host.Agents.OfType<IExternalAgentInstaller>().Select(installer =>
-                new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))],
+                new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpServer, skillsDirectory))],
             agents);
         Settings.OverlaySettingsChanged += ApplyOverlayFromSettings;
-        Chat = new(agents, Settings, dataDirectory, mcpPath, skillsDirectory, log);
-        Diagnostics = new(host, mcpPath, skillsDirectory);
+        Chat = new(agents, Settings, dataDirectory, mcpServer, skillsDirectory, log);
+        Diagnostics = new(host, mcpServer.Command, skillsDirectory);
         VersionText = Diagnostics.VersionText;
         var pages = new List<NavigationPage>();
         foreach (var game in host.Games)
@@ -72,8 +72,12 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
     public static ShellViewModel CreateDefault()
     {
         var host = new PluginHost([AppPaths.BuiltInPluginsDirectory, AppPaths.UserPluginsDirectory]);
+        try { PluginSdk.Export(AppContext.BaseDirectory, AppPaths.DataDirectory); }
+        catch (Exception exception) { host.ReportProblem("Plugin SDK", exception); }
+        // The exe itself, not the folder it extracts to: agents keep this path.
+        var executable = Environment.ProcessPath ?? throw new InvalidOperationException("The path of ParadoxHelper.exe is unknown.");
         var shell = new ShellViewModel(host, SettingsStore.Default(), AppPaths.DataDirectory,
-            Path.Combine(AppContext.BaseDirectory, "ParadoxHelper.Mcp.exe"), AppPaths.SkillsDirectory, DiagnosticLog.Current.Write);
+            new McpServerSpec("paradox-helper", executable, [Program.McpArgument]), AppPaths.SkillsDirectory, DiagnosticLog.Current.Write);
         foreach (var extension in host.AttachedExtensions)
             DiagnosticLog.Current.Write(extension);
         foreach (var problem in host.Problems)

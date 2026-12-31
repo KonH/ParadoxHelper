@@ -6,9 +6,19 @@ namespace ParadoxHelper.App;
 
 internal static class Program
 {
+    /// <summary>First argument that runs the MCP server over stdio instead of the window.</summary>
+    internal const string McpArgument = "mcp";
+
     [STAThread]
     public static int Main(string[] args)
     {
+        // Before the diagnostic log: an agent starting the server must not rotate the log of a running window.
+        if (args is [McpArgument, .. var serverArgs])
+        {
+            ParadoxHelper.Mcp.McpStdioServer.RunAsync(serverArgs).GetAwaiter().GetResult();
+            return 0;
+        }
+
         if (StartLog() is not { } log)
             return 1;
 

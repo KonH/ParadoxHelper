@@ -5,12 +5,12 @@ namespace ParadoxHelper.Agents.Codex;
 
 internal sealed class CodexExternalInstaller(Func<IReadOnlyList<string>, ProcessStartInfo> command, string skillsDestination)
 {
-    public async Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
+    public async Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken)
     {
-        if (!File.Exists(mcpExecutable)) throw new FileNotFoundException("MCP executable not found.", mcpExecutable);
+        if (!File.Exists(mcpServer.Command)) throw new FileNotFoundException("MCP executable not found.", mcpServer.Command);
         SkillComposer.Validate(skillsDirectory, "codex", skillsDestination);
         // Codex replaces an existing entry with the same name.
-        await AgentProcess.RunAsync("Codex", command(["mcp", "add", "paradox-helper", "--", mcpExecutable]), cancellationToken);
+        await AgentProcess.RunAsync("Codex", command(["mcp", "add", "paradox-helper", "--", mcpServer.Command, .. mcpServer.Arguments]), cancellationToken);
         try { SkillComposer.Compose(skillsDirectory, "codex", skillsDestination); }
         catch (Exception exception)
         {

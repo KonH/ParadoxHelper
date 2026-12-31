@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Security;
 using System.Text.Json;
 using ModelContextProtocol.Client;
@@ -19,40 +18,6 @@ public sealed class BuildPayloadTests : IDisposable
             while (!File.Exists(Path.Combine(directory.FullName, "ParadoxHelper.slnx"))) directory = directory.Parent!;
             return directory.FullName;
         }
-    }
-
-    [Theory]
-    [InlineData("shared.dll", "PAYLOAD")]
-    [InlineData("shared.dll", "different-size")]
-    [InlineData("System.Text.Json.dll", "different-size")]
-    public async Task BuildRejectsMcpCollisionBeforeChangingOutput(string name, string content)
-    {
-        Directory.CreateDirectory(scratch);
-        var host = Path.Combine(scratch, "host.dll");
-        var payload = Path.Combine(scratch, "payload.dll");
-        File.WriteAllText(host, "payload");
-        File.WriteAllText(payload, content);
-        var output = Path.Combine(scratch, "output");
-        Directory.CreateDirectory(output);
-        File.Copy(host, Path.Combine(output, name));
-        var task = SecurityElement.Escape(Path.Combine(Repository, "src", "ParadoxHelper.App", "ShellPayloadTask.targets"));
-        var project = Path.Combine(scratch, "collision.proj");
-        File.WriteAllText(project, $"""
-            <Project DefaultTargets="Build">
-              <Import Project="{task}" />
-              <ItemGroup>
-                <Host Include="host.dll"><RelativePath>{name}</RelativePath></Host>
-                <Payload Include="payload.dll"><RelativePath>{name}</RelativePath></Payload>
-              </ItemGroup>
-              <Target Name="Build">
-                <CopyShellPayload Files="@(Payload)" HostFiles="@(Host)" DestinationDirectory="output" ManifestDirectory="manifests" />
-              </Target>
-            </Project>
-            """);
-        var result = await RunAsync(scratch, "dotnet", "msbuild", project, "-nologo", "-v:quiet");
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("MCP payload collision", result.Log);
-        Assert.Equal("payload", File.ReadAllText(Path.Combine(output, name)));
     }
 
     [Theory]
@@ -122,77 +87,101 @@ public sealed class BuildPayloadTests : IDisposable
     }
 
     [Fact, Trait("Category", "Integration")]
-    public async Task RidThenPlainPublishContainsOnlyCurrentOutputItems()
+    public async Task ReleaseExeRunsAloneWithoutInstalledDotnet()
     {
         Directory.CreateDirectory(scratch);
-        var app = Path.Combine(Repository, "src", "ParadoxHelper.App", "ParadoxHelper.App.csproj");
-        var reused = Path.Combine(scratch, "reused");
-        var rid = await RunAsync(Repository, "dotnet", "publish", app, "-c", "Release", "-r", "win-x64", "--self-contained", "false", "-o", reused, "--nologo", "-v", "quiet");
-        Assert.True(rid.ExitCode == 0, rid.Log);
+        var app = Path.Combine(scratch, "Paradox Helper");
+        Directory.CreateDirectory(app);
+        var executable = Path.Combine(app, "ParadoxHelper.exe");
         var sentinelName = "stale-payload-" + Guid.NewGuid().ToString("N") + ".dll";
+        File.Copy(await ReleasedExecutable(sentinelName), executable);
+
+        var environment = EnvironmentWithoutInstalledTools();
+        var data = environment["PARADOX_HELPER_DATA_DIR"]!;
+        var extraction = Path.Combine(scratch, "extraction");
+        environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = extraction;
+        var userPlugin = InstallUserPlugin(data);
+        // Left by an older version: the first start has to replace it.
+        var sdk = Directory.CreateDirectory(Path.Combine(data, "sdk")).FullName;
+        File.WriteAllText(Path.Combine(sdk, "ParadoxHelper.Core.dll"), "old");
+
+        // The first start extracts the exe and writes the assemblies that extensions are built against.
+        await RunAppUntilWindow(executable, environment, _ => File.Exists(Path.Combine(sdk, "ParadoxHelper.Eu5.dll")));
+        var extension = await BuildSampleExtension(sdk, data);
+        var logs = Path.Combine(data, "logs");
+        var logsBeforeServer = FilesUnder(logs);
+        await AssertMcpServerReadsReferenceSave(executable, environment);
+        Assert.Equal(logsBeforeServer, FilesUnder(logs));
+
+        var extracted = Assert.Single(Directory.GetDirectories(Path.Combine(extraction, "ParadoxHelper")));
+        var expected = new[] { "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/ParadoxHelper.Agents.Codex.dll" }
+            .Select(path => Path.GetFullPath(path, extracted)).Append(extension).Append(userPlugin).ToArray();
+        var installed = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."))
+            + Path.DirectorySeparatorChar;
+        await RunAppUntilWindow(executable, environment, modules =>
+        {
+            Assert.DoesNotContain(modules, path => path.StartsWith(installed, StringComparison.OrdinalIgnoreCase));
+            return expected.All(modules.Contains);
+        });
+        var log = ReadLog(Path.Combine(logs, "paradoxhelper.log"));
+        Assert.Contains("Extension 'eu5-war-chest' attached to 'eu5'.", log);
+        Assert.DoesNotContain("Plugin problem", log);
+
+        var files = FilesUnder(extracted);
+        foreach (var relative in new[] { "plugins/eu5/plugin.json", "plugins/eu5/rakaly/rakaly.exe", "plugins/claude/plugin.json", "plugins/codex/plugin.json", "skills/shared/eu5-advisor/GUIDE.md", "skills/agents/claude/eu5-advisor/SKILL.md", "skills/agents/codex/eu5-advisor/SKILL.md" })
+            Assert.Contains(relative, files);
+        Assert.DoesNotContain(files, path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)
+            || path.Contains(sentinelName, StringComparison.Ordinal)
+            || path.StartsWith("ParadoxHelper.Mcp.", StringComparison.Ordinal) && !path.EndsWith(".dll", StringComparison.Ordinal));
+        Assert.DoesNotContain(files.Where(path => path.StartsWith("plugins/", StringComparison.Ordinal)).Select(path => Path.GetFileName(path)),
+            name => name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) || name.StartsWith("MicroCom", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("CommunityToolkit.Mvvm", StringComparison.OrdinalIgnoreCase)
+                || name is "ParadoxHelper.Core.dll" or "ParadoxHelper.Ui.dll" or ".gitkeep");
+
+        // What temp cleanup removes comes back with the next start of the registered command.
+        Directory.Delete(Path.Combine(extracted, "plugins"), recursive: true);
+        await AssertMcpServerReadsReferenceSave(executable, environment);
+        Directory.Delete(extraction, recursive: true);
+        await AssertMcpServerReadsReferenceSave(executable, environment);
+        Assert.Equal(["ParadoxHelper.exe"], FilesUnder(app));
+    }
+
+    /// <summary>The exe the release workflow uploads, or one published here from a tree with stale build output.</summary>
+    private async Task<string> ReleasedExecutable(string sentinelName)
+    {
+        var released = Environment.GetEnvironmentVariable("PARADOX_HELPER_RELEASE_EXE");
+        if (!string.IsNullOrEmpty(released)) return released;
+
         var seeded = new List<string>();
         try
         {
             foreach (var project in new[] { "ParadoxHelper.Mcp", "Plugins/ParadoxHelper.Eu5.Ui", "Plugins/ParadoxHelper.Agents.Claude", "Plugins/ParadoxHelper.Agents.Codex" })
             {
-                var bin = Path.Combine(Repository, "src", project, "bin", "Release", "net10.0");
-                Directory.CreateDirectory(bin);
+                var bin = Directory.CreateDirectory(Path.Combine(Repository, "src", project, "bin", "Release", "net10.0")).FullName;
                 var sentinel = Path.Combine(bin, sentinelName);
                 File.WriteAllText(sentinel, "Old renamed dependency must never ship");
                 seeded.Add(sentinel);
             }
-            Directory.CreateDirectory(Path.Combine(reused, "win-x64", "nested"));
-            File.WriteAllText(Path.Combine(reused, "win-x64", "stale.dll"), "stale rid tree");
-            var plain = await RunAsync(Repository, "dotnet", "publish", app, "-c", "Release", "--no-self-contained", "-o", reused, "--nologo", "-v", "quiet");
-            Assert.True(plain.ExitCode == 0, plain.Log);
-            var fresh = Path.Combine(scratch, "fresh");
-            var repeated = await RunAsync(Repository, "dotnet", "publish", app, "-c", "Release", "--no-self-contained", "-o", fresh, "--nologo", "-v", "quiet");
-            Assert.True(repeated.ExitCode == 0, repeated.Log);
-            var currentFiles = FilesUnder(reused);
-            var freshFiles = FilesUnder(fresh);
-            Assert.Equal(freshFiles, currentFiles);
-            Assert.DoesNotContain(currentFiles, path => path.Contains(sentinelName, StringComparison.Ordinal));
-            Assert.False(Directory.Exists(Path.Combine(reused, "win-x64")));
-            Assert.DoesNotContain(currentFiles, path => new[] { "win-x64/", "plugins/eu5/win-x64/", "plugins/claude/win-x64/", "plugins/codex/win-x64/" }
-                .Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
-            foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/plugin.json", "plugins/codex/ParadoxHelper.Agents.Codex.dll", "skills/shared/eu5-advisor/GUIDE.md" })
-                Assert.Contains(relative, currentFiles);
-            Assert.Contains("skills/shared/eu5-advisor/GUIDE.md", freshFiles);
-            Assert.DoesNotContain(currentFiles, path => path.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) &&
-                (Path.GetFileName(path).StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) ||
-                 Path.GetFileName(path).StartsWith("CommunityToolkit.Mvvm", StringComparison.OrdinalIgnoreCase) ||
-                 Path.GetFileName(path).StartsWith("MicroCom", StringComparison.OrdinalIgnoreCase) ||
-                 Path.GetFileName(path) is "ParadoxHelper.Core.dll" or "ParadoxHelper.Ui.dll" or ".gitkeep" ||
-                 path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)));
-        }
-        finally { foreach (var sentinel in seeded) File.Delete(sentinel); }
-    }
-
-    [Fact, Trait("Category", "Integration")]
-    public async Task ReleaseZipRunsWithoutInstalledDotnet()
-    {
-        Directory.CreateDirectory(scratch);
-        // The release workflow sets this to the zip it uploads, so the test covers that exact file.
-        var zip = Environment.GetEnvironmentVariable("PARADOX_HELPER_RELEASE_ZIP");
-        if (string.IsNullOrEmpty(zip))
-        {
             var artifacts = Path.Combine(scratch, "artifacts");
             var publish = await RunAsync(Repository, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", Path.Combine(Repository, "tools", "publish.ps1"), "-ArtifactsDir", artifacts);
             Assert.True(publish.ExitCode == 0, publish.Log);
-            zip = Path.Combine(artifacts, "ParadoxHelper-win-x64.zip");
+            var output = Path.Combine(artifacts, "win-x64");
+            Assert.Equal(["ParadoxHelper.exe"], FilesUnder(output));
+            return Path.Combine(output, "ParadoxHelper.exe");
         }
-        var app = Path.Combine(scratch, "Paradox Helper");
-        ZipFile.ExtractToDirectory(zip, app);
-        Assert.DoesNotContain(FilesUnder(app), path => path.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase));
+        finally { foreach (var sentinel in seeded) File.Delete(sentinel); }
+    }
 
-        var environment = EnvironmentWithoutInstalledTools();
-        var extension = await BuildSampleExtension(app, environment["PARADOX_HELPER_DATA_DIR"]!);
-        await AssertMcpServerReadsReferenceSave(Path.Combine(app, "ParadoxHelper.Mcp.exe"), environment);
-        await AssertAppShowsWindowWithPlugins(app, environment, extension);
-        var log = ReadLog(Path.Combine(environment["PARADOX_HELPER_DATA_DIR"]!, "logs", "paradoxhelper.log"));
-        Assert.Contains("Extension 'eu5-war-chest' attached to 'eu5'.", log);
-        Assert.DoesNotContain("Plugin problem", log);
+    /// <summary>A plugin of the user with a game, its UI and an agent.</summary>
+    private static string InstallUserPlugin(string data)
+    {
+        var plugin = Directory.CreateDirectory(Path.Combine(data, "plugins", "user-plugin")).FullName;
+        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Shell")))
+            File.Copy(file, Path.Combine(plugin, Path.GetFileName(file)));
+        File.WriteAllText(Path.Combine(plugin, "plugin.json"),
+            JsonSerializer.Serialize(new { id = "user-plugin", coreAssemblies = new[] { "AppPlugin.dll" }, uiAssemblies = Array.Empty<string>() }));
+        return Path.Combine(plugin, "AppPlugin.dll");
     }
 
     // Windows may still release the writer handle of the killed App, so the reader must share writing.
@@ -202,8 +191,8 @@ public sealed class BuildPayloadTests : IDisposable
         return reader.ReadToEnd();
     }
 
-    /// <summary>Builds a copy of the sample outside the repository against the released app, as a user does.</summary>
-    private async Task<string> BuildSampleExtension(string app, string data)
+    /// <summary>Builds a copy of the sample outside the repository against what the released app wrote, as a user does.</summary>
+    private async Task<string> BuildSampleExtension(string sdk, string data)
     {
         var source = Path.Combine(Repository, "samples", "Eu5WarChest");
         var copy = Path.Combine(scratch, "sample");
@@ -212,7 +201,7 @@ public sealed class BuildPayloadTests : IDisposable
             File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
         var plugin = Path.Combine(data, "plugins", "eu5-war-chest");
         var build = await RunAsync(copy, "dotnet", "build", Path.Combine(copy, "Eu5WarChest.csproj"), "-c", "Release",
-            $"-p:ParadoxHelperDir={app}", "-o", plugin, "--nologo", "-v", "quiet");
+            $"-p:ParadoxHelperSdk={sdk}", "-o", plugin, "--nologo", "-v", "quiet");
         Assert.True(build.ExitCode == 0, build.Log);
         Assert.DoesNotContain("warning ", build.Log);
         Assert.DoesNotContain(FilesUnder(plugin), path => path.StartsWith("ParadoxHelper.", StringComparison.Ordinal));
@@ -257,6 +246,7 @@ public sealed class BuildPayloadTests : IDisposable
             await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
             {
                 Command = executable,
+                Arguments = ["mcp"],
                 EnvironmentVariables = environment,
                 StandardErrorLines = errors.Enqueue
             }), cancellationToken: timeout.Token);
@@ -271,6 +261,8 @@ public sealed class BuildPayloadTests : IDisposable
             Assert.Equal(0, status.RootElement.GetProperty("failedPlugins").GetArrayLength());
             Assert.Contains(status.RootElement.GetProperty("loadedPlugins").EnumerateArray(),
                 plugin => plugin.GetProperty("id").GetString() == "eu5-war-chest");
+            Assert.Contains(status.RootElement.GetProperty("loadedPlugins").EnumerateArray(),
+                plugin => plugin.GetProperty("id").GetString() == "user-plugin");
         }
         catch (Exception exception) when (exception is not Xunit.Sdk.XunitException)
         {
@@ -278,33 +270,29 @@ public sealed class BuildPayloadTests : IDisposable
         }
     }
 
-    private static async Task AssertAppShowsWindowWithPlugins(string directory, Dictionary<string, string?> environment, string extension)
+    private static async Task RunAppUntilWindow(string executable, Dictionary<string, string?> environment, Func<HashSet<string>, bool> ready)
     {
-        var start = new ProcessStartInfo(Path.Combine(directory, "ParadoxHelper.exe")) { UseShellExecute = false, WorkingDirectory = directory };
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(executable) };
         foreach (var (name, value) in environment) start.Environment[name] = value;
         using var process = Process.Start(start)!;
         try
         {
-            var expected = new[] { "coreclr.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/ParadoxHelper.Agents.Claude.dll", "plugins/codex/ParadoxHelper.Agents.Codex.dll" }
-                .Select(path => Path.GetFullPath(path, directory)).Append(extension).ToArray();
-            var deadline = DateTime.UtcNow.AddSeconds(60);
+            var deadline = DateTime.UtcNow.AddSeconds(90);
             while (true)
             {
                 Assert.False(process.HasExited, "ParadoxHelper.exe exited during startup.");
                 process.Refresh();
-                var missing = expected;
                 if (process.MainWindowHandle != 0)
                 {
                     try
                     {
                         var modules = process.Modules.Cast<ProcessModule>().Select(module => module.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        missing = expected.Where(path => !modules.Contains(path)).ToArray();
+                        if (ready(modules)) return;
                     }
                     // Windows fails the enumeration while the process is still loading modules.
                     catch (Win32Exception) when (DateTime.UtcNow < deadline) { }
-                    if (missing.Length == 0) return;
                 }
-                Assert.True(DateTime.UtcNow < deadline, $"No window or modules not loaded: {string.Join(", ", missing)}");
+                Assert.True(DateTime.UtcNow < deadline, "No window, or the app did not finish starting.");
                 await Task.Delay(200);
             }
         }

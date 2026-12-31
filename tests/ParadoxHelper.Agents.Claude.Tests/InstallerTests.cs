@@ -50,6 +50,7 @@ public sealed class InstallerTests : IDisposable
     private string Source => Path.Combine(cli.Root, "source");
     private string Destination => Path.Combine(cli.Root, "destination");
     private string Mcp => Path.Combine(cli.Root, "mcp.exe");
+    private McpServerSpec Server => new("paradox-helper", Mcp, ["mcp"]);
     private string Skill => Path.Combine(Destination, "advisor/SKILL.md");
     private string[] Commands => File.ReadAllLines(Path.Combine(cli.Root, "commands.log"));
     private ClaudeExternalInstaller Installer => new(cli.Command, Destination);
@@ -68,16 +69,16 @@ public sealed class InstallerTests : IDisposable
     public async Task ReinstallReplacesRegistrationBeforeComposingAndUninstallIsRepeatable()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "second");
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         Assert.Equal("second", File.ReadAllText(Skill));
         Assert.Equal([
             "mcp|get|paradox-helper;skills=False",
-            $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=False",
+            $"mcp|add|--scope|user|paradox-helper|--|{Mcp}|mcp;skills=False",
             "mcp|get|paradox-helper;skills=True",
             "mcp|remove|--scope|user|paradox-helper;skills=True",
-            $"mcp|add|--scope|user|paradox-helper|--|{Mcp};skills=True"
+            $"mcp|add|--scope|user|paradox-helper|--|{Mcp}|mcp;skills=True"
         ], Commands);
         await Installer.UninstallAsync(timeout.Token);
         await Installer.UninstallAsync(timeout.Token);
@@ -93,15 +94,15 @@ public sealed class InstallerTests : IDisposable
     public async Task FailedAddLeavesSkillsUntouchedAndRetryCompletes()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         var failure = Path.Combine(cli.Root, "fail-add");
         File.WriteAllText(failure, "fail once");
         File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), "updated");
-        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
+        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Server, Source, timeout.Token));
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
         File.Delete(failure);
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         Assert.Equal("updated", File.ReadAllText(Skill));
         Assert.Equal(7, Commands.Length);
     }
@@ -110,10 +111,10 @@ public sealed class InstallerTests : IDisposable
     public async Task InstallValidatesCompositionBeforeRegistrationChanges()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         File.WriteAllText(Path.Combine(Source, "agents/claude/advisor/GUIDE.md"), "conflict");
         Assert.Contains("conflict", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Installer.InstallAsync(Mcp, Source, timeout.Token))).Message);
+            Installer.InstallAsync(Server, Source, timeout.Token))).Message);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
         Assert.Equal(2, Commands.Length);
@@ -128,7 +129,7 @@ public sealed class InstallerTests : IDisposable
     public async Task UninstallDoesNotSwallowUnrelatedFailures(string error)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), error);
         var exception = await Assert.ThrowsAsync<AgentCommandException>(() => Installer.UninstallAsync(timeout.Token));
         Assert.Contains(error, exception.Message);
@@ -141,7 +142,7 @@ public sealed class InstallerTests : IDisposable
     {
         File.WriteAllText(Path.Combine(cli.Root, "fail-get-output"), "No MCP server named \"paradox-helper\"");
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "Access denied");
-        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Server, Source, CancellationToken.None));
         Assert.Equal(["mcp|get|paradox-helper;skills=False"], Commands);
     }
 
@@ -149,7 +150,7 @@ public sealed class InstallerTests : IDisposable
     public async Task FailureMessageHasNoTerminalColorCodes()
     {
         File.WriteAllText(Path.Combine(cli.Root, "fail-get"), "\u001b[31mAccess denied\u001b[39m");
-        var exception = await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Mcp, Source, CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<AgentCommandException>(() => Installer.InstallAsync(Server, Source, CancellationToken.None));
         Assert.Contains("Access denied", exception.Message);
         Assert.DoesNotContain('\u001b', exception.Message);
     }
@@ -168,7 +169,7 @@ public sealed class InstallerTests : IDisposable
     public async Task UninstallCanResumeAfterRegistrationRemovedButSkillCleanupFailed()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         using (File.Open(Path.Combine(Destination, ".paradox-helper-skills.json"), FileMode.Open, FileAccess.Read, FileShare.None))
             await Assert.ThrowsAsync<IOException>(() => Installer.UninstallAsync(timeout.Token));
         Assert.False(File.Exists(Path.Combine(cli.Root, "registered")));
@@ -184,9 +185,9 @@ public sealed class InstallerTests : IDisposable
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using (File.Open(Path.Combine(Source, "agents/claude/advisor/SKILL.md"), FileMode.Open, FileAccess.Read, FileShare.None))
-            await Assert.ThrowsAsync<IOException>(() => Installer.InstallAsync(Mcp, Source, timeout.Token));
+            await Assert.ThrowsAsync<IOException>(() => Installer.InstallAsync(Server, Source, timeout.Token));
         Assert.True(File.Exists(Path.Combine(cli.Root, "registered")));
-        await Installer.InstallAsync(Mcp, Source, timeout.Token);
+        await Installer.InstallAsync(Server, Source, timeout.Token);
         Assert.Equal("first", File.ReadAllText(Skill));
         Assert.Equal(5, Commands.Length);
     }

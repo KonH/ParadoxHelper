@@ -15,22 +15,21 @@
     <PackageReference Include="MarkView.Avalonia.Mermaid" />
   </ItemGroup>
 
-  <!-- Newer than the .NET 10 runtime copies; ParadoxHelper.Mcp.exe needs these versions and shares this output folder. -->
-  <ItemGroup>
-    <PackageReference Include="System.Diagnostics.DiagnosticSource" />
-    <PackageReference Include="System.IO.Pipelines" />
-    <PackageReference Include="System.Text.Encodings.Web" />
-    <PackageReference Include="System.Text.Json" />
-  </ItemGroup>
+  <!-- The release is one exe; everything it loads from disk (plugins, skills, rakaly) is extracted from it. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != '' and '$(SelfContained)' == 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ParadoxHelper.Core\ParadoxHelper.Core.csproj" />
     <ProjectReference Include="..\ParadoxHelper.Ui\ParadoxHelper.Ui.csproj" />
+    <ProjectReference Include="..\ParadoxHelper.Mcp\ParadoxHelper.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="ParadoxHelper.App.Tests" />
-    <ProjectReference Include="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="../Plugins/ParadoxHelper.Agents.Codex/ParadoxHelper.Agents.Codex.csproj" ReferenceOutputAssembly="false" Private="false" />

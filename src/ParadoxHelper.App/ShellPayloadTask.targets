@@ -3,8 +3,10 @@
     <ParameterGroup>
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <HostFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <DestinationDirectory ParameterType="System.String" Required="true" />
-      <ManifestDirectory ParameterType="System.String" Required="true" />
+      <!-- Without a destination nothing is written and only Selected is returned. -->
+      <DestinationDirectory ParameterType="System.String" />
+      <ManifestDirectory ParameterType="System.String" />
+      <Selected ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
     </ParameterGroup>
     <Task>
       <Using Namespace="System" />
@@ -14,7 +16,8 @@
       <Using Namespace="System.Security.Cryptography" />
       <Using Namespace="System.Text" />
       <Code Type="Fragment" Language="cs"><![CDATA[
-        var root = Path.GetFullPath(DestinationDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var copy = !string.IsNullOrEmpty(DestinationDirectory);
+        var root = Path.GetFullPath(copy ? DestinationDirectory : "payload").TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var comparison = StringComparison.OrdinalIgnoreCase;
         Func<string, string> destination = relative => {
             var path = Path.GetFullPath(Path.Combine(root, relative));
@@ -25,8 +28,8 @@
         Func<string, string, bool> identical = (left, right) =>
             new FileInfo(left).Length == new FileInfo(right).Length &&
             File.ReadAllBytes(left).SequenceEqual(File.ReadAllBytes(right));
-        var host = HostFiles.ToDictionary(item => destination(item.GetMetadata("RelativePath")),
-            item => item.GetMetadata("FullPath"), StringComparer.OrdinalIgnoreCase);
+        var host = new HashSet<string>(HostFiles.Select(item => destination(item.GetMetadata("RelativePath"))),
+            StringComparer.OrdinalIgnoreCase);
         var shared = HostFiles.GroupBy(item => Path.GetFileName(item.ItemSpec), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().GetMetadata("FullPath"), StringComparer.OrdinalIgnoreCase);
         Func<string, Version> fileVersion = path => {
@@ -55,16 +58,6 @@
                 continue;
             }
             var target = destination(relative);
-            if (host.TryGetValue(target, out var hostSource))
-            {
-                if (!identical(source, hostSource))
-                {
-                    Log.LogError("MCP payload collision at '" + relative + "': App and MCP files differ in size, version, or content. " +
-                        "Reference the package version that MCP resolves from ParadoxHelper.App.csproj.");
-                    return false;
-                }
-                continue;
-            }
             if (payload.TryGetValue(target, out var previous) && !identical(source, previous))
             {
                 Log.LogError("Conflicting shell payload files at '" + relative + "'.");
@@ -72,6 +65,12 @@
             }
             payload[target] = source;
         }
+        Selected = payload.Select(pair => {
+            var item = new Microsoft.Build.Utilities.TaskItem(pair.Value);
+            item.SetMetadata("RelativePath", pair.Key.Substring(root.Length));
+            return (Microsoft.Build.Framework.ITaskItem)item;
+        }).ToArray();
+        if (!copy) return true;
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(ManifestDirectory);
         string key;
@@ -82,7 +81,7 @@
             foreach (var previous in File.ReadAllLines(manifest))
             {
                 var stale = destination(previous);
-                if (payload.ContainsKey(stale) || host.ContainsKey(stale)) continue;
+                if (payload.ContainsKey(stale) || host.Contains(stale)) continue;
                 if (File.Exists(stale)) File.Delete(stale);
                 var parent = Path.GetDirectoryName(stale);
                 while (parent != null && parent.StartsWith(root, comparison) && Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any())
@@ -106,7 +105,7 @@
             if (!File.Exists(pair.Key) || !identical(pair.Value, pair.Key)) File.Copy(pair.Value, pair.Key, true);
         }
         Directory.CreateDirectory(destination("skills"));
-        File.WriteAllLines(manifest, payload.Keys.Concat(host.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => path.Substring(root.Length)));
+        File.WriteAllLines(manifest, payload.Keys.Concat(host).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => path.Substring(root.Length)));
       ]]></Code>
     </Task>
   </UsingTask>

@@ -20,7 +20,7 @@ internal sealed class ChatHost : IAsyncDisposable
         var store = new SettingsStore(root);
         store.Save(new AppSettings { SelectedAgentPluginId = agent.Id });
         directory = new AgentDirectory([agent]);
-        Model = new(directory, new SettingsViewModel(store, agents: directory), root, "mcp.exe", "skills");
+        Model = new(directory, new SettingsViewModel(store, agents: directory), root, new("paradox-helper", "mcp.exe", []), "skills");
         Window = new() { Width = 800, Height = 2000, Content = new ChatView { DataContext = Model } };
     }
 

@@ -110,7 +110,8 @@ public sealed class PluginTests : IDisposable
     public void CommandsUseSeparateArgumentsAndRestrictedTools()
     {
         var executable = @"C:\Program Files\ParadoxHelper\Mcp.exe";
-        Assert.Equal(["mcp", "add", "--scope", "user", "paradox-helper", "--", executable], ClaudeCommands.InstallArguments(executable));
+        Assert.Equal(["mcp", "add", "--scope", "user", "paradox-helper", "--", executable, "mcp"],
+            ClaudeCommands.InstallArguments(new("paradox-helper", executable, ["mcp"])));
         Assert.Equal(["mcp", "remove", "--scope", "user", "paradox-helper"], ClaudeCommands.UninstallArguments);
         Assert.Equal(["mcp", "get", "paradox-helper"], ClaudeCommands.GetArguments);
         var args = ClaudeCommands.SessionArguments("config path.json", "haiku");

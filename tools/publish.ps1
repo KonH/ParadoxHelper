@@ -17,7 +17,6 @@ if (-not (Test-Path -LiteralPath $Rakaly)) {
 
 if (-not $ArtifactsDir) { $ArtifactsDir = Join-Path $RepoRoot 'artifacts' }
 $OutDir = Join-Path $ArtifactsDir 'win-x64'
-$ZipPath = Join-Path $ArtifactsDir 'ParadoxHelper-win-x64.zip'
 $AppProject = Join-Path $RepoRoot 'src\ParadoxHelper.App\ParadoxHelper.App.csproj'
 
 if (Test-Path -LiteralPath $OutDir) {
@@ -30,31 +29,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit $LASTEXITCODE."
 }
 
-# Native Skia and HarfBuzz symbols alone are about 100 MiB.
-Get-ChildItem -LiteralPath $OutDir -Filter '*.pdb' -Recurse -File | Remove-Item -Force
-
-$BundledRakaly = Join-Path $OutDir 'plugins\eu5\rakaly\rakaly.exe'
-if (-not (Test-Path -LiteralPath $BundledRakaly)) {
-    throw "rakaly.exe missing from publish output at $BundledRakaly. Run tools/fetch-rakaly.ps1 and publish again."
+$Files = @(Get-ChildItem -LiteralPath $OutDir -Recurse -File)
+if ($Files.Count -ne 1 -or $Files[0].FullName -ne (Join-Path (Get-Item -LiteralPath $OutDir).FullName 'ParadoxHelper.exe')) {
+    throw "Publish output must be ParadoxHelper.exe alone, but it is: $($Files.FullName -join ', ')."
 }
 
-foreach ($required in @(
-        'ParadoxHelper.exe',
-        'ParadoxHelper.Mcp.exe',
-        'plugins\eu5\plugin.json',
-        'plugins\claude\plugin.json',
-        'plugins\codex\plugin.json',
-        'skills\shared\eu5-advisor\GUIDE.md'
-    )) {
-    $path = Join-Path $OutDir $required
-    if (-not (Test-Path -LiteralPath $path)) {
-        throw "Publish output is missing $required."
-    }
-}
-
-if (Test-Path -LiteralPath $ZipPath) {
-    Remove-Item -LiteralPath $ZipPath -Force
-}
-Compress-Archive -Path (Join-Path $OutDir '*') -DestinationPath $ZipPath
-Write-Host "Published $OutDir"
-Write-Host "Zip $ZipPath"
+Write-Host "Published $($Files[0].FullName) ($([math]::Round($Files[0].Length / 1MB, 1)) MiB)"

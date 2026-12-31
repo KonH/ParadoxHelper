@@ -35,7 +35,7 @@ public sealed class GoalExtensionHostTests : IDisposable
         Assert.Contains("get-out-of-debt", goals);
         Assert.Equal("war-chest", goals[^1]);
 
-        await using var shell = new ShellViewModel(host, new SettingsStore(root), root, "missing.exe", "missing-skills");
+        await using var shell = new ShellViewModel(host, new SettingsStore(root), root, new("paradox-helper", "missing.exe", []), "missing-skills");
         var page = Assert.IsType<DockPanel>(shell.Pages[0].Content);
         Assert.Equal(problem, page.Children.OfType<TextBlock>().Single(text => text.Name == "ExtensionProblemsText").Text);
         using var session = (IDisposable)page.Children[1].DataContext!;

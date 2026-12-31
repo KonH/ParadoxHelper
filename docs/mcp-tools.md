@@ -1,6 +1,6 @@
 # MCP tools
 
-Server: `paradox-helper`, stdio (`ParadoxHelper.Mcp.exe`, or `dotnet ParadoxHelper.Mcp.dll`). Tool names are game-prefixed except the host diagnostic tool. Results are compact JSON text in MCP text content. Failures are MCP tool errors with actionable messages; no partial snapshot is returned.
+Server: `paradox-helper`, stdio (`ParadoxHelper.exe mcp`, or `dotnet ParadoxHelper.Mcp.dll` from a build). Tool names are game-prefixed except the host diagnostic tool. Results are compact JSON text in MCP text content. Failures are MCP tool errors with actionable messages; no partial snapshot is returned.
 
 ## Shared snapshot envelope
 
@@ -17,7 +17,7 @@ Examples below abbreviate the envelope to `dataAge: {}` for readability. Every r
 Parameters: none. Diagnose missing game tools. Includes plugins that failed to load or construct, with directory and error. A loaded non-game plugin may have no MCP tools.
 
 ```json
-{"loadedPlugins":[{"id":"eu5","displayName":"Europa Universalis V","directory":"C:/ParadoxHelper/plugins/eu5"}],"failedPlugins":[{"directory":"C:/plugins/broken","error":"Assembly is missing"}]}
+{"loadedPlugins":[{"id":"eu5","displayName":"Europa Universalis V","directory":"C:/Users/me/AppData/Local/Temp/.net/ParadoxHelper/a1b2c3/plugins/eu5"}],"failedPlugins":[{"directory":"C:/plugins/broken","error":"Assembly is missing"}]}
 ```
 
 ## eu5_get_status

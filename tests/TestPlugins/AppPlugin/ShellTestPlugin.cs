@@ -55,10 +55,10 @@ public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller, IAge
     internal static string Marker(string name) =>
         Path.Combine(Path.GetDirectoryName(typeof(ShellTestAgent).Assembly.Location)!, name);
 
-    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
+    public Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(skillsDirectory)) throw new DirectoryNotFoundException("Install failure evidence");
-        File.WriteAllText(Path.Combine(skillsDirectory, "installed.txt"), mcpExecutable);
+        File.WriteAllLines(Path.Combine(skillsDirectory, "installed.txt"), [mcpServer.Command, .. mcpServer.Arguments]);
         return Task.CompletedTask;
     }
 

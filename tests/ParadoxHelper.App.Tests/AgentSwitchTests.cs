@@ -27,7 +27,7 @@ public sealed class AgentSwitchTests : IDisposable
         });
         var directory = new AgentDirectory(agents);
         var settings = new SettingsViewModel(store, agents: directory);
-        return (new ChatViewModel(directory, settings, root, "mcp.exe", "skills"), directory);
+        return (new ChatViewModel(directory, settings, root, new("paradox-helper", "mcp.exe", []), "skills"), directory);
     }
 
     [AvaloniaFact]

@@ -5,7 +5,7 @@ using ParadoxHelper.Core.Agents;
 namespace ParadoxHelper.App.ViewModels;
 
 /// <summary>Installs the shipped MCP server and skills into the user's own agent, for use outside the App.</summary>
-public partial class ExternalAgentViewModel(string agentName, IExternalAgentInstaller installer, string mcpPath, string skillsDirectory) : ObservableObject
+public partial class ExternalAgentViewModel(string agentName, IExternalAgentInstaller installer, McpServerSpec mcpServer, string skillsDirectory) : ObservableObject
 {
     private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(1);
 
@@ -23,8 +23,8 @@ public partial class ExternalAgentViewModel(string agentName, IExternalAgentInst
         using var timeout = new CancellationTokenSource(InstallTimeout);
         try
         {
-            await Task.Run(() => installer.InstallAsync(mcpPath, skillsDirectory, timeout.Token));
-            Status = $"Installed. Start a new {agentName} session to use it. It runs {mcpPath}, so install again after moving or deleting this folder.";
+            await Task.Run(() => installer.InstallAsync(mcpServer, skillsDirectory, timeout.Token));
+            Status = $"Installed. Start a new {agentName} session to use it. It runs {mcpServer.Command}, so install again after moving, renaming or deleting that file.";
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested) { Fail($"no answer within {InstallTimeout.TotalSeconds:0} seconds."); }
         catch (Exception exception) { Fail(exception.Message); }

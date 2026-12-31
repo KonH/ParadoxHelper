@@ -69,8 +69,8 @@ public static class ClaudeCommands
     private static InvalidOperationException ForeignWorkspace(string path) =>
         new($"Unexpected workspace entry at {path}. The session workspace may contain only composed skills under .claude/skills/.");
 
-    public static IReadOnlyList<string> InstallArguments(string mcpExecutable) =>
-        ["mcp", "add", "--scope", "user", "paradox-helper", "--", mcpExecutable];
+    public static IReadOnlyList<string> InstallArguments(McpServerSpec mcpServer) =>
+        ["mcp", "add", "--scope", "user", "paradox-helper", "--", mcpServer.Command, .. mcpServer.Arguments];
 
     public static IReadOnlyList<string> UninstallArguments => ["mcp", "remove", "--scope", "user", "paradox-helper"];
 

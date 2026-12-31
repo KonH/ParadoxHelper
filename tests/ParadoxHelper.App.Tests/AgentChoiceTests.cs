@@ -28,7 +28,7 @@ public sealed partial class ShellTests
         var plugin = Path.Combine(fixtures, "plugins", "shell");
         foreach (var marker in markers) File.WriteAllText(Path.Combine(plugin, marker), "");
         return (new ShellViewModel(new PluginHost([Path.Combine(fixtures, "plugins")]), Store, root,
-            Path.Combine(root, "ParadoxHelper.Mcp.exe"), Path.Combine(root, "skills")), plugin);
+            new("paradox-helper", Path.Combine(root, "ParadoxHelper.exe"), ["mcp"]), Path.Combine(root, "skills")), plugin);
     }
 
     private static T Named<T>(Window window, string name) where T : Control =>

@@ -109,7 +109,7 @@ public sealed partial class ShellTests : IDisposable
         await missingDiagnostics.RefreshCommand.ExecuteAsync(null);
         Assert.Contains(missingDiagnostics.Checks, row => row.Message == "Game UI is missing.");
         var host = new PluginHost([Path.Combine(fixtures, "plugins")]);
-        await using var shell = new ShellViewModel(host, Store, root, "missing.exe", "missing-skills");
+        await using var shell = new ShellViewModel(host, Store, root, new("paradox-helper", "missing.exe", []), "missing-skills");
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
         Assert.Contains(shell.Diagnostics.Checks, row => row.Message == "Game UI has no matching game plugin.");
         Assert.Contains(shell.Diagnostics.Checks, row => row.Message == "View failure evidence");
@@ -347,7 +347,8 @@ public sealed partial class ShellTests : IDisposable
         var options = JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(Path.Combine(workspace, "options.json")))!;
         Assert.Equal(workspace, options.WorkingDirectory);
         Assert.Equal("paradox-helper", Assert.Single(options.McpServers).Name);
-        Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), options.McpServers[0].Command);
+        Assert.Equal(Server.Command, options.McpServers[0].Command);
+        Assert.Equal(Server.Arguments, options.McpServers[0].Arguments);
         Assert.Equal(Path.Combine(root, "skills"), options.SkillsDirectory);
         Assert.Equal("shell-agent", Store.Load().SelectedAgentPluginId);
         await shell.Chat.PostAsync("/eu5-advisor");
@@ -471,7 +472,7 @@ public sealed partial class ShellTests : IDisposable
         await ((IAsyncRelayCommand)button.Command!).ExecuteAsync(null);
         Assert.Null(agent.Error);
         Assert.StartsWith("Installed.", agent.Status);
-        Assert.Equal(Path.Combine(root, "ParadoxHelper.Mcp.exe"), File.ReadAllText(Path.Combine(skills, "installed.txt")));
+        Assert.Equal([Server.Command, .. Server.Arguments], File.ReadAllLines(Path.Combine(skills, "installed.txt")));
         window.Close();
     }
 
@@ -494,7 +495,7 @@ public sealed partial class ShellTests : IDisposable
     {
         Directory.CreateDirectory(root);
         File.WriteAllText(Store.FilePath, "{");
-        await using var shell = new ShellViewModel(new PluginHost([]), Store, root, "missing.exe", "missing-skills");
+        await using var shell = new ShellViewModel(new PluginHost([]), Store, root, new("paradox-helper", "missing.exe", []), "missing-skills");
         Assert.NotNull(shell.Settings.Error);
         Assert.Throws<InvalidOperationException>(() => { _ = shell.Chat.PostAsync("hello"); });
         Assert.Contains("No agent plugins", shell.Chat.AgentNotice);
@@ -511,12 +512,14 @@ public sealed partial class ShellTests : IDisposable
         while (!File.Exists(Path.Combine(directory.FullName, "ParadoxHelper.slnx"))) directory = directory.Parent!;
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var output = Path.Combine(directory.FullName, "src", "ParadoxHelper.App", "bin", configuration, "net10.0");
-        foreach (var relative in new[] { "ParadoxHelper.Mcp.exe", "ParadoxHelper.Mcp.deps.json", "ParadoxHelper.Mcp.runtimeconfig.json", "ModelContextProtocol.dll", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/codex/plugin.json" })
+        foreach (var relative in new[] { "ParadoxHelper.exe", "ParadoxHelper.Mcp.dll", "ModelContextProtocol.dll", "plugins/eu5/plugin.json", "plugins/eu5/ParadoxHelper.Eu5.dll", "plugins/eu5/ParadoxHelper.Eu5.Ui.dll", "plugins/claude/plugin.json", "plugins/codex/plugin.json" })
             Assert.True(File.Exists(Path.Combine(output, relative)), relative);
         Assert.True(Directory.Exists(Path.Combine(output, "skills")));
         Assert.DoesNotContain("ParadoxHelper.Eu5", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
         Assert.DoesNotContain("ParadoxHelper.Agents", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
     }
+
+    private McpServerSpec Server => new("paradox-helper", Path.Combine(root, "ParadoxHelper.exe"), ["mcp"]);
 
     private ShellViewModel CreateSelectedShell()
     {
@@ -533,7 +536,7 @@ public sealed partial class ShellTests : IDisposable
             InstallPlugin("plugins", "shell", "Shell", ["AppPlugin.dll"], [], pluginRoot);
             headlessFixturesInstalled = true;
         }
-        return new(new PluginHost([Path.Combine(pluginRoot, "plugins")]), Store, root, Path.Combine(root, "ParadoxHelper.Mcp.exe"), Path.Combine(root, "skills"));
+        return new(new PluginHost([Path.Combine(pluginRoot, "plugins")]), Store, root, Server, Path.Combine(root, "skills"));
     }
 
     private void InstallPlugin(string folder, string id, string fixture, string[] core, string[] ui, string? pluginRoot = null)
