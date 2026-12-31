@@ -708,7 +708,7 @@ public static class Eu5BestTrades
                 var terms = TermsOf(from, to, source, target, export, good.TransportCost * multiplier, route);
                 var capacity = Math.Min(budget.Total, MaxCapacity);
                 var moved = Math.Min(volume, Math.Min(source.Available, capacity / terms.CapacityPerUnit));
-                if (moved * terms.CapacityPerUnit < defines.MinimumCapacity)
+                if (moved * terms.CapacityPerUnit < defines.MinimumCapacity || moved + 0.01 < volume)
                     continue;
                 var doubts = Doubts(from, to, route);
                 if (good.Food > 0 && from.Data.Food <= 0)

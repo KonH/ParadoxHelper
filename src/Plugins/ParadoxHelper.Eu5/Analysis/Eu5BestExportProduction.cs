@@ -186,14 +186,17 @@ public static class Eu5BestExportProduction
             var throughput = current is null ? access * levels
                 : action == "upgrade" ? current.Employed / Math.Max(building.Employment, 1e-9) * access + access
                 : current.Employed / Math.Max(building.Employment, 1e-9) * access;
-            var output = methods.Sum(method => method.Quantity) * throughput * (1 + rules.LevelBonus * levels);
+            double Share(Eu5ProductionMethod method) => action == "upgrade" && current is not null
+                ? current.Methods.FirstOrDefault(use => use.Method == method.Key)?.Input ?? 1
+                : 1;
+            var output = methods.Sum(method => method.Quantity * Share(method)) * throughput * (1 + rules.LevelBonus * levels);
             var oldGood = current is null ? null : CurrentGood(current);
             var oldOutput = current is null ? 0 : CurrentOutput(current, building) * (1 + rules.LevelBonus * previous);
             var newOutput = oldGood == outputGood ? output - oldOutput : output;
             if (newOutput <= 1e-6)
                 return;
 
-            var inputs = methods.SelectMany(method => method.Inputs).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.Sum(pair => pair.Value) * throughput);
+            var inputs = methods.SelectMany(method => method.Inputs.Select(pair => (pair.Key, Amount: pair.Value * Share(method)))).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.Sum(pair => pair.Amount) * throughput);
             var oldThroughput = current is null ? 0 : current.Employed / Math.Max(building.Employment, 1e-9) * access;
             var oldInputs = current is null ? new Dictionary<string, double>() : CurrentInputs(current, building, oldThroughput);
             var extra = inputs.Keys.Union(oldInputs.Keys).ToDictionary(good => good, good => inputs.GetValueOrDefault(good) - oldInputs.GetValueOrDefault(good));
@@ -271,6 +274,8 @@ public static class Eu5BestExportProduction
                 var supplied = new Dictionary<string, double>(current.Supply ?? new Dictionary<string, double>()) { ["Production"] = (current.Supply?.GetValueOrDefault("Production") ?? 0) + supply };
                 var demanded = new Dictionary<string, double>(current.Demand ?? new Dictionary<string, double>()) { ["Building"] = (current.Demand?.GetValueOrDefault("Building") ?? 0) + demand };
                 var next = current with { Supply = supplied, Demand = demanded, Possible = Math.Max(0, current.Possible + supply - demand), AllowedExport = current.AllowedExport + Math.Max(0, supply) };
+                var price = current.Price ?? goods.Goods.GetValueOrDefault(good)?.BasePrice ?? 1;
+                next = next with { Price = ShiftPrice(good, price, WeightedSupply(current), WeightedDemand(current), WeightedSupply(next), WeightedDemand(next)) };
                 if (index >= 0) list[index] = next; else list.Add(next);
             }
 
@@ -326,9 +331,21 @@ public static class Eu5BestExportProduction
                 return price;
             var supply = WeightedSupply(stock);
             var used = WeightedDemand(stock);
+            return ShiftPrice(good, price, supply, used, supply, used + demand);
+        }
+
+        private double ShiftPrice(string good, double price, double oldSupply, double oldDemand, double newSupply, double newDemand)
+        {
+            var previous = PriceTarget(good, oldSupply, oldDemand);
+            return previous == 0 ? price : price * PriceTarget(good, newSupply, newDemand) / previous;
+        }
+
+        private double PriceTarget(string good, double supply, double demand)
+        {
             var age = goods.Ages[trade.Age];
-            double Target(double s, double d) => (goods.Goods[good].BasePrice) * Math.Clamp((Math.Max(0, d) + goods.Defines.PriceOffset + age.Stability * (s + goods.Defines.PriceOffset)) / ((s + goods.Defines.PriceOffset) + age.Stability * (Math.Max(0, d) + goods.Defines.PriceOffset)), age.Stability, age.Maximum);
-            return price * Target(supply, used + demand) / Target(supply, used);
+            var offset = goods.Defines.PriceOffset;
+            (supply, demand) = (supply + offset, Math.Max(0, demand) + offset);
+            return goods.Goods[good].BasePrice * Math.Clamp((demand + age.Stability * supply) / (supply + age.Stability * demand), age.Stability, age.Maximum);
         }
 
         private double WeightedSupply(Eu5MarketGood stock) => (stock.Supply ?? new Dictionary<string, double>()).Sum(part => part.Value * part.Key switch

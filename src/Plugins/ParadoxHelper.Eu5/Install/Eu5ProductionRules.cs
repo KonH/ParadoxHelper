@@ -63,7 +63,7 @@ public sealed class Eu5ProductionRules
 
     internal static IEnumerable<FileInfo> Files(Eu5Install install) =>
         new[] { "in_game/common/building_types", "in_game/common/production_methods", "in_game/common/advances", "in_game/common/goods", "in_game/common/script_values" }
-            .SelectMany(folder => Directory.Exists(Path.Combine(install.Root, "game", folder)) ? install.ScriptFiles(folder) : [])
+            .SelectMany(install.ScriptFiles)
             .Append(new FileInfo(install.ScriptValuesPath))
             .Append(new FileInfo(install.DefinesPath))
             .Append(new FileInfo(install.LocationTemplatesPath));
@@ -134,7 +134,7 @@ public sealed class Eu5ProductionRules
             buildings[pair.Key!] = new(
                 pair.Key!,
                 Scalar(pair.Value, "pop_type") ?? "",
-                Number(Scalar(pair.Value, "employment_size"), numbers),
+                Number(Scalar(pair.Value, "employment_size"), numbers, pair.Key + " employment_size"),
                 Scalar(pair.Value, "max_levels"),
                 ranks,
                 slots,
@@ -393,24 +393,19 @@ public sealed class Eu5ProductionRules
         var inputs = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var pair in node.Pairs)
             if (pair.Key is { } name && goods.Contains(name))
-                inputs[name] = Number(pair.Value.Kind == ClausewitzNodeKind.Scalar ? pair.Value.Scalar : null, numbers);
-        return new(key, Scalar(node, "produced"), Number(Scalar(node, "output"), numbers), inputs, Node(node, "potential"), Node(node, "allow"), []);
+                inputs[name] = Number(pair.Value.Kind == ClausewitzNodeKind.Scalar ? pair.Value.Scalar : null, numbers, key + " " + name);
+        return new(key, Scalar(node, "produced"), Number(Scalar(node, "output"), numbers, key + " output"), inputs, Node(node, "potential"), Node(node, "allow"), []);
     }
 
     private static List<ClausewitzPair> ReadFolder(Eu5Install install, string folder) =>
-        Directory.Exists(Path.Combine(install.Root, "game", folder))
-            ? install.ScriptFiles(folder).SelectMany(file => Eu5ScriptFile.Read(file.FullName)).Where(pair => pair.Key is not null).ToList()
-            : [];
+        install.ScriptFiles(folder).SelectMany(file => Eu5ScriptFile.Read(file.FullName)).Where(pair => pair.Key is not null).ToList();
 
     private static IEnumerable<ClausewitzPair> ScriptValues(Eu5Install install)
     {
         foreach (var pair in Eu5ScriptFile.Read(install.ScriptValuesPath))
             if (pair.Key is not null)
                 yield return pair;
-        var folder = "in_game/common/script_values";
-        if (!Directory.Exists(Path.Combine(install.Root, "game", folder)))
-            yield break;
-        foreach (var pair in ReadFolder(install, folder))
+        foreach (var pair in ReadFolder(install, "in_game/common/script_values"))
             yield return pair;
     }
 
@@ -441,8 +436,9 @@ public sealed class Eu5ProductionRules
     private static string? Scalar(ClausewitzNode node, string key) =>
         node.Pairs.FirstOrDefault(pair => pair.Key == key).Value is { Kind: ClausewitzNodeKind.Scalar } value ? value.Scalar : null;
 
-    private static double Number(string? text, Dictionary<string, double> numbers) =>
-        text is null ? 0 : TryNumber(text, numbers, out var value) ? value : 0;
+    private static double Number(string? text, Dictionary<string, double> numbers, string what) =>
+        text is null ? 0 : TryNumber(text, numbers, out var value) ? value
+            : throw new Eu5InstallException($"The installed game has an unknown number '{text}' for {what}.");
 
     private static bool TryNumber(string text, Dictionary<string, double> numbers, out double value)
     {
