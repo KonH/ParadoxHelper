@@ -323,11 +323,11 @@ public sealed class AnswerFormattingTests : IDisposable
         await chat.AnswerAsync(Row("head") + Row("---") + Row("abcdefghij klmnopqrst") + "\n" + "| a | b |\n|---|---|\n| 1 | 2 |");
 
         var tables = Styled(chat.Answers.Single(), "markdown-table").ToList();
-        Assert.All(Styled(chat.Answers.Single(), "markdown-table-cell"), cell => Assert.True(cell.Bounds.Width >= 80, $"{cell.Bounds.Width}"));
+        Assert.All(Styled(chat.Answers.Single(), "markdown-table-cell").Take(48), cell => Assert.True(cell.Bounds.Width >= 80, $"{cell.Bounds.Width}"));
         ScrollBar Bar(Control table) => table.GetVisualParent()!.GetVisualChildren().OfType<ScrollBar>().Single();
         var width = chat.Answers.Single().Bounds.Width;
         Assert.False(Bar(tables[1]).IsVisible);
-        Assert.Equal(width, tables[1].Bounds.Width, 1.0);
+        Assert.InRange(tables[1].Bounds.Width, 30, width / 3);
         var bar = Bar(tables[0]);
         Assert.True(bar.IsVisible);
         Assert.Equal(tables[0].Bounds.Width - width, bar.Maximum, 1.0);
@@ -433,17 +433,53 @@ public sealed class AnswerFormattingTests : IDisposable
     {
         await using var chat = await ChatHost.StartAsync(root);
         var turn = chat.Model.PostAsync("**my** question");
-        await chat.ToolAsync("**tool**", "{}");
+        await chat.ToolAsync("**tool**", "{ }");
+        await chat.ToolAsync("eu5_tool", "{\n\"country\": \"FRA\"}");
         chat.Fail("**broken**");
         await turn.WaitAsync(TimeSpan.FromSeconds(5));
         chat.Window.UpdateLayout();
 
         Assert.Empty(chat.Answers);
-        var texts = chat.Window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.IsEffectivelyVisible)
+        var texts = chat.Window.GetVisualDescendants().OfType<SelectableTextBlock>().Where(block => block.IsEffectivelyVisible)
             .Select(block => block.Text).ToList();
         Assert.Contains("**my** question", texts);
-        Assert.Contains("**tool**  {}", texts);
+        Assert.Contains("**tool**", texts);
+        Assert.Contains("eu5_tool  { \"country\": \"FRA\"}", texts);
         Assert.Contains("**broken**", texts);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UserAndToolTextCanBeCopiedAndOnlyUserMessagesHaveRightAlignedBubbles(bool dark)
+    {
+        await using var chat = await ChatHost.StartAsync(root);
+        chat.Window.RequestedThemeVariant = dark ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
+        var turn = chat.Model.PostAsync("My question");
+        await chat.ToolAsync("eu5_get_status", "{}");
+        await chat.DeltaAsync("The reply");
+        await chat.EndTurnAsync(turn);
+        chat.Window.UpdateLayout();
+
+        var bubbles = chat.Window.GetVisualDescendants().OfType<Border>().Where(border => border.Name == "MessageSurface").ToList();
+        var user = Assert.Single(bubbles, bubble => bubble.Classes.Contains("user-message"));
+        var tool = Assert.Single(bubbles, bubble => bubble.Classes.Contains("tool-call"));
+        Assert.True(user.TranslatePoint(default, chat.Window)!.Value.X > tool.TranslatePoint(default, chat.Window)!.Value.X);
+        var sender = Assert.IsAssignableFrom<ISolidColorBrush>(user.Background).Color.R;
+        Assert.True(Application.Current!.TryGetResource("MainBackground", chat.Window.ActualThemeVariant, out var resource));
+        var background = Assert.IsAssignableFrom<ISolidColorBrush>(resource).Color.R;
+        Assert.InRange(Math.Abs(sender - background), dark ? 6 : 12, (int)(background * 0.2));
+        Assert.DoesNotContain(chat.Window.GetVisualDescendants().OfType<TextBlock>(),
+            text => text.IsEffectivelyVisible && text.Text is "User" or "Assistant");
+
+        foreach (var bubble in bubbles)
+        {
+            var text = Assert.IsType<SelectableTextBlock>(bubble.Child);
+            Assert.True(text.Focus());
+            chat.Window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+            chat.Window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+            Assert.Equal(text.Text, await chat.Window.Clipboard!.TryGetTextAsync());
+        }
     }
 
     public void Dispose() => Directory.Delete(root, true);

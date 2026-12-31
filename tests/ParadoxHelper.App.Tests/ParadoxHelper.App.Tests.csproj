@@ -13,6 +13,9 @@
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../samples/Eu5WarChest/Eu5WarChest.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Plugins/ParadoxHelper.Agents.Codex/ParadoxHelper.Agents.Codex.csproj" />
+    <ProjectReference Include="../ParadoxHelper.Agents.Codex.FakeCli/ParadoxHelper.Agents.Codex.FakeCli.csproj" />
+    <None Include="../ParadoxHelper.Agents.Codex.Tests/Fixtures/*.json*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../skills/**/*" LinkBase="skills" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CopyShellTestPlugins" AfterTargets="Build">

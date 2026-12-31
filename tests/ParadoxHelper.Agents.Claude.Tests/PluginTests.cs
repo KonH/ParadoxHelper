@@ -161,6 +161,40 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoSessionsCanBeUsedIndependently()
+    {
+        Skills();
+        var executable = Path.Combine(root, "claude.cmd");
+        File.WriteAllText(executable, "@echo off\r\npowershell.exe -NoProfile -NonInteractive -File \"%~dp0chat.ps1\"\r\n");
+        File.WriteAllText(Path.Combine(root, "chat.ps1"), """
+            $messages = @()
+            while ($line = [Console]::In.ReadLine()) {
+                $messages += ($line | ConvertFrom-Json).message.content
+                @{type='assistant';message=@{content=@(@{type='text';text=($messages -join '/')})}} | ConvertTo-Json -Depth 5 -Compress
+                '{"type":"result","subtype":"success","is_error":false}'
+            }
+            """);
+        var plugin = new ClaudeAgentPlugin(executable, null);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var first = Directory.CreateDirectory(Path.Combine(root, "first")).FullName;
+        var second = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+        await using var firstSession = await plugin.StartSessionAsync(new(first, [], Source), timeout.Token);
+        await using var secondSession = await plugin.StartSessionAsync(new(second, [], Source), timeout.Token);
+
+        async Task<string> Reply(IAgentSession session, string message)
+        {
+            var text = "";
+            await foreach (var item in session.SendAsync(message, timeout.Token))
+                if (item is AgentMessageEvent delta) text += delta.Text;
+            return text;
+        }
+
+        Assert.Equal(["one", "two"], await Task.WhenAll(Reply(firstSession, "one"), Reply(secondSession, "two")));
+        Assert.Equal("one/again", await Reply(firstSession, "again"));
+        Assert.Equal("two/other", await Reply(secondSession, "other"));
+    }
+
+    [Fact]
     public async Task ModelsAreReadFromTheInitializeResponse()
     {
         var executable = Path.Combine(root, "claude.cmd");

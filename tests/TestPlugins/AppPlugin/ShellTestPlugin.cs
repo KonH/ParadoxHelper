@@ -64,7 +64,7 @@ public sealed class ShellTestAgent : IAgentPlugin, IExternalAgentInstaller, IAge
     public Task<IAgentSession> StartSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
     {
         File.WriteAllText(Path.Combine(options.WorkingDirectory, "options.json"), JsonSerializer.Serialize(options));
-        File.AppendAllText(Path.Combine(options.WorkingDirectory, "starts.txt"), "start\n");
+        File.AppendAllText(Path.Combine(Path.GetDirectoryName(options.WorkingDirectory)!, "starts.txt"), "start\n");
         return Task.FromResult<IAgentSession>(new FakeModelSession(options.WorkingDirectory));
     }
 }
@@ -142,7 +142,7 @@ internal sealed class FakeModelSession(string workspace) : IAgentSession
 
     public ValueTask DisposeAsync()
     {
-        File.AppendAllText(Path.Combine(workspace, "disposed.txt"), "disposed\n");
+        File.AppendAllText(Path.Combine(Path.GetDirectoryName(workspace)!, "disposed.txt"), "disposed\n");
         return ValueTask.CompletedTask;
     }
 }
