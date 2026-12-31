@@ -17,5 +17,6 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File tools/fetch-rakaly.ps1
       - run: dotnet restore ParadoxHelper.slnx
       - run: dotnet build ParadoxHelper.slnx --no-restore --warnaserror
-      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category!=Integration&Category!=Developer"
-      - run: dotnet test ParadoxHelper.slnx --no-build --no-restore --filter "Category=Integration"
+      # One test assembly at a time: chart rendering and process tests have real-time limits a busy runner misses.
+      - run: dotnet test ParadoxHelper.slnx -m:1 --no-build --no-restore --filter "Category!=Integration&Category!=Developer"
+      - run: dotnet test ParadoxHelper.slnx -m:1 --no-build --no-restore --filter "Category=Integration"
