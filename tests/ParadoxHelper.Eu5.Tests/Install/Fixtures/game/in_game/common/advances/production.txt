@@ -3,3 +3,4 @@ silk_advance = { unlock_building = silk_mill }
 silk_guild_advance = { unlock_building = silk_guild }
 locked_advance = { unlock_building = locked_guild }
 capped_advance = { unlock_building = capped_guild }
+alloy_advance = { unlock_building = alloy_guild }

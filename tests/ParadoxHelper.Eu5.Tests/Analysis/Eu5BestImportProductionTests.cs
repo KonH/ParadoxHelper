@@ -221,6 +221,41 @@ public sealed class Eu5BestImportProductionTests : ProductionSaveTests
         Assert.InRange(option.ImportAloneGain, 0.01, Assert.Single(option.Inputs).Import!.Gain - 0.1);
     }
 
+    [Fact]
+    public void The_imports_alone_are_the_best_part_of_them_that_the_capacity_takes()
+    {
+        advances = "alloy_advance=yes";
+        homeGoods.AddRange([Good("iron", 2, 0, 0), Good("stone", 1.5, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8)]);
+        nearGoods.AddRange([Good("tools", 5, 0, 0), Good("silk", 2.05, 0, 0)]);
+        farGoods.AddRange([Good("iron", 1.7, 100, 0), Good("stone", 0.5, 100, 0)]);
+        trades.Add((0, 0, 1, "silk", 2.1));
+        (capacity, used) = (3.1, 2.1);
+
+        var option = Assert.Single(Compute().Options);
+
+        // Iron would take the free capacity for 0.05 and leave stone, which earns 0.75, a current trade to give up.
+        Assert.Equal(0.75, option.ImportAloneGain, 0.02);
+        Assert.True(option.BuildingGain < 0, $"building {option.BuildingGain}, total {option.Gain}");
+    }
+
+    [Fact]
+    public void The_routes_of_an_option_are_those_where_the_building_adds_more()
+    {
+        homeGoods.AddRange([Good("iron", 2.75, 0, 0), Good("tools", 2, 0, 0), Good("silk", 1, 0, 0, trade: 8), Good("stone", 1, 0, 0)]);
+        nearGoods.AddRange([Good("tools", 6, 0, 0), Good("silk", 2.25, 0, 0), Good("stone", 1, 0, 0, trade: 8)]);
+        farGoods.AddRange([Good("iron", 1.5, 100, 0), Good("silk", 1.65, 0, 0, trade: 8), Good("stone", 1.45, 0, 0)]);
+        trades.AddRange([(0, 0, 1, "silk", 1.01), (1, 1, 2, "stone", 2), (2, 2, 1, "silk", 1)]);
+        (capacity, used) = (2.02, 1.01);
+        nearCapacity = 2;
+        (farCapacity, farUsed) = (1, 1);
+
+        var option = Assert.Single(Compute().Options);
+
+        // Importing with the free capacity at home gains more in total, but that import earns the same without the building.
+        var import = Assert.Single(option.Inputs).Import!;
+        Assert.Equal((import.From, option.Market), (import.CapacityMarket, option.Export.CapacityMarket));
+    }
+
     private void Markets(double ownIron = 0)
     {
         homeGoods.Add(Good("iron", 2, ownIron, 0));

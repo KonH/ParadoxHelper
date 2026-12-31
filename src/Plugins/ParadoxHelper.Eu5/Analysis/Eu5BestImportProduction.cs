@@ -15,7 +15,7 @@ public sealed record Eu5ImportProductionReport(
 /// <param name="Action"><c>build</c>, <c>upgrade</c> or <c>changeMethod</c>.</param>
 /// <param name="Capacity">Trade capacity that the imports and the export take together.</param>
 /// <param name="Gain">Total monthly gain: <paramref name="ProductionProfit"/> plus the gains of the import and export quotes.</param>
-/// <param name="ImportAloneGain">What the same imports earn without the building and the export; a losing import counts as 0.</param>
+/// <param name="ImportAloneGain">What the best part of the same imports earns without the building and the export; 0 when none gains.</param>
 /// <param name="BuildingGain"><paramref name="Gain"/> minus <paramref name="ImportAloneGain"/>: what the building adds. The options are ranked by it.</param>
 public sealed record Eu5ImportProductionOption(
     string Good,
@@ -49,10 +49,10 @@ public static class Eu5BestImportProduction
     private static readonly string[] Limits =
     [
         "Gain is for the whole country. The split between treasury and estates is not predicted.",
-        "Options are ranked by the building's contribution: the total gain minus what the same import trades earn without the building, where a losing import counts as 0.",
+        "Options are ranked by the building's contribution: the total gain minus what the best part of the same import trades earns without the building.",
         "Imported means that at least one added input is not covered by goods produced in the building's market after current demand. The missing part comes from a new import. Options with all inputs covered belong to production on own resources.",
         "An import brings the missing amount, or the smallest trade when that is more. The building buys from the market, so other demand may take imported goods first.",
-        "Routes are picked one after another from the same trade capacity, so a better combination may exist.",
+        "Each route is the one with the largest trade gain, picked one after another from the same trade capacity, so a better combination may exist.",
         "The profit formula uses employment, market access, market prices and 1% production efficiency per building level. Other production-efficiency modifiers are left out, so the gain is an estimate.",
         "Prices after the change assume that nothing else in the markets changes. In real saves prices moved far less.",
         "The player share of a shared market is reconstructed from owned locations and is an estimate.",
@@ -109,26 +109,30 @@ public static class Eu5BestImportProduction
         }
 
         return choices.Select(routes => Account(planner, candidate, needs, routes)).OfType<Eu5ImportProductionOption>()
-            .OrderByDescending(Verified).ThenByDescending(option => option.Gain).FirstOrDefault();
+            .OrderByDescending(Verified).ThenByDescending(option => option.BuildingGain).ThenByDescending(option => option.Gain).FirstOrDefault();
     }
 
     /// <summary>What the imports of a plan earn as plain trades: in the market without the building, sharing the capacity only with each other.</summary>
     private static double Alone(Eu5ProductionPlanner planner, IReadOnlyList<Eu5CapacityUse> imports)
     {
-        planner.Routes.Reset();
-        var total = 0d;
-        foreach (var import in imports)
+        var best = 0d;
+        // Without the building any part of the imports can be set up, and one of them can crowd out a better one.
+        for (var part = 1; part < 1 << imports.Count; part++)
         {
-            var quote = planner.Routes.Repeat(import, out var use)
-                ?? throw new InvalidOperationException($"The import of {import.Route.Good} from market {import.Route.FromId} fits the plan but not on its own.");
-            // Without the building nobody sets up a losing trade, so it takes no capacity either.
-            if (quote.Gain <= 0)
-                continue;
-            total += quote.Gain;
-            planner.Routes.Hold(use!);
+            planner.Routes.Reset();
+            var total = 0d;
+            foreach (var import in imports.Where((_, index) => (part & 1 << index) != 0))
+            {
+                var quote = planner.Routes.Repeat(import, out var use)
+                    ?? throw new InvalidOperationException($"The import of {import.Route.Good} from market {import.Route.FromId} fits the plan but not on its own.");
+                total += quote.Gain;
+                planner.Routes.Hold(use!);
+            }
+
+            best = Math.Max(best, total);
         }
 
-        return total;
+        return best;
     }
 
     /// <summary>One import per missing input and one export that fit the trade capacity together; null when they do not.</summary>

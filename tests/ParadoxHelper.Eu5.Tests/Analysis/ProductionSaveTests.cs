@@ -28,6 +28,8 @@ public abstract class ProductionSaveTests : IDisposable
     protected double capacity = 10;
     protected double used;
     protected double farCapacity;
+    protected double farUsed;
+    protected double nearCapacity;
     protected int farOwner = Foe;
     protected bool route = true;
     protected bool importRoute;
@@ -64,9 +66,9 @@ public abstract class ProductionSaveTests : IDisposable
         save.Append("current_age=age_1\nstart_date=1337.4.1\n");
         save.Append($"countries={{ tags={{ 1=PLR 2=FOE 3=OTH }} database={{\n1={{ country_name=\"PLR\" capital={Home} researched_advances={{ {advances} }} }}\n2={{ country_name=\"FOE\" }}\n3={{ country_name=\"OTH\" }}\n}} }}\n");
         save.Append($"market_manager={{ database={{\n0={{ center={Home} food=100 merchant={{ country={Plr} power=5 capacity={capacity.ToString(CultureInfo.InvariantCulture)} used={used.ToString(CultureInfo.InvariantCulture)} }} goods={{ {string.Join(' ', homeGoods)} }} }}\n");
-        save.Append($"1={{ center={Near} food=100 goods={{ {string.Join(' ', nearGoods)} }} }}\n");
+        save.Append($"1={{ center={Near} food=100 merchant={{ country={Plr} power=5 capacity={nearCapacity.ToString(CultureInfo.InvariantCulture)} used={nearCapacity.ToString(CultureInfo.InvariantCulture)} }} goods={{ {string.Join(' ', nearGoods)} }} }}\n");
         if (farGoods.Count > 0)
-            save.Append($"2={{ center={Far} food=100 merchant={{ country={Plr} power=5 capacity={farCapacity.ToString(CultureInfo.InvariantCulture)} used=0 }} goods={{ {string.Join(' ', farGoods)} }} }}\n");
+            save.Append($"2={{ center={Far} food=100 merchant={{ country={Plr} power=5 capacity={farCapacity.ToString(CultureInfo.InvariantCulture)} used={farUsed.ToString(CultureInfo.InvariantCulture)} }} goods={{ {string.Join(' ', farGoods)} }} }}\n");
         save.Append("} }\n");
         var paths = new List<string>();
         var orders = new List<string>();

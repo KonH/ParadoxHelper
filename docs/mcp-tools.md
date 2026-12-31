@@ -191,7 +191,7 @@ Parameters: none. Export production where at least one added input has to be imp
 - `inputs[].import`: the new trade that brings the missing amount, omitted for a local input. It has the fields of `export`; `capacityMarket` names the market whose capacity it takes, `direction` is `export` when that is the source. The volume can be above the missing amount because of the smallest trade.
 - `capacity`: trade capacity of the imports and the export together. A current trade appears in several `replaces` when they share it.
 - `gain`: the total, `productionProfit` + each `inputs[].import.gain` + `export.gain`. Options without a positive total are left out.
-- `importAloneGain`: what the same imports (route, volume, capacity market) earn without the building and the export; a losing import counts as 0.
+- `importAloneGain`: what the best part of the same imports (route, volume, capacity market) earns without the building and the export; 0 when none gains.
 - `buildingGain` = `gain` − `importAloneGain`, the building's contribution. It orders `options` and picks the option of each good; a low or negative value only ranks lower, and `risks` says so.
 
 An option whose added inputs are all covered by own production belongs to `eu5_best_export_production` and is not listed. A local sale does not qualify.

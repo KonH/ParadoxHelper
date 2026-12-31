@@ -19,7 +19,7 @@ The tool finds a good to produce for export when at least one input has to be im
 | `output`, `export` | Extra goods per month and the export route that takes all of them |
 | `capacity` | Trade capacity of the imports and the export together |
 | `gain` | Total: `productionProfit` + each `inputs[].import.gain` + `export.gain`. A quote `gain` can be negative |
-| `importAloneGain` | What the same imports earn without the building and the export; a losing import counts as 0 |
+| `importAloneGain` | What the best part of the same imports earns without the building and the export; 0 when none gains |
 | `buildingGain` | `gain` − `importAloneGain`: what the building adds. It ranks the options |
 | `unverifiedOptions[]` | A location rule, method, level cap or route access is not fully checked. Listed only when better than every open option, or when there is none |
 | `warnings`, `model.limits` | Build mismatch, first year, omitted modifiers, and what the model leaves out |
@@ -29,7 +29,7 @@ The tool finds a good to produce for export when at least one input has to be im
 - Name the best option: good, building, location, action, method, `buildingGain` and then `gain` with its `importAloneGain` part. Then the steps in order: each import (good, from, to, volume, capacity market), the building, the export.
 - Say for every input whether it is local or imported. An import volume above the missing amount is the smallest possible trade.
 - With `importAloneGain` above `buildingGain`, say that most of the gain comes from the imports, which work without the building.
-- With `buildingGain` at or near 0, say that the building is not worth it and only the trade is; `eu5_best_trades` lists trades.
+- With `buildingGain` near 0 or below, say that the building is not worth it. Only with a positive `importAloneGain`, add that trading alone is; `eu5_best_trades` lists trades.
 - With `replaces` in any quote, name the trades to shrink.
 - `gain` is an estimate: say "about". Do not compute a treasury share.
 - `noProduction`: give the reason in plain words.
