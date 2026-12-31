@@ -117,6 +117,7 @@ How a session is restricted (`CodexLockdown`, `CodexThread`):
 - Restrictions are `-c` overrides at process start: read-only sandbox, no approvals, no shell, web search, subagents, plugins, hooks, apps or memories, and no project instructions. The thread is ephemeral.
 - Before the first message the plugin reads the effective settings, features, thread and MCP servers back. Any difference stops the start with an error that names the setting. A `features` table must never be passed to `thread/start`: it replaces the start-up overrides and brings the shell back.
 - MCP servers from the user's configuration are disabled for the session. Ours is named `paradox-helper-app` there, so that it cannot merge with the `paradox-helper` entry of an external install.
+- Codex starts MCP servers with a filtered environment. Ours gets the App's `PARADOX_HELPER_*` variables through `env_vars`, so it uses the same data and game folders.
 - Approval requests and questions from Codex are always refused.
 - The session has no file tool, so the shared skill texts are passed as `developerInstructions`.
 - The chosen model and effort are `-c` overrides too. Codex accepts any name there, so the plugin checks them against `model/list` first and against the started thread afterwards. The efforts `ultra` (delegates to subagents) and `persistent` (long-running tasks) are not offered.
