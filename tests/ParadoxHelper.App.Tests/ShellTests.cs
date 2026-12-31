@@ -21,8 +21,7 @@ public sealed partial class ShellTests : IDisposable
     [AvaloniaFact]
     public async Task BackgroundPromptsAreSerializedOnUiThreadAndPreserveDraft()
     {
-        await using var shell = CreateShell();
-        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        await using var shell = CreateSelectedShell();
         shell.Chat.Input = "Unsent draft";
         var changes = new List<bool>();
         shell.PropertyChanged += (_, _) => changes.Add(Avalonia.Threading.Dispatcher.UIThread.CheckAccess());
@@ -52,8 +51,7 @@ public sealed partial class ShellTests : IDisposable
     [AvaloniaFact]
     public async Task UncooperativeTurnCannotPreventWindowClosing()
     {
-        var shell = CreateShell();
-        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        var shell = CreateSelectedShell();
         var window = new MainWindow(shell);
         window.Show();
         await shell.Diagnostics.RefreshCommand.ExecutionTask!;
@@ -69,7 +67,7 @@ public sealed partial class ShellTests : IDisposable
             Assert.False(window.IsVisible);
             Assert.InRange(elapsed.Elapsed.TotalSeconds, 4, 8);
             Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("did not stop within 5 seconds"));
-            Assert.Single(File.ReadAllLines(Path.Combine(root, "agents", "shell-agent", "workspace", "disposed.txt")));
+            Assert.Single(File.ReadAllLines(WorkspaceFile("disposed.txt")));
         }
         finally
         {
@@ -126,7 +124,7 @@ public sealed partial class ShellTests : IDisposable
     [AvaloniaFact]
     public async Task TranscriptFollowsNewLinesAndStreamingText()
     {
-        await using var shell = CreateShell();
+        await using var shell = CreateSelectedShell();
         var window = new MainWindow(shell);
         window.Show();
         await shell.Diagnostics.RefreshCommand.ExecutionTask!;
@@ -144,6 +142,45 @@ public sealed partial class ShellTests : IDisposable
         window.UpdateLayout();
         Assert.True(transcript.Offset.Y > before);
         window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("page")]
+    [InlineData("minimized")]
+    [InlineData("hidden")]
+    public async Task UnseenAnswersSetTheSidebarAndHeaderUntilTheChatIsVisible(string away)
+    {
+        var shell = CreateSelectedShell();
+        var window = new MainWindow(shell);
+        window.Show();
+        await Ready(shell);
+        await shell.Diagnostics.RefreshCommand.ExecutionTask!;
+        var chatPage = shell.Pages.Single(page => page.Chat == shell.Chat);
+        shell.SelectedPage = chatPage;
+        window.UpdateLayout();
+        var sidebar = window.GetVisualDescendants().OfType<Views.ChatActivity>()
+            .Single(activity => activity.Name == "NavigationChatActivity" && activity.IsEffectivelyVisible);
+        var header = Named<Views.ChatActivity>(window, "HeaderChatActivity");
+
+        if (away == "page") shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
+        if (away == "minimized") window.WindowState = WindowState.Minimized;
+        if (away == "hidden") window.Hide();
+        var turn = shell.Chat.PostAsync("hello");
+        Assert.True(sidebar.Busy);
+        Assert.True(header.Busy);
+        await turn;
+        Assert.False(sidebar.Busy);
+        Assert.True(sidebar.Unread);
+        Assert.True(header.Unread);
+
+        if (away == "page") shell.SelectedPage = chatPage;
+        if (away == "minimized") window.WindowState = WindowState.Normal;
+        if (away == "hidden") window.Show();
+        window.UpdateLayout();
+        Assert.False(sidebar.Unread);
+        Assert.False(header.Unread);
+        Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), block => block.Text == "NEW" && block.IsEffectivelyVisible);
+        await Exit(window);
     }
 
     private string InstallHeadlessVariant(string marker)
@@ -242,15 +279,14 @@ public sealed partial class ShellTests : IDisposable
     [AvaloniaFact]
     public async Task ChatStreamsToolsErrorsOptionsAndNewSessionsThroughRealPlugin()
     {
-        var shell = CreateShell();
+        var shell = CreateSelectedShell();
         await using var cleanup = shell;
-        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
         await shell.Chat.PostAsync("hello");
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Assistant && line.Text == "Hello world");
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Tool && line.Text.Contains("read_save") && !line.Text.Contains('\n'));
         Assert.Equal([ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant], shell.Chat.Lines.Select(line => line.Role));
         Assert.Equal("Done", shell.Chat.Lines[3].Text);
-        var workspace = Path.Combine(root, "agents", "shell-agent", "workspace");
+        var workspace = shell.Chat.ActiveSession.Workspace!;
         var options = JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(Path.Combine(workspace, "options.json")))!;
         Assert.Equal(workspace, options.WorkingDirectory);
         Assert.Equal("paradox-helper", Assert.Single(options.McpServers).Name);
@@ -264,23 +300,21 @@ public sealed partial class ShellTests : IDisposable
         Assert.False(shell.Chat.IsBusy);
         await shell.Chat.NewSessionCommand.ExecuteAsync(null);
         Assert.Empty(shell.Chat.Lines);
-        Assert.Single(File.ReadAllLines(Path.Combine(workspace, "disposed.txt")));
+        Assert.False(File.Exists(WorkspaceFile("disposed.txt")));
         await ((IAsyncRelayCommand)Assert.IsType<Button>(shell.Pages[0].Content).Command!).ExecuteAsync(null);
         Assert.Equal("Agent chat", shell.SelectedPage!.Title);
-        Assert.Equal(2, File.ReadAllLines(Path.Combine(workspace, "starts.txt")).Length);
+        Assert.Equal(2, File.ReadAllLines(WorkspaceFile("starts.txt")).Length);
     }
 
     [AvaloniaFact]
     public async Task AgentLanguageChosenOnSettingsPageAppliesFromTheNextSession()
     {
-        await using var shell = CreateShell();
-        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        await using var shell = CreateSelectedShell();
         var window = new MainWindow(shell);
         window.Show();
         await shell.Diagnostics.RefreshCommand.ExecutionTask!;
         await shell.Chat.PostAsync("hello");
-        var optionsPath = Path.Combine(root, "agents", "shell-agent", "workspace", "options.json");
-        string? SessionLanguage() => JsonSerializer.Deserialize<AgentSessionOptions>(File.ReadAllText(optionsPath))!.ResponseLanguage;
+        string? SessionLanguage() => StartedOptions(shell.Chat).ResponseLanguage;
         Assert.Null(SessionLanguage());
 
         shell.SelectedPage = shell.Pages.Single(page => page.Content == shell.Settings);
@@ -297,7 +331,7 @@ public sealed partial class ShellTests : IDisposable
         await shell.Chat.PostAsync("Game prompt");
         Assert.Equal("Russian", SessionLanguage());
         Assert.Equal("Game prompt", shell.Chat.Lines[0].Text);
-        Assert.Equal("Game prompt", File.ReadAllLines(Path.Combine(Path.GetDirectoryName(optionsPath)!, "messages.txt"))[^1]);
+        Assert.Equal("Game prompt", File.ReadAllLines(Path.Combine(shell.Chat.ActiveSession.Workspace!, "messages.txt"))[^1]);
         window.Close();
     }
 
@@ -318,12 +352,11 @@ public sealed partial class ShellTests : IDisposable
     [AvaloniaFact]
     public async Task ShutdownCancelsActiveTurnBeforeDisposingSession()
     {
-        var shell = CreateShell();
-        shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
+        var shell = CreateSelectedShell();
         await Ready(shell);
         var turn = shell.Chat.PostAsync("wait");
         Assert.True(shell.Chat.IsBusy);
-        Assert.False(shell.Chat.NewSessionCommand.CanExecute(null));
+        Assert.True(shell.Chat.NewSessionCommand.CanExecute(null));
         await Assert.ThrowsAsync<InvalidOperationException>(() => shell.Chat.PostAsync("overlap"));
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("already answering"));
         await Task.Yield();
@@ -331,7 +364,7 @@ public sealed partial class ShellTests : IDisposable
         await shell.DisposeAsync();
         await turn;
         Assert.False(shell.Chat.IsBusy);
-        Assert.Single(File.ReadAllLines(Path.Combine(root, "agents", "shell-agent", "workspace", "disposed.txt")));
+        Assert.Single(File.ReadAllLines(WorkspaceFile("disposed.txt")));
     }
 
     [AvaloniaFact]
@@ -406,8 +439,8 @@ public sealed partial class ShellTests : IDisposable
         File.WriteAllText(Store.FilePath, "{");
         await using var shell = new ShellViewModel(new PluginHost([]), Store, root, "missing.exe", "missing-skills");
         Assert.NotNull(shell.Settings.Error);
-        await shell.Chat.PostAsync("hello");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("Choose an agent"));
+        Assert.Throws<InvalidOperationException>(() => { _ = shell.Chat.PostAsync("hello"); });
+        Assert.Contains("No agent plugins", shell.Chat.AgentNotice);
         await shell.Diagnostics.RefreshCommand.ExecuteAsync(null);
         Assert.All(
             shell.Diagnostics.Checks.Where(row => row.Name != "In-game overlay"),
@@ -426,6 +459,12 @@ public sealed partial class ShellTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(output, "skills")));
         Assert.DoesNotContain("ParadoxHelper.Eu5", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
         Assert.DoesNotContain("ParadoxHelper.Agents", File.ReadAllText(Path.Combine(output, "ParadoxHelper.deps.json")));
+    }
+
+    private ShellViewModel CreateSelectedShell()
+    {
+        Store.Save(new AppSettings { SelectedAgentPluginId = "shell-agent" });
+        return CreateShell();
     }
 
     private ShellViewModel CreateShell()

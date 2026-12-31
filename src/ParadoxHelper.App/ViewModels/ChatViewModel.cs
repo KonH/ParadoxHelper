@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ParadoxHelper.App.Settings;
@@ -12,6 +14,9 @@ public partial class ChatLine(ChatRole role, string text) : ObservableObject
 {
     public ChatRole Role { get; } = role;
     public bool IsTool => Role == ChatRole.Tool;
+    public bool IsUser => Role == ChatRole.User;
+    public bool IsError => Role == ChatRole.Error;
+    [ObservableProperty] private bool startsUnread;
     [ObservableProperty] private string text = text;
 }
 
@@ -32,30 +37,83 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     private readonly string skillsDirectory;
     private readonly SettingsViewModel settings;
     private readonly CancellationTokenSource lifetime = new();
-    private CancellationTokenSource? turnCancellation;
-    private IAgentSession? session;
-    private SessionSetup? sessionSetup;
-    private TaskCompletionSource? turnCompleted;
+    private readonly Action<string> log;
+    private readonly ObservableCollection<ChatSession> sessions = [];
     private bool disposed;
     private bool replacingOptions;
+    private bool transcriptVisible = true;
     private readonly AgentDirectory directory;
-    public ObservableCollection<ChatLine> Lines { get; } = [];
+    private ChatSession activeSession;
     [ObservableProperty] private IAgentPlugin? selectedAgent;
     [ObservableProperty] private string input = "";
-    [ObservableProperty] private bool isBusy;
+    [ObservableProperty] private string? startError;
 
-    public ChatViewModel(AgentDirectory directory, SettingsViewModel settings, string dataDirectory, string mcpPath, string skillsDirectory)
+    public ChatViewModel(AgentDirectory directory, SettingsViewModel settings, string dataDirectory, string mcpPath,
+        string skillsDirectory, Action<string>? log = null)
     {
         this.directory = directory;
         this.settings = settings;
         this.dataDirectory = dataDirectory;
         this.mcpPath = mcpPath;
         this.skillsDirectory = skillsDirectory;
+        this.log = log ?? Console.Error.WriteLine;
+        Sessions = new(sessions);
+        activeSession = AddSession();
+        NeedsSetup = settings.Current?.SelectedAgentPluginId is null;
         selectedAgent = directory.Find(settings.Current?.SelectedAgentPluginId)?.Plugin;
-        if (directory.Entries.Count == 0) Lines.Add(new(ChatRole.System, "No agent plugins are available. See Diagnostics."));
         directory.Changed += RefreshPickers;
         settings.Saved += RefreshPickers;
         RefreshPickers();
+    }
+
+    public ReadOnlyObservableCollection<ChatSession> Sessions { get; }
+    public ChatSession ActiveSession
+    {
+        get => activeSession;
+        set
+        {
+            if (value is null || value == activeSession || !sessions.Contains(value)) return;
+            activeSession = value;
+            if (transcriptVisible) activeSession.MarkRead();
+            OnPropertyChanged(nameof(ActiveSession));
+            OnPropertyChanged(nameof(Lines));
+            OnPropertyChanged(nameof(SessionText));
+            RefreshCommands();
+        }
+    }
+
+    public ObservableCollection<ChatLine> Lines => ActiveSession.Lines;
+    public bool IsBusy => ActiveSession.IsBusy;
+    public bool HasBusySession => sessions.Any(session => session.IsBusy);
+    public bool HasUnreadSession => sessions.Any(session => session.HasUnread);
+    public bool NeedsSetup { get; private set; }
+    public bool CanEditPickers => !NeedsSetup || !HasBusySession;
+
+    public void SetTranscriptVisible(bool visible)
+    {
+        transcriptVisible = visible;
+        if (!visible || !ActiveSession.HasUnread) return;
+        ActiveSession.MarkRead();
+        OnPropertyChanged(nameof(Lines));
+    }
+
+    private ChatSession AddSession()
+    {
+        var session = new ChatSession(sessions.Count + 1);
+        session.PropertyChanged += OnSessionChanged;
+        sessions.Add(session);
+        return session;
+    }
+
+    private void OnSessionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ChatSession.HasUnread))
+            OnPropertyChanged(nameof(HasUnreadSession));
+        if (args.PropertyName == nameof(ChatSession.IsBusy))
+        {
+            OnPropertyChanged(nameof(HasBusySession));
+            if (sender == ActiveSession || NeedsSetup) RefreshCommands();
+        }
     }
 
     // The lists keep their instances while unchanged: a ComboBox resets when its ItemsSource is replaced, even by its own pick.
@@ -130,7 +188,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         get
         {
             var entries = directory.Entries;
-            if (entries.Count == 0) return null;
+            if (entries.Count == 0) return "No agent plugins are available. See Diagnostics.";
             if (entries.All(entry => entry.Availability == AgentAvailability.Unavailable))
                 return "No agent is available. " + string.Join(" ", entries.Select(entry => $"{entry.DisplayName}: {entry.Reason}")) +
                     " See Settings > Agents or Diagnostics, then check again.";
@@ -167,7 +225,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     {
         get
         {
-            if (sessionSetup is not { } running) return "No session yet: the next message starts one.";
+            if (ActiveSession.Setup is not { } running) return "No session yet: the next message starts one.";
             var text = $"This session: {running.Description}.";
             return running.Matches(SelectedAgent?.Id, Choice, settings.Current?.AgentLanguage)
                 ? text : text + " Your changes apply from the next session (New session).";
@@ -186,8 +244,9 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         if (!efforts.SequenceEqual(EffortOptions))
             ReplaceOptions(() => EffortOptions = efforts, nameof(EffortOptions), nameof(PickedEffort));
         foreach (var name in new[] { nameof(PickedAgent), nameof(HasModelChoice), nameof(PickedModel), nameof(PickedEffort),
-                     nameof(AgentNotice), nameof(SessionText) })
+                     nameof(AgentNotice), nameof(SessionText), nameof(NeedsSetup) })
             OnPropertyChanged(name);
+        RefreshCommands();
     }
 
     /// <summary>
@@ -210,42 +269,81 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnSelectedAgentChanged(IAgentPlugin? value)
     {
-        settings.SelectAgent(value?.Id);
+        if (!NeedsSetup) settings.SelectAgent(value?.Id);
         RefreshPickers();
     }
-    partial void OnIsBusyChanged(bool value)
+
+    private void RefreshCommands()
     {
+        OnPropertyChanged(nameof(IsBusy));
+        OnPropertyChanged(nameof(CanEditPickers));
+        StartCommand.NotifyCanExecuteChanged();
         SendCommand.NotifyCanExecuteChanged();
         NewSessionCommand.NotifyCanExecuteChanged();
         StopCommand.NotifyCanExecuteChanged();
     }
-    private bool CanAct() => !IsBusy && !disposed;
-    private bool CanStop() => IsBusy && turnCancellation is not null && !disposed;
 
-    [RelayCommand(CanExecute = nameof(CanAct))]
+    private bool CanStart() => NeedsSetup && !HasBusySession && !disposed && settings.CanEdit &&
+        SelectedEntry?.Availability == AgentAvailability.Available;
+    private bool CanSend() => !NeedsSetup && !IsBusy && !disposed;
+    private bool CanNewSession() => !NeedsSetup && !disposed;
+    private bool CanStop() => ActiveSession.TurnCancellation is not null && !disposed;
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task StartAsync()
+    {
+        await RunTurnAsync(ActiveSession, null, setup: true);
+        if (NeedsSetup || disposed) return;
+        await Task.WhenAll(sessions.Where(chat => chat.PendingPrompt is not null).Select(chat =>
+        {
+            var prompt = chat.PendingPrompt;
+            chat.PendingPrompt = null;
+            return RunTurnAsync(chat, prompt);
+        }));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSend), AllowConcurrentExecutions = true)]
     private Task SendAsync()
     {
         var prompt = Input;
-        if (!IsBusy && !string.IsNullOrWhiteSpace(prompt)) Input = "";
+        if (!string.IsNullOrWhiteSpace(prompt)) Input = "";
         return PostAsync(prompt);
     }
 
-    public async Task PostAsync(string prompt)
+    public Task PostAsync(string prompt, bool newSession = false)
     {
-        Avalonia.Threading.Dispatcher.UIThread.VerifyAccess();
+        Dispatcher.UIThread.VerifyAccess();
         ObjectDisposedException.ThrowIf(disposed, this);
+        if (string.IsNullOrWhiteSpace(prompt)) return Task.CompletedTask;
+        if (newSession) SelectNewSession();
+        if (NeedsSetup)
+        {
+            if (newSession)
+            {
+                ActiveSession.PendingPrompt = prompt;
+                return Task.CompletedTask;
+            }
+            throw new InvalidOperationException("Choose an agent and select Start first.");
+        }
         if (IsBusy)
         {
             const string message = "The agent is already answering. Wait for the turn to finish.";
             Lines.Add(new(ChatRole.Error, message));
             throw new InvalidOperationException(message);
         }
-        if (string.IsNullOrWhiteSpace(prompt)) return;
-        Lines.Add(new(ChatRole.User, prompt));
+        return RunTurnAsync(ActiveSession, prompt);
+    }
+
+    private async Task RunTurnAsync(ChatSession chat, string? prompt, bool setup = false)
+    {
+        var agent = SelectedAgent;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        turnCancellation = cancellation;
-        turnCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        IsBusy = true;
+        chat.TurnCancellation = cancellation;
+        chat.TurnCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        chat.IsBusy = true;
+
+        if (setup) StartError = null;
+        if (prompt is not null) chat.Lines.Add(new(ChatRole.User, prompt));
         AnswerLine? answer = null;
         void EndAnswer()
         {
@@ -254,19 +352,50 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         }
         try
         {
-            // A running session keeps its agent; a changed choice waits for New session.
-            session ??= await StartSessionAsync(cancellation.Token);
-            await foreach (var item in session.SendAsync(prompt, cancellation.Token))
+            if (chat.Connection is null)
+            {
+                using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+                startup.CancelAfter(TimeSpan.FromMinutes(1));
+                try
+                {
+                    chat.Connection = await StartSessionAsync(chat, agent, startup.Token);
+                    if (startup.IsCancellationRequested)
+                    {
+                        await chat.CloseAsync();
+                        startup.Token.ThrowIfCancellationRequested();
+                    }
+                }
+                catch (OperationCanceledException exception) when (!cancellation.IsCancellationRequested && startup.IsCancellationRequested)
+                {
+                    throw new TimeoutException("The agent did not start within one minute.", exception);
+                }
+            }
+            if (setup)
+            {
+                settings.SelectAgent(agent!.Id);
+                if (settings.Current?.SelectedAgentPluginId != agent.Id)
+                {
+                    await chat.CloseAsync();
+                    throw new InvalidOperationException(settings.Error);
+                }
+                NeedsSetup = false;
+                RefreshPickers();
+            }
+            if (prompt is null) return;
+            await foreach (var item in chat.Connection.SendAsync(prompt, cancellation.Token))
             {
                 switch (item)
                 {
                     case AgentMessageEvent message:
-                        if (answer is null) Lines.Add(answer = new());
+                        if (answer is null) chat.Lines.Add(answer = new());
                         answer.Text += message.Text;
+                        MarkUnread(chat, answer);
                         break;
                     case AgentToolCallEvent tool:
                         EndAnswer();
-                        Lines.Add(new(ChatRole.Tool, $"{tool.ToolName}  {tool.InputJson.ReplaceLineEndings(" ")}"));
+                        var line = new ChatLine(ChatRole.Tool, FormatToolCall(tool));
+                        chat.Lines.Add(line);
+                        MarkUnread(chat, line);
                         break;
                     case AgentTurnCompletedEvent:
                         EndAnswer();
@@ -276,21 +405,45 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            Lines.Add(new(ChatRole.System, "Turn stopped."));
+            chat.Lines.Add(new(ChatRole.System, "Turn stopped."));
         }
-        catch (Exception exception) { Lines.Add(new(ChatRole.Error, exception.Message)); }
+        catch (Exception exception)
+        {
+            var stage = chat.Connection is null || NeedsSetup ? "Session could not start" : "Agent turn failed";
+            log($"{stage} [{chat.Title}, {chat.Setup?.AgentId ?? agent?.Id}]: {exception}");
+            if (setup && NeedsSetup) StartError = $"{stage}: {exception.Message}";
+            else
+            {
+                var line = new ChatLine(ChatRole.Error, chat.Connection is null ? $"{stage}: {exception.Message}" : exception.Message);
+                chat.Lines.Add(line);
+                MarkUnread(chat, line);
+            }
+        }
         finally
         {
             EndAnswer();
-            turnCancellation = null;
-            IsBusy = false;
-            turnCompleted.TrySetResult();
+            chat.TurnCancellation = null;
+            chat.IsBusy = false;
+            chat.TurnCompleted.TrySetResult();
         }
     }
 
-    private async Task<IAgentSession> StartSessionAsync(CancellationToken cancellationToken)
+    private void MarkUnread(ChatSession chat, ChatLine line)
     {
-        var agent = SelectedAgent ?? throw new InvalidOperationException(
+        if (!disposed && (!transcriptVisible || chat != ActiveSession)) chat.MarkUnread(line);
+    }
+
+    private static string FormatToolCall(AgentToolCallEvent tool)
+    {
+        var args = tool.InputJson.Trim();
+        return args.Length == 0 || args == "{}" ||
+            (args.StartsWith('{') && args.EndsWith('}') && string.IsNullOrWhiteSpace(args[1..^1]))
+            ? tool.ToolName : $"{tool.ToolName}  {args.ReplaceLineEndings(" ")}";
+    }
+
+    private async Task<IAgentSession> StartSessionAsync(ChatSession chat, IAgentPlugin? selected, CancellationToken cancellationToken)
+    {
+        var agent = selected ?? throw new InvalidOperationException(
             directory.Entries.Count > 0 && directory.Entries.All(entry => entry.Availability == AgentAvailability.Unavailable)
                 ? AgentNotice : "Choose an agent plugin first.");
         if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -312,52 +465,50 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
                     (entry.CatalogError ?? $"{entry.DisplayName} offers no model choice.") + " Pick the defaults or check again.");
             if (ChoiceProblem(entry, choice) is { } problem) throw new InvalidOperationException(problem);
         }
-        var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspace");
+        var workspace = Path.Combine(dataDirectory, "agents", agent.Id, "workspaces", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
-        var started = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
-            { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellationToken);
+        chat.Workspace = workspace;
+        IAgentSession started;
+        try
+        {
+            started = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
+                { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellationToken);
+        }
+        catch
+        {
+            await chat.CloseAsync();
+            throw;
+        }
         var model = choice.Model is null ? "default model" : ModelName(entry, choice.Model);
-        sessionSetup = new(agent.Id, choice, languageCode,
+        chat.Setup = new(agent.Id, choice, languageCode,
             $"{agent.DisplayName} · {model} · {(choice.Effort is null ? "default effort" : "effort " + choice.Effort)} · " +
             $"{(languageCode is null ? "language: auto" : language.DisplayName)}");
-        OnPropertyChanged(nameof(SessionText));
+        if (chat == ActiveSession) OnPropertyChanged(nameof(SessionText));
         return started;
     }
 
-    [RelayCommand(CanExecute = nameof(CanStop))]
+    [RelayCommand(CanExecute = nameof(CanStop), AllowConcurrentExecutions = true)]
     private async Task StopAsync()
     {
-        if (turnCancellation is not null) await turnCancellation.CancelAsync();
+        if (ActiveSession.TurnCancellation is { } cancellation) await cancellation.CancelAsync();
     }
 
-    [RelayCommand(CanExecute = nameof(CanAct))]
-    private async Task NewSessionAsync()
+    [RelayCommand(CanExecute = nameof(CanNewSession))]
+    private Task NewSessionAsync()
+    {
+        SelectNewSession();
+        return Task.CompletedTask;
+    }
+
+    private void SelectNewSession()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        IsBusy = true;
-        turnCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        try { await CloseSessionAsync(); Lines.Clear(); }
-        catch (Exception exception) { Lines.Add(new(ChatRole.Error, exception.Message)); }
-        finally { IsBusy = false; turnCompleted.TrySetResult(); }
+        if (ActiveSession.IsBusy || ActiveSession.Connection is not null || Lines.Count > 0 || ActiveSession.PendingPrompt is not null)
+            ActiveSession = AddSession();
     }
 
     private static string ModelName(AgentEntry entry, string id) =>
         entry.Catalog?.Models.FirstOrDefault(model => model.Id == id)?.DisplayName ?? id;
-
-    private sealed record SessionSetup(string AgentId, AgentChoice Choice, string? Language, string Description)
-    {
-        public bool Matches(string? agentId, AgentChoice choice, string? language) =>
-            AgentId == agentId && Choice == choice && Language == language;
-    }
-
-    private async Task CloseSessionAsync()
-    {
-        var previous = session;
-        session = null;
-        sessionSetup = null;
-        OnPropertyChanged(nameof(SessionText));
-        if (previous is not null) await previous.DisposeAsync();
-    }
 
     public async ValueTask DisposeAsync()
     {
@@ -365,13 +516,18 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         disposed = true;
         directory.Changed -= RefreshPickers;
         settings.Saved -= RefreshPickers;
-        OnIsBusyChanged(IsBusy);
+        RefreshCommands();
         var cancellation = lifetime.CancelAsync();
-        var stopped = Task.WhenAll(cancellation, turnCompleted?.Task ?? Task.CompletedTask);
+        var stopped = Task.WhenAll(sessions.Select(chat => chat.TurnCompleted?.Task ?? Task.CompletedTask).Append(cancellation));
         try { await WaitForShutdownAsync(stopped, "Agent turn did not stop within 5 seconds."); }
         finally
         {
-            try { await WaitForShutdownAsync(CloseSessionAsync(), "Agent session disposal did not finish within 5 seconds."); }
+            try
+            {
+                await WaitForShutdownAsync(Task.WhenAll(sessions
+                    .Where(chat => chat.Connection is not null || chat.TurnCompleted?.Task.IsCompleted != false)
+                    .Select(chat => chat.CloseAsync())), "Agent session disposal did not finish within 5 seconds.");
+            }
             finally { lifetime.Dispose(); }
         }
     }
@@ -382,8 +538,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         catch (TimeoutException)
         {
             Lines.Add(new(ChatRole.Error, timeoutMessage));
-            Console.Error.WriteLine(timeoutMessage);
-            _ = task.ContinueWith(failed => Console.Error.WriteLine(failed.Exception),
+            log(timeoutMessage);
+            _ = task.ContinueWith(failed => log(failed.Exception!.ToString()),
                 CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         }
     }

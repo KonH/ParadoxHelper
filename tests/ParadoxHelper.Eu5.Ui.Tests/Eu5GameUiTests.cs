@@ -45,6 +45,17 @@ public sealed class Eu5GameUiTests
         Assert.NotNull(main.FindControl<TextBlock>("DataAgeText"));
         Assert.NotNull(overlay.FindControl<TextBlock>("OverlayAgeText"));
         Assert.Equal("eu5", ui.GameId);
+
+        var window = new Window { Content = main, Width = 650, Height = 500 };
+        window.Show();
+        window.UpdateLayout();
+        var metricRows = main.FindControl<ItemsControl>("KeyMetricsList")!.GetVisualDescendants().OfType<Grid>()
+            .Where(grid => grid.DataContext is MetricRow && grid.ColumnDefinitions.Count == 2).ToArray();
+        Assert.NotEmpty(metricRows);
+        var valueStart = Assert.Single(metricRows.Select(grid => grid.Children[1].Bounds.X).Distinct());
+        var longestLabel = metricRows.Max(grid => grid.Children[0].DesiredSize.Width);
+        Assert.Equal(longestLabel + 12, valueStart, 1);
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -361,6 +372,7 @@ public sealed class Eu5GameUiTests
         context.Busy = true;
         await session.AskAdvisorCommand.ExecuteAsync(null);
         Assert.Equal(2, context.Prompts.Count);
+        Assert.Equal([true, false], context.StartNewSession);
         Assert.Contains("already running", session.AgentError);
         Assert.True(session.HasAgentError);
     }
@@ -375,16 +387,22 @@ public sealed class Eu5GameUiTests
         using var session = ui.GetSession(fixture.Plugin, context, Options(fixture));
         var view = ui.CreateMainView(fixture.Plugin, context);
         await session.RefreshTask;
-        var window = new Window { Content = view };
+        var window = new Window { Content = view, Width = 650, Height = 250 };
         window.Show();
         view.GetVisualDescendants().OfType<TabControl>().First().SelectedIndex = 5;
         window.UpdateLayout();
         var buttons = view.FindControl<ItemsControl>("PromptsList")!.GetVisualDescendants().OfType<Button>().ToArray();
 
         Assert.Equal(Eu5Session.PromptCatalog.Select(prompt => prompt.Title), buttons.Select(button => button.Content));
+        var scroll = view.FindControl<ScrollViewer>("QuickPromptsScroll")!;
+        Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+        scroll.ScrollToEnd();
+        window.UpdateLayout();
+        Assert.True(scroll.Offset.Y > 0);
         var button = buttons.Single(button => (string?)button.Content == "Become a great power");
         button.Command!.Execute(button.CommandParameter);
         Assert.Contains("playbook: great-power", Assert.Single(context.Prompts));
+        Assert.True(Assert.Single(context.StartNewSession));
         window.Close();
 
         var guide = Path.Combine(FindRepository(), "skills", "shared", "eu5-advisor");

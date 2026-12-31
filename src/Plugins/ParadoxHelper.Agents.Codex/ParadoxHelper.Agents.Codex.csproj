@@ -14,5 +14,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ParadoxHelper.Agents.Codex.Tests" />
+    <InternalsVisibleTo Include="ParadoxHelper.App.Tests" />
   </ItemGroup>
 </Project>

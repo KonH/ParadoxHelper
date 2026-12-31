@@ -58,6 +58,7 @@ public sealed partial class ShellTests
         Press(HotkeyBox(firstWindow, "ToggleVisibility"), Key.F8, KeyModifiers.Alt);
         Press(HotkeyBox(firstWindow, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
         PluginBox(firstWindow, "testPath").Text = @"D:\Games\EU5";
+        await first.Chat.StartCommand.ExecuteAsync(null);
         foreach (var page in first.Pages.Append(first.Pages.Single(page => page.Content == first.Settings)))
         {
             first.SelectedPage = page;
@@ -73,7 +74,7 @@ public sealed partial class ShellTests
         Assert.Equal(@"D:\Games\EU5", PluginBox(secondWindow, "testPath").Text);
         Assert.Equal(@"D:\Games\EU5", PluginSettingsFile.ReadText("shell-game", "testPath", root));
         await second.Chat.PostAsync("hello");
-        Assert.Equal("Russian", StartedOptions().ResponseLanguage);
+        Assert.Equal("Russian", StartedOptions(second.Chat).ResponseLanguage);
 
         PickLanguage(second, secondWindow, "Auto");
         OverlayBox(secondWindow).IsChecked = false;
@@ -86,7 +87,7 @@ public sealed partial class ShellTests
         Assert.Equal("", PluginBox(thirdWindow, "testPath").Text);
         Assert.Null(PluginSettingsFile.ReadText("shell-game", "testPath", root));
         await third.Chat.PostAsync("hello");
-        Assert.Null(StartedOptions().ResponseLanguage);
+        Assert.Null(StartedOptions(third.Chat).ResponseLanguage);
         await Exit(thirdWindow);
     }
 
@@ -98,6 +99,7 @@ public sealed partial class ShellTests
         await first.Settings.Agents!.Entries[0].Loaded;
         first.Chat.PickedModel = first.Chat.ModelOptions.Single(option => option.Value == "big");
         first.Chat.PickedEffort = first.Chat.EffortOptions.Single(option => option.Value == "max");
+        await first.Chat.StartCommand.ExecuteAsync(null);
         await first.DisposeAsync();
 
         var second = await Ready(CreateShell());
@@ -112,7 +114,7 @@ public sealed partial class ShellTests
         Assert.Equal("big", Assert.IsType<AgentOption>(Named<ComboBox>(window, "ModelBox").SelectedItem).Value);
         Assert.Equal("max", Assert.IsType<AgentOption>(Named<ComboBox>(window, "EffortBox").SelectedItem).Value);
         await second.Chat.PostAsync("hello");
-        Assert.Equal(("big", "max"), (StartedOptions().Model, StartedOptions().Effort));
+        Assert.Equal(("big", "max"), (StartedOptions(second.Chat).Model, StartedOptions(second.Chat).Effort));
         await Exit(window);
     }
 
@@ -229,6 +231,7 @@ public sealed partial class ShellTests
         OverlayBox(secondWindow).IsChecked = true;
         Press(HotkeyBox(secondWindow, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
         second.Chat.SelectedAgent = Assert.Single(second.Host.Agents);
+        await second.Chat.StartCommand.ExecuteAsync(null);
 
         var saved = Store.Load();
         Assert.Equal(("ru", true, "shell-agent"), (saved.AgentLanguage, saved.OverlayEnabled, saved.SelectedAgentPluginId));
@@ -310,7 +313,9 @@ public sealed partial class ShellTests
     [InlineData(true, true)]
     public async Task AnAgentPickThatCouldNotBeSavedIsWrittenLater(bool unreadable, bool reload)
     {
+        Store.Save(new AppSettings { SelectedAgentPluginId = "removed-agent" });
         var (shell, window) = await OpenSettingsPage();
+        File.Delete(Store.FilePath);
         Directory.CreateDirectory(Store.FilePath);
         if (unreadable) shell.Settings.ReloadCommand.Execute(null);
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
@@ -336,6 +341,7 @@ public sealed partial class ShellTests
         window.UpdateLayout();
         Directory.CreateDirectory(Store.FilePath);
         Named<ComboBox>(window, "AgentBox").SelectedItem = Assert.Single(shell.Chat.OfferedAgents);
+        await shell.Chat.StartCommand.ExecuteAsync(null);
         window.UpdateLayout();
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), block =>
             block.IsEffectivelyVisible && block.Text?.StartsWith($"Cannot save {Store.FilePath}", StringComparison.Ordinal) == true);
@@ -349,8 +355,9 @@ public sealed partial class ShellTests
         File.WriteAllText(Store.FilePath, "{");
         var (shell, window) = await OpenSettingsPage();
         shell.Chat.SelectedAgent = Assert.Single(shell.Host.Agents);
-        await shell.Chat.PostAsync("hello");
-        Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains($"Cannot read {Store.FilePath}"));
+        Assert.False(shell.Chat.StartCommand.CanExecute(null));
+        Assert.Throws<InvalidOperationException>(() => { _ = shell.Chat.PostAsync("hello"); });
+        Assert.Contains($"Cannot read {Store.FilePath}", shell.Settings.Error);
         Assert.False(File.Exists(WorkspaceFile("starts.txt")));
         await Exit(window);
     }

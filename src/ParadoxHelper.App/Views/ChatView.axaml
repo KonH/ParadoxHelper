@@ -1,6 +1,31 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:ParadoxHelper.App.ViewModels"
              xmlns:views="using:ParadoxHelper.App.Views" x:Class="ParadoxHelper.App.Views.ChatView" x:DataType="vm:ChatViewModel">
   <UserControl.Styles>
+    <Style Selector="Border.user-message">
+      <Setter Property="Margin" Value="48,0,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Background" Value="{DynamicResource UserMessageBackground}" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Border.tool-call">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeLowBrush}" />
+      <Setter Property="TextElement.FontFamily" Value="Consolas, monospace" />
+      <Setter Property="TextElement.FontSize" Value="12" />
+    </Style>
+    <Style Selector="SelectableTextBlock.chat-error">
+      <Setter Property="Foreground" Value="Crimson" />
+    </Style>
+    <Style Selector="TextBlock.waiting">
+      <Style.Animations>
+        <Animation Duration="0:0:0.4" IterationCount="Infinite">
+          <KeyFrame Cue="0%"><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+          <KeyFrame Cue="55%"><Setter Property="TranslateTransform.Y" Value="-3" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/ChatTheme.axaml" />
     <Style Selector="Border.markdown-mermaid > Image">
@@ -12,8 +37,24 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
     <StackPanel Spacing="8">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-        <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="8">
+      <ComboBox x:Name="SessionBox" IsVisible="{Binding !NeedsSetup}" AutomationProperties.Name="Chat sessions"
+                ItemsSource="{Binding Sessions}" SelectedItem="{Binding ActiveSession}" MinWidth="175" MaxDropDownHeight="320">
+        <ComboBox.Styles>
+          <Style Selector="ComboBoxItem" x:DataType="vm:ChatSession">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+          </Style>
+        </ComboBox.Styles>
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ChatSession">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{Binding Title}" />
+              <views:ChatActivity Busy="{Binding IsBusy}" Unread="{Binding HasUnread}" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="8" IsEnabled="{Binding CanEditPickers}">
           <ComboBox x:Name="AgentBox" ItemsSource="{Binding OfferedAgents}" SelectedItem="{Binding PickedAgent}" PlaceholderText="Choose agent plugin" MinWidth="200">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentEntry"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
@@ -24,40 +65,56 @@
             <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
           </ComboBox>
         </WrapPanel>
-        <Button Grid.Column="1" Content="Stop" Command="{Binding StopCommand}" VerticalAlignment="Top" />
-        <Button Grid.Column="2" Content="New session" Command="{Binding NewSessionCommand}" VerticalAlignment="Top" />
+        <Button x:Name="StartButton" Grid.Column="1" Content="Start" Command="{Binding StartCommand}"
+                IsVisible="{Binding NeedsSetup}" VerticalAlignment="Top" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !NeedsSetup}" VerticalAlignment="Top">
+          <Button x:Name="StopButton" Content="Stop" Command="{Binding StopCommand}" />
+          <Button x:Name="NewSessionButton" Content="New session" Command="{Binding NewSessionCommand}" />
+        </StackPanel>
       </Grid>
-      <TextBlock x:Name="SessionText" Text="{Binding SessionText}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+      <TextBlock x:Name="SessionText" Text="{Binding SessionText}" IsVisible="{Binding !NeedsSetup}" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+      <SelectableTextBlock x:Name="StartError" Text="{Binding StartError}" TextWrapping="Wrap" Classes="chat-error"
+                           IsVisible="{Binding StartError, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <StackPanel Spacing="4" IsVisible="{Binding AgentNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
         <TextBlock x:Name="AgentNotice" Text="{Binding AgentNotice}" TextWrapping="Wrap" />
         <Button x:Name="CheckAgentsButton" Content="Check again" Command="{Binding CheckAgentsCommand}" />
       </StackPanel>
     </StackPanel>
-    <ScrollViewer Grid.Row="1" Name="Transcript" HorizontalScrollBarVisibility="Disabled">
-      <ItemsControl ItemsSource="{Binding Lines}">
-        <ItemsControl.DataTemplates>
-          <DataTemplate x:DataType="vm:AnswerLine">
-            <Border Padding="12" Margin="0,0,0,8" Background="{DynamicResource SystemControlBackgroundChromeLowBrush}" CornerRadius="6">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding Role}" FontWeight="SemiBold" FontSize="12" />
-                <views:AnswerView Text="{Binding Text}" IsComplete="{Binding IsComplete}" />
+    <ScrollViewer Grid.Row="1" Name="Transcript" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !NeedsSetup}">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Lines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ChatLine">
+              <StackPanel Margin="0,0,0,8">
+                <Grid Name="UnreadDivider" IsVisible="{Binding StartsUnread}" ColumnDefinitions="*,Auto,*"
+                      ColumnSpacing="8" Margin="0,8">
+                  <Separator VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="NEW" FontSize="11" FontWeight="SemiBold" />
+                  <Separator Grid.Column="2" VerticalAlignment="Center" />
+                </Grid>
+                <ContentControl Content="{Binding}" HorizontalContentAlignment="Stretch">
+                  <ContentControl.DataTemplates>
+                    <DataTemplate DataType="{x:Type vm:AnswerLine}" x:DataType="vm:AnswerLine">
+                      <views:AnswerView Text="{Binding Text}" IsComplete="{Binding IsComplete}" />
+                    </DataTemplate>
+                    <DataTemplate DataType="{x:Type vm:ChatLine}" x:DataType="vm:ChatLine">
+                      <Border Name="MessageSurface" Classes.user-message="{Binding IsUser}" Classes.tool-call="{Binding IsTool}" CornerRadius="6">
+                        <SelectableTextBlock Classes.chat-error="{Binding IsError}" Text="{Binding Text}" TextWrapping="Wrap" />
+                      </Border>
+                    </DataTemplate>
+                  </ContentControl.DataTemplates>
+                </ContentControl>
               </StackPanel>
-            </Border>
-          </DataTemplate>
-          <DataTemplate x:DataType="vm:ChatLine">
-            <Border Padding="12" Margin="0,0,0,8" Background="{DynamicResource SystemControlBackgroundChromeLowBrush}" CornerRadius="6">
-              <StackPanel>
-                <TextBlock IsVisible="{Binding IsTool}" Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                <StackPanel IsVisible="{Binding !IsTool}" Spacing="4"><TextBlock Text="{Binding Role}" FontWeight="SemiBold" FontSize="12"/><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" /></StackPanel>
-              </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.DataTemplates>
-      </ItemsControl>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="WaitingDots" Text="." Classes.waiting="{Binding IsBusy}" IsVisible="{Binding IsBusy}"
+                   Height="20" FontWeight="Bold" AutomationProperties.Name="Waiting for agent" />
+      </StackPanel>
     </ScrollViewer>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBox Text="{Binding Input}" PlaceholderText="Ask about your game..." AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
-      <Button Grid.Column="1" Content="Send" Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !NeedsSetup}">
+      <TextBox x:Name="ChatInput" Text="{Binding Input}" PlaceholderText="Ask about your game..." AcceptsReturn="True" MinHeight="70" MaxHeight="150" TextWrapping="Wrap" />
+      <Button x:Name="SendButton" Grid.Column="1" Content="Send" Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
     </Grid>
   </Grid>
 </UserControl>

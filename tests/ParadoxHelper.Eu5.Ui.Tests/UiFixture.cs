@@ -60,12 +60,14 @@ public sealed class UiFixture : IDisposable
 public sealed class RecordingContext : IGameUiContext
 {
     public List<string> Prompts { get; } = [];
+    public List<bool> StartNewSession { get; } = [];
     public bool Busy { get; set; }
 
-    public Task SendToAgentAsync(string prompt)
+    public Task SendToAgentAsync(string prompt, bool newSession = false)
     {
         Prompts.Add(prompt);
-        if (Busy) throw new InvalidOperationException("A turn is already running.");
+        StartNewSession.Add(newSession);
+        if (Busy && !newSession) throw new InvalidOperationException("A turn is already running.");
         return Task.CompletedTask;
     }
 }

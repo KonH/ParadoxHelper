@@ -140,7 +140,7 @@ public sealed class GoalExtensionHostTests : IDisposable
     {
         public List<string> Sent { get; } = [];
 
-        public Task SendToAgentAsync(string prompt)
+        public Task SendToAgentAsync(string prompt, bool newSession = false)
         {
             Sent.Add(prompt);
             return Task.CompletedTask;

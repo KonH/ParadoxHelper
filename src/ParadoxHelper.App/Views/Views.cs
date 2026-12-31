@@ -1,7 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ParadoxHelper.App.Overlay;
 using ParadoxHelper.App.ViewModels;
 
@@ -10,35 +12,72 @@ namespace ParadoxHelper.App.Views;
 public partial class ChatView : UserControl
 {
     private ChatViewModel? model;
+    private System.Collections.ObjectModel.ObservableCollection<ChatLine>? lines;
     private readonly HashSet<ChatLine> watchedLines = [];
+    private readonly ScrollViewer transcript;
+    private readonly TextBlock dots;
+    private readonly DispatcherTimer dotTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private bool attached;
     private bool scrollQueued;
+    private bool showUnread;
 
     public ChatView()
     {
         AvaloniaXamlLoader.Load(this);
-        AttachedToVisualTree += (_, _) => { attached = true; WatchModel(); };
-        DetachedFromVisualTree += (_, _) => { attached = false; WatchModel(); };
+        transcript = this.FindControl<ScrollViewer>("Transcript")!;
+        dots = this.FindControl<TextBlock>("WaitingDots")!;
+        dotTimer.Tick += (_, _) => dots.Text = dots.Text switch { "." => "..", ".." => "...", _ => "." };
+        dots.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty) UpdateDots();
+        };
+        AttachedToVisualTree += (_, _) => { attached = true; WatchModel(); UpdateDots(); };
+        DetachedFromVisualTree += (_, _) => { attached = false; WatchModel(); UpdateDots(); };
         DataContextChanged += (_, _) => WatchModel();
-        // Answers are rendered after their text changes, so the end moves once more.
         AddHandler(AnswerView.RenderedEvent, (_, _) => QueueScroll());
+    }
+
+    private void UpdateDots()
+    {
+        if (attached && dots.IsVisible)
+        {
+            if (!dotTimer.IsEnabled) dots.Text = ".";
+            dotTimer.Start();
+        }
+        else dotTimer.Stop();
     }
 
     private void WatchModel()
     {
-        if (model is not null) model.Lines.CollectionChanged -= OnLinesChanged;
-        foreach (var line in watchedLines) line.PropertyChanged -= OnLineChanged;
-        watchedLines.Clear();
+        if (model is not null) model.PropertyChanged -= OnModelChanged;
         model = attached ? DataContext as ChatViewModel : null;
-        if (model is null) return;
-        model.Lines.CollectionChanged += OnLinesChanged;
-        WatchLines();
+        if (model is not null) model.PropertyChanged += OnModelChanged;
+        WatchTranscript();
     }
 
-    private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args) => WatchLines();
+    private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ChatViewModel.Lines)) WatchTranscript();
+    }
+
+    private void WatchTranscript()
+    {
+        if (lines is not null) lines.CollectionChanged -= OnLinesChanged;
+        lines = model?.Lines;
+        if (lines is not null) lines.CollectionChanged += OnLinesChanged;
+        WatchLines();
+        showUnread = lines?.Any(line => line.StartsUnread) == true;
+        QueueScroll(force: true);
+    }
+
+    private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
+    {
+        WatchLines();
+        QueueScroll();
+    }
+
     private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        // The end of an answer must not move a reader who scrolled up.
         if (args.PropertyName == nameof(ChatLine.Text)) QueueScroll();
     }
 
@@ -46,25 +85,30 @@ public partial class ChatView : UserControl
     {
         foreach (var line in watchedLines) line.PropertyChanged -= OnLineChanged;
         watchedLines.Clear();
-        if (model is not null)
-            foreach (var line in model.Lines)
+        if (lines is not null)
+            foreach (var line in lines)
             {
                 line.PropertyChanged += OnLineChanged;
                 watchedLines.Add(line);
             }
-        QueueScroll();
     }
 
-    private void QueueScroll()
+    private void QueueScroll(bool force = false)
     {
-        if (scrollQueued) return;
+        if (!attached || scrollQueued || (!force && transcript.Offset.Y + 12 < transcript.ScrollBarMaximum.Y)) return;
         scrollQueued = true;
         Dispatcher.UIThread.Post(() =>
         {
             scrollQueued = false;
             if (!attached) return;
             UpdateLayout();
-            this.FindControl<ScrollViewer>("Transcript")!.ScrollToEnd();
+            var divider = showUnread
+                ? this.GetVisualDescendants().OfType<Grid>().FirstOrDefault(grid => grid.Name == "UnreadDivider" && grid.IsVisible)
+                : null;
+            showUnread = false;
+            if (divider?.TranslatePoint(default, transcript) is { } point)
+                transcript.Offset = new(0, transcript.Offset.Y + point.Y);
+            else transcript.ScrollToEnd();
         }, DispatcherPriority.Background);
     }
 }

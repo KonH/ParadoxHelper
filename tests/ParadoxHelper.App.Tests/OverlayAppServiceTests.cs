@@ -74,6 +74,6 @@ public sealed class OverlayAppServiceTests
 
     private sealed class NullUiContext : IGameUiContext
     {
-        public Task SendToAgentAsync(string prompt) => Task.CompletedTask;
+        public Task SendToAgentAsync(string prompt, bool newSession = false) => Task.CompletedTask;
     }
 }

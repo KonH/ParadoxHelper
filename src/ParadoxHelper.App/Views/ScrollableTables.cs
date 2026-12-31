@@ -12,10 +12,6 @@ using MarkView.Avalonia.Rendering.Blocks;
 
 namespace ParadoxHelper.App.Views;
 
-/// <summary>
-/// The library splits the available width between table columns, however many there are. This keeps each column
-/// readable and scrolls the table sideways when they do not fit.
-/// </summary>
 internal sealed class ScrollableTables : IMarkViewExtension
 {
     // A streaming table is built anew on each update; its position in the answer finds where it was scrolled to.
@@ -60,7 +56,7 @@ internal sealed class ScrollableTables : IMarkViewExtension
     // Not a ScrollViewer: the library's text selection looks for tables through panels only.
     public sealed class TableScroller : Panel
     {
-        private const double ColumnWidth = 90;
+        private const double MaxColumnWidth = 280;
         private const double WheelStep = 50;
         private readonly Grid grid;
         private readonly ScrollBar bar = new() { Orientation = Orientation.Horizontal, AllowAutoHide = false, Visibility = ScrollBarVisibility.Visible };
@@ -69,6 +65,10 @@ internal sealed class ScrollableTables : IMarkViewExtension
         public TableScroller(Grid grid, double offset, Action<double> scrolled)
         {
             this.grid = grid;
+            foreach (var column in grid.ColumnDefinitions)
+                column.Width = GridLength.Auto;
+            foreach (var cell in grid.Children)
+                cell.MaxWidth = MaxColumnWidth;
             restore = offset;
             ClipToBounds = true;
             Children.Add(grid);
@@ -90,25 +90,23 @@ internal sealed class ScrollableTables : IMarkViewExtension
 
         protected override Size MeasureOverride(Size availableSize)
         {
-            var minimum = grid.ColumnDefinitions.Count * ColumnWidth;
-            var width = double.IsFinite(availableSize.Width) ? availableSize.Width : minimum;
-            grid.Width = Math.Max(width, minimum);
             grid.Measure(Size.Infinity);
-            bar.IsVisible = grid.Width > width;
+            var width = Math.Min(grid.DesiredSize.Width, availableSize.Width);
+            bar.IsVisible = grid.DesiredSize.Width > width;
             bar.Measure(availableSize);
             return new(width, grid.DesiredSize.Height + (bar.IsVisible ? bar.DesiredSize.Height : 0));
         }
 
         protected override Size ArrangeOverride(Size finalSize)
         {
-            bar.Maximum = Math.Max(0, grid.Width - finalSize.Width);
+            bar.Maximum = Math.Max(0, grid.DesiredSize.Width - finalSize.Width);
             bar.ViewportSize = finalSize.Width;
             if (restore is { } offset)
             {
                 bar.Value = offset;
                 restore = null;
             }
-            grid.Arrange(new(-bar.Value, 0, grid.Width, grid.DesiredSize.Height));
+            grid.Arrange(new(-bar.Value, 0, grid.DesiredSize.Width, grid.DesiredSize.Height));
             bar.Arrange(new(0, grid.DesiredSize.Height, finalSize.Width, bar.DesiredSize.Height));
             return finalSize;
         }
