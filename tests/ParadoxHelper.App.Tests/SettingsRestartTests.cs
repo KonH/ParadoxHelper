@@ -22,10 +22,13 @@ public sealed partial class ShellTests
         return (shell, window);
     }
 
-    private static async Task Exit(ShellViewModel shell, Window window)
+    /// <summary>Closes the window as the user does and waits until the shell behind it is disposed.</summary>
+    private static async Task Exit(Window window)
     {
-        await shell.DisposeAsync();
+        var closed = new TaskCompletionSource();
+        window.Closed += (_, _) => closed.TrySetResult();
         window.Close();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     private static ComboBox LanguageBox(Window window) => Named<ComboBox>(window, "AgentLanguageBox");
@@ -60,7 +63,7 @@ public sealed partial class ShellTests
             first.SelectedPage = page;
             firstWindow.UpdateLayout();
         }
-        await Exit(first, firstWindow);
+        await Exit(firstWindow);
 
         var (second, secondWindow) = await OpenSettingsPage();
         Assert.Equal("Русский", Assert.IsType<AgentLanguage>(LanguageBox(secondWindow).SelectedItem).DisplayName);
@@ -75,7 +78,7 @@ public sealed partial class ShellTests
         PickLanguage(second, secondWindow, "Auto");
         OverlayBox(secondWindow).IsChecked = false;
         PluginBox(secondWindow, "testPath").Text = "";
-        await Exit(second, secondWindow);
+        await Exit(secondWindow);
 
         var (third, thirdWindow) = await OpenSettingsPage();
         Assert.Equal("Auto", Assert.IsType<AgentLanguage>(LanguageBox(thirdWindow).SelectedItem).DisplayName);
@@ -84,7 +87,7 @@ public sealed partial class ShellTests
         Assert.Null(PluginSettingsFile.ReadText("shell-game", "testPath", root));
         await third.Chat.PostAsync("hello");
         Assert.Null(StartedOptions().ResponseLanguage);
-        await Exit(third, thirdWindow);
+        await Exit(thirdWindow);
     }
 
     [AvaloniaFact]
@@ -97,10 +100,12 @@ public sealed partial class ShellTests
         first.Chat.PickedEffort = first.Chat.EffortOptions.Single(option => option.Value == "max");
         await first.DisposeAsync();
 
-        await using var second = await Ready(CreateShell());
+        var second = await Ready(CreateShell());
         await second.Settings.Agents!.Entries[0].Loaded;
         var window = new MainWindow(second);
         window.Show();
+        // The test plugin reads the UI dispatcher from a check thread, so no check may outlive the test.
+        await second.Diagnostics.RefreshCommand.ExecutionTask!;
         second.SelectedPage = second.Pages.Single(page => page.Content == second.Chat);
         window.UpdateLayout();
         Assert.Equal("shell-agent", Assert.IsType<AgentEntry>(Named<ComboBox>(window, "AgentBox").SelectedItem).Plugin.Id);
@@ -108,7 +113,7 @@ public sealed partial class ShellTests
         Assert.Equal("max", Assert.IsType<AgentOption>(Named<ComboBox>(window, "EffortBox").SelectedItem).Value);
         await second.Chat.PostAsync("hello");
         Assert.Equal(("big", "max"), (StartedOptions().Model, StartedOptions().Effort));
-        window.Close();
+        await Exit(window);
     }
 
     [AvaloniaFact]
@@ -133,7 +138,7 @@ public sealed partial class ShellTests
         Assert.Equal("Ctrl+Shift+I", saved.OverlayHotkeys["ToggleVisibility"]);
         Assert.Equal("Ctrl+Alt+O", saved.OverlayHotkeys["ToggleInteraction"]);
         Assert.All(shell.Settings.Hotkeys, row => Assert.Null(row.Error));
-        await Exit(shell, window);
+        await Exit(window);
     }
 
     [AvaloniaFact]
@@ -154,7 +159,7 @@ public sealed partial class ShellTests
         Assert.Contains("must include", interaction.Error);
         Press(HotkeyBox(window, "ToggleInteraction"), Key.F9, KeyModifiers.Control);
         Assert.Null(interaction.Error);
-        await Exit(shell, window);
+        await Exit(window);
     }
 
     [AvaloniaFact]
@@ -171,7 +176,7 @@ public sealed partial class ShellTests
         Press(HotkeyBox(window, "ToggleVisibility"), Key.F8, KeyModifiers.Alt);
         shell.Settings.ReloadCommand.Execute(null);
         Assert.Equal(3, applied);
-        await Exit(shell, window);
+        await Exit(window);
     }
 
     [AvaloniaFact]
@@ -185,7 +190,7 @@ public sealed partial class ShellTests
         OverlayBox(window).IsChecked = true;
         Assert.Null(shell.Settings.Error);
         Assert.Equal(("pl", true), (Store.Load().AgentLanguage, Store.Load().OverlayEnabled));
-        await Exit(shell, window);
+        await Exit(window);
     }
 
     [AvaloniaFact]
@@ -205,7 +210,7 @@ public sealed partial class ShellTests
         Assert.Null(shell.Settings.Error);
         Assert.True(LanguageBox(window).IsEffectivelyEnabled);
         Assert.Equal(repaired, File.ReadAllText(Store.FilePath));
-        await Exit(shell, window);
+        await Exit(window);
     }
 
     /// <summary>The first text is what the app wrote before the language and model settings existed.</summary>
@@ -237,6 +242,6 @@ public sealed partial class ShellTests
         Assert.Equal(language, Assert.IsType<AgentLanguage>(LanguageBox(window).SelectedItem).DisplayName);
         Assert.True(OverlayBox(window).IsChecked);
         Assert.Equal(content, File.ReadAllText(Store.FilePath));
-        await Exit(shell, window);
+        await Exit(window);
     }
 }
