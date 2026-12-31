@@ -14,6 +14,8 @@ public partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsStore store;
     private readonly IReadOnlyList<PluginSettingsCatalogEntry> plugins;
+    /// <summary>Changes that are not in the file yet, one per setting.</summary>
+    private readonly Dictionary<string, Func<AppSettings, AppSettings>> pending = new(StringComparer.Ordinal);
     private bool binding;
     public AppSettings? Current { get; private set; }
     public bool CanEdit => Current is not null;
@@ -45,6 +47,10 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void Reload()
     {
+        // The agent pick is kept because the chat keeps showing it; every other control is read from the file again.
+        var agent = pending.GetValueOrDefault("agent");
+        pending.Clear();
+        if (agent is not null) pending["agent"] = agent;
         binding = true;
         try
         {
@@ -70,42 +76,36 @@ public partial class SettingsViewModel : ObservableObject
         finally { binding = false; }
     }
 
-    partial void OnSelectedLanguageChanged(AgentLanguage value) => SaveEdits();
-    partial void OnOverlayEnabledChanged(bool value) => SaveEdits();
-
-    private void SaveEdits()
+    partial void OnSelectedLanguageChanged(AgentLanguage value)
     {
-        if (!binding && Current is not null) Persist(Current);
+        if (!binding && CanEdit) Change("language", settings => settings with { AgentLanguage = value.Code });
     }
 
-    public void SelectAgent(string? id)
+    partial void OnOverlayEnabledChanged(bool value)
     {
-        if (Current is null) return;
-        Persist(Current with { SelectedAgentPluginId = id });
+        if (!binding && CanEdit) Change("overlay", settings => settings with { OverlayEnabled = value });
     }
 
-    public void SelectModel(string agentId, AgentChoice choice)
-    {
-        if (Current is null) return;
-        var agents = new Dictionary<string, AgentChoice>(Current.Agents) { [agentId] = choice };
-        Persist(Current with { Agents = agents });
-    }
+    public void SelectAgent(string? id) => Change("agent", settings => settings with { SelectedAgentPluginId = id });
 
-    /// <summary>Writes <paramref name="basis"/> with every valid editor value, so a change that failed to save goes with the next one.</summary>
-    private void Persist(AppSettings basis)
+    public void SelectModel(string agentId, AgentChoice choice) => Change($"model:{agentId}", settings =>
+        settings with { Agents = new Dictionary<string, AgentChoice>(settings.Agents) { [agentId] = choice } });
+
+    /// <summary>
+    /// Applies the change to the file as it is now, so another running app keeps its own changes.
+    /// A change that cannot be written stays pending and goes with the next one.
+    /// </summary>
+    private void Change(string setting, Func<AppSettings, AppSettings> apply)
     {
-        var previous = Current!;
+        pending[setting] = apply;
+        if (Current is not { } previous) return;
         try
         {
-            var settings = basis with
-            {
-                OverlayEnabled = OverlayEnabled,
-                AgentLanguage = SelectedLanguage.Code,
-                OverlayHotkeys = ReadHotkeys(basis.OverlayHotkeys),
-                PluginSettings = ReadPluginSettings(basis.PluginSettings)
-            };
+            var settings = pending.Values.Aggregate(store.Load(), (result, change) => change(result));
             store.Save(settings);
+            pending.Clear();
             Current = settings;
+            ShowSaved(settings);
             Error = null;
             Status = "Settings saved.";
             Saved?.Invoke();
@@ -121,6 +121,18 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    private void ShowSaved(AppSettings settings)
+    {
+        binding = true;
+        try
+        {
+            OverlayEnabled = settings.OverlayEnabled;
+            SelectedLanguage = AgentLanguage.FromCode(settings.AgentLanguage);
+            foreach (var row in Hotkeys.Where(row => !row.HasError)) row.Stored = row.Combination;
+        }
+        finally { binding = false; }
+    }
+
     private void BindEditors(AppSettings settings)
     {
         Hotkeys.Clear();
@@ -128,7 +140,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             row.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName == nameof(HotkeySettingRow.Combination)) SaveEdits();
+                if (!binding && args.PropertyName == nameof(HotkeySettingRow.Combination)) SaveHotkeys();
             };
             Hotkeys.Add(row);
         }
@@ -151,7 +163,8 @@ public partial class SettingsViewModel : ObservableObject
             foreach (var row in rows)
                 row.PropertyChanged += (_, args) =>
                 {
-                    if (args.PropertyName is nameof(PluginSettingRow.TextValue) or nameof(PluginSettingRow.BoolValue)) SaveEdits();
+                    if (args.PropertyName is nameof(PluginSettingRow.TextValue) or nameof(PluginSettingRow.BoolValue))
+                        SavePluginSetting(row);
                 };
             PluginGroups.Add(new(id, names.GetValueOrDefault(id) ?? id, rows));
         }
@@ -178,8 +191,8 @@ public partial class SettingsViewModel : ObservableObject
         return parsed.Success ? HotkeyParser.Format(parsed.Modifiers, parsed.VirtualKey) : value;
     }
 
-    /// <returns>The edited hotkeys, or the stored ones while any hotkey is invalid or used twice.</returns>
-    private Dictionary<string, string> ReadHotkeys(Dictionary<string, string> stored)
+    /// <summary>Saves the edited hotkeys, but none while any hotkey is invalid or used twice.</summary>
+    private void SaveHotkeys()
     {
         var canonical = Hotkeys.ToDictionary(row => row,
             row => row.Validate(row.Combination) is null ? HotkeyParser.Normalize(row.Combination) : null);
@@ -191,42 +204,43 @@ public partial class SettingsViewModel : ObservableObject
                 ?? (other is null ? null : $"Hotkey {combination} is already used by {other.Label}.");
         }
 
-        var hotkeys = new Dictionary<string, string>(stored, StringComparer.Ordinal);
+        var edited = Hotkeys.Where(row => row.Combination != row.Stored).ToList();
         if (Hotkeys.Any(row => row.HasError))
         {
-            foreach (var row in Hotkeys.Where(row => !row.HasError && stored.ContainsKey(row.Id)
-                         && canonical[row] != HotkeyParser.Normalize(stored[row.Id])))
-                row.Error = "Not saved until the other hotkeys are fixed.";
-            return hotkeys;
+            pending.Remove("hotkeys");
+            foreach (var row in edited.Where(row => !row.HasError)) row.Error = "Not saved until the other hotkeys are fixed.";
+            return;
         }
 
-        foreach (var row in Hotkeys) hotkeys[row.Id] = canonical[row]!;
-        return hotkeys;
+        var changes = edited.ToDictionary(row => row.Id, row => canonical[row]!);
+        Change("hotkeys", settings =>
+        {
+            var hotkeys = new Dictionary<string, string>(settings.OverlayHotkeys, StringComparer.Ordinal);
+            foreach (var (id, combination) in changes) hotkeys[id] = combination;
+            return settings with { OverlayHotkeys = hotkeys };
+        });
     }
 
-    private Dictionary<string, Dictionary<string, JsonElement>> ReadPluginSettings(
-        Dictionary<string, Dictionary<string, JsonElement>> stored)
+    /// <summary>Saves one plugin setting; an invalid value keeps the stored one.</summary>
+    private void SavePluginSetting(PluginSettingRow row)
     {
-        var plugins = stored.ToDictionary(pair => pair.Key,
-            pair => pair.Value.ToDictionary(item => item.Key, item => item.Value.Clone(), StringComparer.Ordinal),
-            StringComparer.Ordinal);
-        foreach (var group in PluginGroups)
+        var setting = $"plugin:{row.PluginId}:{row.Key}";
+        row.Error = row.Validate();
+        if (row.Error is not null)
         {
-            if (!plugins.TryGetValue(group.PluginId, out var bag))
-            {
-                bag = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-                plugins[group.PluginId] = bag;
-            }
-
-            foreach (var row in group.Settings)
-            {
-                row.Error = row.Validate();
-                if (row.Error is not null) continue;
-                if (row.IsUnset) bag.Remove(row.Key);
-                else bag[row.Key] = row.ToJson();
-            }
+            pending.Remove(setting);
+            return;
         }
 
-        return plugins;
+        JsonElement? value = row.IsUnset ? null : row.ToJson();
+        Change(setting, settings =>
+        {
+            var plugins = new Dictionary<string, Dictionary<string, JsonElement>>(settings.PluginSettings, StringComparer.Ordinal);
+            var bag = new Dictionary<string, JsonElement>(plugins.GetValueOrDefault(row.PluginId) ?? [], StringComparer.Ordinal);
+            if (value is { } element) bag[row.Key] = element;
+            else bag.Remove(row.Key);
+            plugins[row.PluginId] = bag;
+            return settings with { PluginSettings = plugins };
+        });
     }
 }

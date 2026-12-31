@@ -295,9 +295,11 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
                 ? AgentNotice : "Choose an agent plugin first.");
         if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new InvalidDataException("Agent plugin id must be a directory name.");
+        // Without the settings the session would silently run with the default language, model and effort.
+        var saved = settings.Current ?? throw new InvalidOperationException(settings.Error);
         // Read the whole choice before waiting: the pickers may change meanwhile.
         var choice = Choice;
-        var languageCode = settings.Current?.AgentLanguage;
+        var languageCode = saved.AgentLanguage;
         var language = AgentLanguage.FromCode(languageCode);
         var entry = directory.Find(agent.Id) ?? throw new InvalidOperationException($"{agent.DisplayName} is not installed.");
         await entry.Checked.WaitAsync(cancellationToken);

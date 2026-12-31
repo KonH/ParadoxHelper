@@ -335,6 +335,9 @@ public sealed class Eu5GameUiTests
         await session.AskAdvisorCommand.ExecuteAsync(null);
 
         Assert.Equal(context.Prompts[1], context.Prompts[0]);
+        var own = session.GoalChecks.Where(row => row.Outcome != "Passed").ToArray();
+        Assert.NotEmpty(own);
+        Assert.All(own, row => Assert.Contains($"{row.Title}. {row.Tip}", context.Prompts[0]));
     }
 
     [AvaloniaFact]

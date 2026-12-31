@@ -141,9 +141,9 @@ Passed goal checks and health rules are struck through. Metrics, goals, health r
 
 Every choice is written when it is made; there is no Save button.
 
-- `<DataDirectory>/settings.json` (`SettingsStore`): agent, model and effort from the chat pickers; language, overlay switch, hotkeys and plugin settings from the Settings page. Each write replaces the file and carries every valid value on the page, so a change that failed to save goes with the next one.
+- `<DataDirectory>/settings.json` (`SettingsStore`): agent, model and effort from the chat pickers; language, overlay switch, hotkeys and plugin settings from the Settings page. Each write reads the file again, applies only the changed setting and replaces the file, so two running apps keep each other's changes. A change that failed to save goes with the next one.
 - An invalid value is reported at its field and the stored one is kept. Hotkeys are stored as one set, only while all of them are valid and different.
-- An unreadable file disables editing until it is repaired and reloaded, and is never overwritten.
+- An unreadable file disables editing and starts no chat session until it is repaired and reloaded, and is never overwritten.
 - `<DataDirectory>/eu5/ui-state.json` (`Eu5UiStateStore`): the selected goal.
 - Not stored: window size and position, the open page and tab, overlay visibility and interactive mode, the save diff pair, the event filter and the chat.
 
