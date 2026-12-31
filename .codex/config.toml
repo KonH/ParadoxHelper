@@ -1,0 +1,6 @@
+[mcp_servers.paradox-helper]
+command = "powershell"
+args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "tools/mcp.ps1"]
+env_vars = ["PARADOX_HELPER_DATA_DIR", "PARADOX_HELPER_EU5_DIR", "DOTNET_ROOT", "NUGET_PACKAGES"]
+startup_timeout_sec = 600
+default_tools_approval_mode = "approve"

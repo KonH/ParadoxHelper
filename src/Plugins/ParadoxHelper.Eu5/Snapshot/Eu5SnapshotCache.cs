@@ -11,6 +11,9 @@ public sealed class Eu5SnapshotCache
     public const int MaxEntries = 20;
     private const string WorldExtension = ".world";
 
+    // Another build, such as the server of a working tree, may extract differently under the same schema version.
+    private static readonly Guid ExtractorBuild = typeof(Eu5SnapshotExtractor).Module.ModuleVersionId;
+
     public Eu5SnapshotCache(string? cacheDirectory = null)
     {
         CacheDirectory = cacheDirectory ?? Path.Combine(AppPaths.DataDirectory, "cache", "eu5");
@@ -35,7 +38,7 @@ public sealed class Eu5SnapshotCache
             full = full.ToUpperInvariant();
         }
 
-        var key = $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}";
+        var key = $"{full}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Eu5SnapshotExtractor.SchemaVersion}|{ExtractorBuild}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
         return Path.Combine(CacheDirectory, hash + ".json");
     }

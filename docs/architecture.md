@@ -40,7 +40,7 @@ A manifest with `"extends": "<plugin id>"` is an extension of that plugin ([eu5-
 
 The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build, and so does a plugin library newer than the App copy it would load; fix it by referencing the newer version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
 
-The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once.
+The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once. A cache entry belongs to the EU5 plugin build that wrote it.
 
 `AppPaths.DataDirectory` defaults to `%LOCALAPPDATA%/ParadoxHelper`. Set `PARADOX_HELPER_DATA_DIR` before starting a process to override it (tests and portable installations). The value must be an absolute path: a relative or blank value fails loudly, because the App and the MCP server start from different working directories and would otherwise use different data folders. This directory contains user plugins, `cache/eu5/`, and ParadoxHelper diagnostic logs in `logs/`; it does not change game save or log locations.
 
@@ -79,6 +79,8 @@ World-wide data for such analysis (`Eu5World`: owners and tax of every location,
 `Eu5Plugin` composes the snapshot service, rakaly and log readers. Snapshot tools resolve the latest save, check the shared disk cache before starting rakaly, extract on a miss and cache only a complete result. Explicit save comparisons accept names from the save folder only, rejecting paths and links. Every snapshot response carries its source name, UTC write time, age in seconds and in-game date. Saves modified during parsing fail with a retry message. Game events are read newest first from the current `game.log`, independently of save freshness.
 
 Tool contracts and examples: [mcp-tools.md](mcp-tools.md).
+
+Agents started in the repository root run `tools/mcp.ps1` (`.mcp.json`, `.codex/config.toml`; keep the command the same in both). It builds the server and the EU5 plugin with their own `--artifacts-path`, then runs a copy in `artifacts/mcp/run/<content hash>/`, so neither a normal build nor the next start touches the files of a running server. The committed configs raise the startup timeout to 600 s for a cold restore and pre-approve the server with all its tools, so the launcher passes `--shipped-plugins-only` (user plugins are not loaded) and a shipped tool that writes must not be added without revisiting the approval.
 
 ## Agent integration
 
