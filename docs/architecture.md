@@ -68,7 +68,7 @@ World-wide data for such analysis (`Eu5World`: owners and tax of every location,
 
 `Eu5BestTrades` ranks new trades from `Eu5World.Trade` and the rules of `Eu5GameFiles.GetTradeRules`. The cached trade data is raw and world-wide (markets with supply and demand by kind, merchants, trades of every country), so later economic analysis can reuse it; only the routes between markets are limited to those that touch a market where the player has capacity.
 
-`Eu5BestExportProduction` ranks export production from `Eu5World.Production`, `Eu5World.Trade` and `Eu5GameFiles.GetProductionRules`. Own inputs are goods produced in the building's market after current demand. The new output is exported with the same access, capacity and price rules as a new trade.
+`Eu5BestExportProduction` ranks export production from `Eu5World.Production`, `Eu5World.Trade` and `Eu5GameFiles.GetProductionRules`. Own inputs are goods produced in the building's market after current demand. The new output is exported with the same access, capacity and price rules as a new trade. `Eu5BestImportProduction` covers inputs that need a new import; both use `Eu5ProductionPlanner` for buildings, recipes and profit, and share one trade capacity budget between the routes of an option.
 
 ## MCP runtime
 

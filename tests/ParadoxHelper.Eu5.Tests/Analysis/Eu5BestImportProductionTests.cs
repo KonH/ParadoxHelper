@@ -1,0 +1,179 @@
+using ParadoxHelper.Eu5.Analysis;
+
+namespace ParadoxHelper.Eu5.Tests.Analysis;
+
+public sealed class Eu5BestImportProductionTests : ProductionSaveTests
+{
+    public Eu5BestImportProductionTests() => importRoute = true;
+
+    [Fact]
+    public void A_missing_input_is_imported_and_the_output_exported()
+    {
+        Markets();
+
+        var option = Assert.Single(Compute().Options);
+
+        Assert.Equal(("Tools", "tools_guild", "home_1", "build", "iron_tools"), (option.Good, option.Building, option.Location, option.Action, option.Method));
+        var input = Assert.Single(option.Inputs);
+        Assert.Equal(("Iron", "imported", 0d), (input.Good, input.Source, input.OwnAvailable));
+        Assert.Equal((option.Market, input.Amount), (input.Import!.To, input.Import.Volume));
+        Assert.Equal("Nearburg", option.Export.To);
+        Assert.InRange(option.ImportGain, 0.2, 0.3);
+        Assert.InRange(option.Gain, 3.9, 4.2);
+        Assert.Equal(option.Gain, option.ProductionProfit + option.ImportGain + option.Export.Gain, 2);
+        Assert.Equal(option.Capacity, input.Import.Capacity + option.Export.Capacity, 2);
+        Assert.Empty(option.Unverified);
+    }
+
+    [Fact]
+    public void Inputs_covered_by_own_production_belong_to_the_own_resources_scenario()
+    {
+        Markets(ownIron: 5);
+
+        var report = Compute();
+
+        Assert.Empty(report.Options);
+        Assert.Empty(report.UnverifiedOptions);
+        Assert.Contains("new import", report.NoProduction);
+        Assert.Single(Eu5BestExportProduction.Compute(World(), fixture.Files).Options);
+    }
+
+    [Theory]
+    [InlineData(0.4, 0.6)]
+    [InlineData(0.98, 0.1)]
+    public void Own_production_covers_a_part_and_the_import_is_at_least_the_smallest_trade(double ownIron, double volume)
+    {
+        Markets(ownIron);
+
+        var input = Assert.Single(Assert.Single(Compute().Options).Inputs);
+
+        Assert.Equal(("partlyImported", ownIron, volume), (input.Source, input.OwnAvailable, input.Import!.Volume));
+    }
+
+    [Fact]
+    public void The_building_pays_the_price_after_the_import()
+    {
+        homeGoods.Add(Shallow("iron", 2, 0, 0));
+        homeGoods.Add(Shallow("tools", 2, 0, 0));
+        nearGoods.Add(Shallow("tools", 6, 0, 10));
+        farGoods.Add(Shallow("iron", 1, 20, 0));
+
+        var option = Assert.Single(Compute().Options);
+        var import = Assert.Single(option.Inputs).Import!;
+
+        Assert.True(import.SellPriceAfter < import.SellPriceNow);
+        Assert.Equal(option.Output * option.Export.BuyPriceAfter - import.SellPriceAfter, option.ProductionProfit, 0.03);
+    }
+
+    [Fact]
+    public void Without_a_source_with_available_goods_there_is_no_option()
+    {
+        Markets();
+        farGoods[0] = Good("iron", 1.5, 0, 0);
+
+        var report = Compute();
+
+        Assert.Empty(report.Options);
+        Assert.Contains("new import", report.NoProduction);
+    }
+
+    [Fact]
+    public void Without_trade_capacity_the_reason_says_so()
+    {
+        Markets();
+        capacity = 0;
+
+        Assert.Contains("no trade capacity", Compute().NoProduction);
+    }
+
+    [Fact]
+    public void The_import_and_the_export_share_the_trade_capacity()
+    {
+        Markets();
+        capacity = 1.5;
+        Assert.Empty(Compute().Options);
+
+        capacity = 2.5;
+        Assert.Single(Compute().Options);
+    }
+
+    [Fact]
+    public void One_current_trade_is_given_up_only_once()
+    {
+        Markets();
+        homeGoods.Add(Good("stone", 1, 0, 0, trade: 8));
+        nearGoods.Add(Good("stone", 1.4, 0, 0));
+        trades.Add((0, 0, 1, "stone", 1.5));
+        (capacity, used) = (1.5, 1.5);
+        Assert.Empty(Compute().Options);
+
+        trades[0] = (0, 0, 1, "stone", 3);
+        (capacity, used) = (3, 3);
+        var option = Assert.Single(Compute().Options);
+
+        var quotes = new[] { option.Inputs[0].Import!, option.Export };
+        Assert.Equal(option.Capacity, quotes.Sum(quote => quote.Replaces!.Capacity), 2);
+    }
+
+    [Fact]
+    public void A_trade_that_already_brings_the_input_is_not_given_up()
+    {
+        Markets();
+        nearGoods.Add(Good("iron", 1, 100, 0));
+        nearGoods.Add(Good("stone", 1, 100, 0));
+        homeGoods.Add(Good("stone", 1.4, 0, 0));
+        trades.Add((0, 1, 0, "iron", 3));
+        (capacity, used) = (3, 3);
+        Assert.Empty(Compute().Options);
+
+        trades[0] = (0, 1, 0, "stone", 3);
+        Assert.Single(Compute().Options);
+    }
+
+    [Fact]
+    public void The_export_is_routed_first_when_the_import_would_take_its_capacity()
+    {
+        Markets();
+        (capacity, farCapacity) = (1.5, 1.5);
+
+        var option = Assert.Single(Compute().Options);
+
+        Assert.Equal(option.Market, option.Export.CapacityMarket);
+        Assert.Equal(option.Inputs[0].Import!.From, option.Inputs[0].Import!.CapacityMarket);
+    }
+
+    [Fact]
+    public void An_import_that_may_be_closed_makes_the_option_unverified()
+    {
+        Markets();
+        farOwner = Oth;
+        wars = $"1={{ war_name=\"War\" all={{ {{ country={Plr} status=Active all_history={{ {{ request={{ side=Attacker }} }} }} }} {{ country={Oth} status=Active all_history={{ {{ request={{ side=Defender }} }} }} }} }} }}";
+
+        var report = Compute();
+
+        Assert.Empty(report.Options);
+        var option = Assert.Single(report.UnverifiedOptions);
+        Assert.Equal(("unverified", "open"), (option.Inputs[0].Import!.Access, option.Export.Access));
+    }
+
+    [Fact]
+    public void A_building_that_adds_nothing_to_a_profitable_import_is_left_out()
+    {
+        homeGoods.Add(Good("iron", 20, 0, 0));
+        homeGoods.Add(Good("tools", 2, 0, 0));
+        nearGoods.Add(Good("tools", 3, 0, 0));
+        farGoods.Add(Good("iron", 1, 100, 0));
+
+        Assert.Empty(Compute().Options);
+    }
+
+    private void Markets(double ownIron = 0)
+    {
+        homeGoods.Add(Good("iron", 2, ownIron, 0));
+        homeGoods.Add(Good("tools", 2, 0, 0));
+        nearGoods.Add(Good("tools", 6, 0, 0));
+        farGoods.Add(Good("iron", 1.5, 100, 0));
+    }
+
+    private Eu5ImportProductionReport Compute() => Eu5BestImportProduction.Compute(World(), fixture.Files);
+}

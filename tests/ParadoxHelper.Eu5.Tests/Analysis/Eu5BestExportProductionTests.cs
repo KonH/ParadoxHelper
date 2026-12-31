@@ -8,26 +8,8 @@ using ParadoxHelper.Eu5.Tests.Install;
 
 namespace ParadoxHelper.Eu5.Tests.Analysis;
 
-/// <summary>A generated save on the map of <see cref="GameInstallFixture"/>: PLR produces in market 0 and can export to market 1.</summary>
-public sealed class Eu5BestExportProductionTests : IDisposable
+public sealed class Eu5BestExportProductionTests : ProductionSaveTests
 {
-    private const int Home = 1, Near = 8, Far = 14;
-    private const int Plr = 1, Foe = 2;
-
-    private readonly GameInstallFixture fixture = new();
-    private readonly List<string> homeGoods = [];
-    private readonly List<string> nearGoods = [];
-    private readonly List<string> farGoods = [];
-    private string buildings = "";
-    private string advances = "tools_advance=yes silk_advance=yes";
-    private string rank = "town";
-    private double unemployed = 1;
-    private double capacity = 10;
-    private double farCapacity;
-    private bool route = true;
-    private string date = "1400.1.1";
-    public void Dispose() => fixture.Dispose();
-
     [Fact]
     public void Builds_the_export_good_with_the_largest_gain_from_own_production()
     {
@@ -222,50 +204,37 @@ public sealed class Eu5BestExportProductionTests : IDisposable
         Assert.Contains("no data on trade routes", Eu5BestExportProduction.Compute(new(new(new Eu5SaveInfo("a.eu5", default, false), snapshot), world), fixture.Files).NoProduction);
     }
 
-    private void StockHome()
+    [Fact]
+    public void Current_trades_are_valued_at_the_saved_prices_not_at_the_prices_after_production()
     {
-        homeGoods.Add(Good("iron", 2, 10, 1));
-        homeGoods.Add(Good("tools", 2, 0, 0));
-        homeGoods.Add(Good("stone", 1, 0, 0, trade: 8));
+        homeGoods.Add(Shallow("iron", 2, 10, 1));
+        homeGoods.Add(Shallow("tools", 2, 0, 0));
+        homeGoods.Add(Shallow("stone", 1, 0, 0));
+        nearGoods.Add(Shallow("iron", 2.4, 0, 10));
+        nearGoods.Add(Shallow("tools", 6, 0, 10));
+        trades.Add((0, 0, 1, "iron", 2));
+        (capacity, used) = (2, 2);
+        var saved = Eu5BestTrades.Compute(World(), fixture.Files).Current!.EstimatedProfit;
+
+        var replaced = Assert.Single(Compute().Options).Export.Replaces!;
+
+        Assert.Equal(saved * replaced.Capacity / 2, Assert.Single(replaced.Trades).Profit, 0.02);
     }
 
-    private void OfferExport(string good, double buy, double sell)
+    [Fact]
+    public void New_production_lowers_the_gain_when_own_trades_bring_the_same_good()
     {
-        if (homeGoods.All(item => !item.StartsWith(good + "=", StringComparison.Ordinal)))
-            homeGoods.Add(Good(good, buy, 0, 0));
-        nearGoods.Add(Good(good, sell, 0, 0));
+        homeGoods.Add(Shallow("iron", 2, 10, 1));
+        homeGoods.Add(Shallow("tools", 2, 10, 10));
+        homeGoods.Add(Shallow("stone", 1, 0, 0));
+        nearGoods.Add(Shallow("tools", 6, 0, 10));
+        farGoods.Add(Shallow("tools", 1, 20, 0));
+        var alone = Assert.Single(Compute().Options).Export.Gain;
+        trades.Add((0, 2, 0, "tools", 3));
+        used = 3;
+
+        Assert.True(Assert.Single(Compute().Options).Export.Gain < alone);
     }
 
-    private static string Good(string good, double price, double production, double demand, double trade = 0) =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"{good}={{ price={price} supplied={{ Production={production + 100000} Trade={trade} }} demanded={{ Pops={demand + 100000} }} possible={Math.Max(0, production + trade - demand)} allowed_export_amount={Math.Max(0, production + trade - demand)} }}");
-
-    private static string Shallow(string good, double price, double production, double demand, double trade = 0, double tradeDemand = 0) =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"{good}={{ price={price} supplied={{ Production={production} Trade={trade} }} demanded={{ Pops={demand} Trade={tradeDemand} }} possible={Math.Max(0, production + trade - demand - tradeDemand)} allowed_export_amount={Math.Max(0, production + trade - demand - tradeDemand)} }}");
-
-    private Eu5ProductionReport Compute()
-    {
-        var save = new StringBuilder("SAV0\nmetadata={\n");
-        save.Append($"date={date} version=\"1.4.10\" code_version_info={{ game_code_info={{ code_hash_long=\"{GameInstallFixture.CodeHash}\" }} }}\n");
-        save.Append($"compatibility={{ locations={{ {string.Join(' ', fixture.Files.GetMap(fixture.Install).LocationNames)} }} }} }}\n");
-        save.Append("current_age=age_1\nstart_date=1337.4.1\n");
-        save.Append($"countries={{ tags={{ 1=PLR 2=FOE }} database={{\n1={{ country_name=\"PLR\" capital={Home} researched_advances={{ {advances} }} }}\n2={{ country_name=\"FOE\" }}\n}} }}\n");
-        save.Append($"market_manager={{ database={{\n0={{ center={Home} food=100 merchant={{ country={Plr} power=5 capacity={capacity} used=0 }} goods={{ {string.Join(' ', homeGoods)} }} }}\n");
-        save.Append($"1={{ center={Near} food=100 goods={{ {string.Join(' ', nearGoods)} }} }}\n");
-        if (farGoods.Count > 0)
-            save.Append($"2={{ center={Far} food=100 merchant={{ country={Plr} power=5 capacity={farCapacity.ToString(CultureInfo.InvariantCulture)} used=0 }} goods={{ {string.Join(' ', farGoods)} }} }}\n");
-        save.Append("} }\n");
-        save.Append("trade_manager={ database={ } }\n");
-        save.Append(route
-            ? $"trade_path_manager={{ database={{ }} market_pair_costs={{ {{ from=0 to=1 path={{ {Home} {Near} }} cost=1 }}{(farGoods.Count > 0 ? $" {{ from=0 to=2 path={{ {Home} {Far} }} cost=1 trade_land_cost=140 }}" : "")} }} }}\n"
-            : "trade_path_manager={ database={ } market_pair_costs={ } }\n");
-        save.Append($"terra_incognita={{ countries={{ {Plr}={{ 0 40 }} }} }}\n");
-        save.Append($"locations={{ locations={{ {Home}={{ owner={Plr} market=0 rank={rank} development=10 market_access=1 raw_material=iron population={{ pop_stats={{ burghers={{ unemployed={unemployed.ToString(CultureInfo.InvariantCulture)} population_ratio=1 }} peasants={{ unemployed=2 population_ratio=2 }} }} }} }} {Near}={{ owner={Foe} market=1 rank=town }}{(farGoods.Count > 0 ? $" {Far}={{ owner={Foe} market=2 rank=town }}" : "")} }} }}\n");
-        if (buildings.Length > 0)
-            save.Append($"building_manager={{ database={{ {buildings} }} }}\n");
-        save.Append($"played_country={{ country={Plr} }}\n");
-        var (snapshot, world) = new Eu5SnapshotExtractor().ExtractAll(new StringReader(save.ToString()));
-        return Eu5BestExportProduction.Compute(new(new(new Eu5SaveInfo("test.eu5", default, false), snapshot), world), fixture.Files);
-    }
+    private Eu5ProductionReport Compute() => Eu5BestExportProduction.Compute(World(), fixture.Files);
 }

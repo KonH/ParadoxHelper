@@ -40,4 +40,6 @@ The tool finds a good that the country can produce from resources of its own mar
 - Construction gold cost and payback are not shown.
 - Repeat each warning. The first year of a game and another game build make the numbers unreliable.
 
-**Not in tools:** production from imported inputs, construction cost, the treasury's share, wages as a separate term.
+Inputs that have to be imported: [best-import-production](best-import-production.md).
+
+**Not in tools:** construction cost, the treasury's share, wages as a separate term.

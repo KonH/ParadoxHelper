@@ -51,6 +51,23 @@ public sealed class RealProductionTests(ITestOutputHelper output) : IDisposable
             Assert.All(report.Options, option => Assert.True(option is { Gain: > 0, Output: > 0 } && option.Export.Volume + 1e-6 >= option.Output
                 && option.Export.Access == "open" && option.Unverified.Count == 0 && option.Inputs.All(input => input.OwnAvailable + 1e-6 >= input.Amount)));
             Assert.All(report.UnverifiedOptions, option => Assert.True(option.Unverified.Count > 0 || option.Export.Access != "open"));
+
+            timer.Restart();
+            var imported = Eu5BestImportProduction.Compute(new(new(save, snapshot), world), files);
+
+            output.WriteLine($"imports ({timer.ElapsedMilliseconds} ms): {JsonSerializer.Serialize(imported, Json)}");
+            Assert.Equal(imported.Options.Count + imported.UnverifiedOptions.Count == 0, imported.NoProduction is not null);
+            Assert.All(imported.Options.Concat(imported.UnverifiedOptions), option =>
+            {
+                Assert.True(option is { Gain: > 0, Output: > 0 } && option.Export.Volume + 0.01 >= option.Output);
+                Assert.Contains(option.Inputs, input => input.Source != "local");
+                Assert.All(option.Inputs, input => Assert.True(input.Source == "local"
+                    ? input.Import is null && input.OwnAvailable + 0.01 >= input.Amount
+                    : input.Import is { } import && import.Volume + 0.01 >= input.Amount - input.OwnAvailable));
+                Assert.Equal(option.Gain, option.ProductionProfit + option.ImportGain + option.Export.Gain, 0.03);
+            });
+            Assert.All(imported.Options, option => Assert.True(option.Unverified.Count == 0 && option.Export.Access == "open"
+                && option.Inputs.All(input => input.Import is null || input.Import.Access == "open")));
         }
     }
 }
