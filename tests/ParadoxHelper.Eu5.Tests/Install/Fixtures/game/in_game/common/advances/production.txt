@@ -1,0 +1,4 @@
+tools_advance = { unlock_building = tools_guild }
+silk_advance = { unlock_building = silk_mill }
+silk_guild_advance = { unlock_building = silk_guild }
+locked_advance = { unlock_building = locked_guild }

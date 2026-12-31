@@ -28,6 +28,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         new("Become a great power", "great-power"),
         new("Find the weakest enemy", "weakest-enemy"),
         new("Set up the best trade", "best-trade"),
+        new("Set up the best export production", "best-export-production"),
     ];
 
     private static readonly string[] DashboardMetrics =

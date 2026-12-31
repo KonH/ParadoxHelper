@@ -4,7 +4,7 @@ namespace ParadoxHelper.Eu5.Snapshot;
 
 public sealed partial class Eu5SnapshotExtractor
 {
-    public const int SchemaVersion = 8;
+    public const int SchemaVersion = 9;
 
     public Eu5Snapshot Extract(TextReader meltedText) => ExtractAll(meltedText).Snapshot;
 
@@ -111,6 +111,9 @@ public sealed partial class Eu5SnapshotExtractor
                     break;
                 case "construction_manager":
                     ReadLeviesBeingRaised(parse, state);
+                    break;
+                case "building_manager":
+                    ReadBuildings(parse, state);
                     break;
                 case "provinces":
                     ReadLevyRecovery(parse, state);
@@ -356,6 +359,7 @@ public sealed partial class Eu5SnapshotExtractor
                     {
                         parse.Skip();
                         country.LevySources.Add(state.LevySource("advances/" + advance));
+                        (state.Advances.TryGetValue(country.Id, out var known) ? known : state.Advances[country.Id] = []).Add(advance);
                     });
                     break;
                 case "variables":
@@ -885,16 +889,20 @@ public sealed partial class Eu5SnapshotExtractor
                 }
 
                 var id = parse.ParseInt(idText);
-                int? owner = null, controller = null;
+                int? owner = null, controller = null, market = null, provinceId = null;
                 uint? province = null;
-                double possibleTax = 0, control = 0;
+                double possibleTax = 0, control = 0, development = 0, access = 0, maxRgo = 0, population = 0, rgo = 0;
+                string rank = "rural_settlement";
+                string? raw = null;
+                var unemployed = new Dictionary<string, double>(StringComparer.Ordinal);
                 List<uint> pops = [];
                 parse.ReadObject(field =>
                 {
                     switch (field)
                     {
                         case "market":
-                            state.LocationMarket[id] = parse.ReadInt();
+                            market = parse.ReadInt();
+                            state.LocationMarket[id] = market.Value;
                             break;
                         case "owner":
                             owner = parse.ReadInt();
@@ -907,21 +915,35 @@ public sealed partial class Eu5SnapshotExtractor
                             break;
                         case "province":
                             province = parse.ParseId(parse.ReadScalar());
+                            provinceId = (int)province.Value;
                             break;
                         case "control":
                             control = parse.ReadDouble();
+                            break;
+                        case "rank":
+                            rank = parse.ReadScalar();
+                            break;
+                        case "development":
+                            development = parse.ReadDouble();
+                            break;
+                        case "market_access":
+                            access = parse.ReadDouble();
+                            break;
+                        case "raw_material":
+                            raw = parse.ReadScalar();
+                            break;
+                        case "max_raw_material_workers":
+                            maxRgo = parse.ReadDouble();
                             break;
                         case "population":
                             parse.ReadObject(member =>
                             {
                                 if (member == "pops")
-                                {
                                     parse.ReadObject(_ => parse.Skip(), pop => pops.Add(parse.ParseId(pop)));
-                                }
+                                else if (member == "pop_stats")
+                                    ReadPopStats(parse, unemployed, ref population, ref rgo);
                                 else
-                                {
                                     parse.Skip();
-                                }
                             });
                             break;
                         default:
@@ -930,6 +952,8 @@ public sealed partial class Eu5SnapshotExtractor
                     }
                 });
                 state.Locations.Add(new(id, possibleTax, owner));
+                if (market is { } marketId)
+                    state.ProductionLocations.Add(new(id, marketId, rank, development, population, access, maxRgo, unemployed, rgo, owner, raw, provinceId));
                 if (owner is { } ownerId && pops.Count > 0)
                 {
                     state.LevyLocations.Add(new(ownerId, controller, province, control, pops));
@@ -1127,7 +1151,8 @@ public sealed partial class Eu5SnapshotExtractor
         BuildDiplomacy(state),
         state.GameCodeHash,
         BuildLevies(state),
-        trade);
+        trade,
+        BuildProduction(state));
     }
 
     private static HashSet<int> AtWarWith(IReadOnlyList<Eu5War> wars, int playerId)
@@ -1206,6 +1231,9 @@ public sealed partial class Eu5SnapshotExtractor
         public Dictionary<(int From, int To), (string? Disposition, double? Opinion)> Relations { get; } = new();
         public List<WarDraft> Wars { get; } = [];
         public Dictionary<int, int> LocationMarket { get; } = new();
+        public Dictionary<int, List<string>> Advances { get; } = new();
+        public List<Eu5ProductionLocation> ProductionLocations { get; } = [];
+        public List<Eu5ProductionBuilding> Buildings { get; } = [];
     }
 
     private sealed partial class CountryDraft

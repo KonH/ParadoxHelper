@@ -1,0 +1,3 @@
+guild_keep = {
+	category = building_maintenance
+}

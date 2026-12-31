@@ -88,6 +88,13 @@ public sealed class Eu5Tools(Eu5Plugin plugin)
         return new { dataAge = Age(loaded.Save), data = Eu5BestTrades.Compute(loaded, plugin.Snapshots.GameFiles) };
     });
 
+    [McpServerTool(Name = "eu5_best_export_production"), Description("Get the best export production from goods produced in the country's own markets, ranked by the monthly gain for the whole country: good, building, location, levels, method, inputs, output, export route and capacity. Needs the installed game. Use for 'what should I produce for export'.")]
+    public string GetBestExportProduction() => Run(() =>
+    {
+        var loaded = plugin.Snapshots.LoadLatestWorld();
+        return new { dataAge = Age(loaded.Save), data = Eu5BestExportProduction.Compute(loaded, plugin.Snapshots.GameFiles) };
+    });
+
     [McpServerTool(Name = "eu5_get_recent_events"), Description("Get newest game.log world events (war declarations, colonisation, revolts...) from the current session, optionally by category.")]
     public string GetRecentEvents(
         [Description("Optional category name, case-insensitive: General, WarDeclared, Colonisation, Exploration, NewYear, Religion, CivilWar, Revolt.")] string? category = null,

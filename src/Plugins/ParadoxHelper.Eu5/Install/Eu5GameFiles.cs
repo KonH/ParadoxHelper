@@ -10,6 +10,7 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
     private (string Stamp, Eu5LevyRules Value)? levyRules;
     private (string Stamp, Eu5WarRules Value)? warRules;
     private (string Stamp, Eu5TradeRules Value)? tradeRules;
+    private (string Stamp, Eu5ProductionRules Value)? productionRules;
     private (string Stamp, IReadOnlyDictionary<string, string> Value)? countryNames;
     private (string Stamp, bool Value)? build;
 
@@ -68,6 +69,17 @@ public sealed class Eu5GameFiles(Eu5InstallLocator? locator = null)
             if (tradeRules?.Stamp != stamp)
                 tradeRules = (stamp, Eu5TradeRules.Read(install));
             return tradeRules.Value.Value;
+        }
+    }
+
+    public Eu5ProductionRules GetProductionRules(Eu5Install install)
+    {
+        lock (gate)
+        {
+            var stamp = Stamp([..Eu5ProductionRules.Files(install).Select(file => file.FullName)]);
+            if (productionRules?.Stamp != stamp)
+                productionRules = (stamp, Eu5ProductionRules.Read(install));
+            return productionRules.Value.Value;
         }
     }
 

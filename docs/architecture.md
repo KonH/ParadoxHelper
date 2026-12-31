@@ -68,6 +68,8 @@ World-wide data for such analysis (`Eu5World`: owners and tax of every location,
 
 `Eu5BestTrades` ranks new trades from `Eu5World.Trade` and the rules of `Eu5GameFiles.GetTradeRules`. The cached trade data is raw and world-wide (markets with supply and demand by kind, merchants, trades of every country), so later economic analysis can reuse it; only the routes between markets are limited to those that touch a market where the player has capacity.
 
+`Eu5BestExportProduction` ranks export production from `Eu5World.Production`, `Eu5World.Trade` and `Eu5GameFiles.GetProductionRules`. Own inputs are goods produced in the building's market after current demand. The new output is exported with the same access, capacity and price rules as a new trade.
+
 ## MCP runtime
 
 `ParadoxHelper.Mcp` runs `paradox-helper` over stdio. Stdout carries MCP messages only; logging goes to stderr. It uses `PluginLoader` with UI loading disabled for `AppPaths.BuiltInPluginsDirectory` and `AppPaths.UserPluginsDirectory`. Each game plugin instance is registered as a singleton under its concrete type. Only `[McpServerToolType]` classes from manifest core assemblies supply tools. A plugin whose tool names collide with the host or an earlier plugin fails to load; the error names the tools and the owner. `get_server_status` reports loaded plugins and all load, discovery or construction failures; failures also go to stderr.

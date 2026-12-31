@@ -2,7 +2,7 @@
 
 Source: rakaly-melted Clausewitz text (SAV0300), EU5 1.4.7 sample save (date 1530.4.1, player Velikiy Novgorod / `NOV` / country id 2020; "sample" below). War-record notes also include EU5 1.4.10 ironman save melted 2026-12-28 (date 1337.4.1, player Pisa / `PIS` / country id 1512).
 
-Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 8).
+Schema version: `Eu5SnapshotExtractor.SchemaVersion` (currently 9).
 
 **Ids vs tags.** The only tag source is `countries.tags.<id>=TAG`. `country_name` / `flag` / `original_tag` on a country are not used as tags (`original_tag` is the pre-formation tag, e.g. GBR vs ENG). `metadata.flag` is a CoA blob (prefixes such as `JAP_monarchy`, or another tag like CHI/`YUA`) and is ignored. The player country id is `played_country.country` (end of file). Compact relations are buffered for every country and filtered by that id.
 
@@ -354,6 +354,20 @@ Risks name construction and timed event demand that make up at least a quarter o
 One tea route gives about two thirds of these sums. Without it the later gain is 21–61% below the prediction (23.7 → 18.8, 27.2 → 10.7, 23.7 → 15.3), and 1.4–10.9 with the volume cut to the later supply. In an earlier backtest of profit alone, routes chosen without any price effect and with a limit of 10 capacity kept 64–84% of their predicted profit. The backtest covers one campaign and cannot show how other countries react to the new trade itself.
 
 `RealTradeTests` (developer) ranks trades in the latest save of each playthrough and checks the capacity model.
+
+## Export production
+
+`Eu5World.Production` holds the player's advances, locations in the player's markets, and buildings in those locations. `Eu5ProductionRules` reads buildings, recipes, unlocks and level caps from the installed game. `Eu5BestExportProduction` ranks legal export production.
+
+**Own resources.** A good is own when it is produced in the market where the building stands. Available own amount = max(0, `Production` − all current demand, including trade demand). Supply that arrives as `Trade` or `BurgherTrades` does not count. Where the market also contains locations of other countries, `playerShare` is the share of reconstructed local production that comes from the player's locations; it is an estimate.
+
+**Building profit.** Recorded profit fits (employed / employment size) × market access × (output × price × (1 + 0.01 × level) − inputs × price). `PRODUCTION_EFFIENCY_BONUS_PER_LEVEL` is 0.01. Other production-efficiency modifiers are not stored as totals, so the gain is an estimate. Province bonus is left out: 10% overcorrected Novgorod. Construction gold in saves is not a fixed multiple of the base price, so cost and payback are omitted. The installed 1.4.10 build disables the establishment ramp, so a new level is assumed fully staffed when unemployed pops of the building type cover `employment_size`.
+
+On Pisa 1337, world buildings had median recorded/predicted 1.001 (69% within 10%). On Novgorod 1530 the world median was 1.036 (35% within 10%). Ranking of existing Novgorod player guilds matched the recorded top 8.
+
+**Gain.** The new output must have an export route under the trade rules, and that route must take the new output. Production revenue uses the source price after that export; input cost uses the source price after the extra demand. Gain = that production profit + export gain − current building profit. Export gain can be negative when the route replaces more profitable current trades; the option is kept when the country still gains. The local sale price is not added a second time. A local sale does not qualify. Options are alternatives.
+
+`RealProductionTests` (developer) ranks export production in the latest save of each playthrough.
 
 ## Intentionally omitted
 
