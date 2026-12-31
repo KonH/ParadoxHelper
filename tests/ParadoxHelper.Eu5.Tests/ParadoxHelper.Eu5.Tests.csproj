@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" />
+    <ProjectReference Include="..\..\samples\Eu5WarChest\Eu5WarChest.csproj" />
     <ProjectReference Include="..\ParadoxHelper.Eu5.TestProcesses\StdoutThenFail\StdoutThenFail.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

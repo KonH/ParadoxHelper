@@ -37,6 +37,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
 
     private readonly Eu5Plugin plugin;
     private readonly IGameUiContext context;
+    private readonly Eu5Catalog catalog;
     private readonly Eu5UiStateStore store;
     private readonly string saveGamesDirectory;
     private readonly DispatcherTimer ageTimer;
@@ -58,7 +59,8 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         this.context = context;
         store = options?.Store ?? new Eu5UiStateStore();
         saveGamesDirectory = options?.SaveGamesDirectory ?? Eu5Paths.SaveGamesDirectory;
-        Goals = Eu5Rules.Goals;
+        catalog = plugin.Catalog;
+        Goals = catalog.Goals;
         EventCategories = ["All", ..Enum.GetNames<GameLogEventCategory>()];
         selectedEventCategory = "All";
         ageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
@@ -91,6 +93,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     [ObservableProperty] private string? stateError;
     [ObservableProperty] private string? watcherError;
     [ObservableProperty] private string? agentError;
+    [ObservableProperty] private string? extensionError;
     [ObservableProperty] private string? comparisonError;
     [ObservableProperty] private string? eventsError;
     [ObservableProperty] private string gameStatus = "Game status unknown";
@@ -105,13 +108,14 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     public Eu5UiStateStore Store => store;
     public bool HasError => Error is not null;
     public bool HasCopyErrorStatus => !string.IsNullOrEmpty(CopyErrorStatus);
-    public bool HasVisibleError => HasError || HasStateError || HasWatcherError || HasAgentError;
+    public bool HasVisibleError => HasError || HasStateError || HasWatcherError || HasAgentError || HasExtensionError;
     public bool HasStateError => StateError is not null;
     public bool HasWatcherError => WatcherError is not null;
     public bool HasAgentError => AgentError is not null;
+    public bool HasExtensionError => ExtensionError is not null;
     public string VisibleErrorText => string.Join(
         Environment.NewLine,
-        new[] { Error, StateError, WatcherError, AgentError }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        new[] { Error, StateError, WatcherError, AgentError, ExtensionError }.Where(text => !string.IsNullOrWhiteSpace(text)));
     public bool HasComparisonError => ComparisonError is not null;
     public bool HasEventsError => EventsError is not null;
     public bool HasIronmanText => !string.IsNullOrEmpty(IronmanText);
@@ -145,6 +149,13 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     partial void OnAgentErrorChanged(string? value)
     {
         OnPropertyChanged(nameof(HasAgentError));
+        OnPropertyChanged(nameof(HasVisibleError));
+        OnPropertyChanged(nameof(VisibleErrorText));
+    }
+
+    partial void OnExtensionErrorChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasExtensionError));
         OnPropertyChanged(nameof(HasVisibleError));
         OnPropertyChanged(nameof(VisibleErrorText));
     }
@@ -326,7 +337,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
     private Loaded LoadAll(SavePair? pick)
     {
         var save = plugin.Snapshots.LoadLatest();
-        var computed = Eu5Metrics.Compute(save.Snapshot);
+        var readings = catalog.Read(save.Snapshot);
         string status;
         try
         {
@@ -356,14 +367,14 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             compareError = exception.Message;
         }
 
-        return new Loaded(save, computed, status, events, logError, recent, pick, comparison, compareError);
+        return new Loaded(save, readings, status, events, logError, recent, pick, comparison, compareError);
     }
 
     private void Apply(Loaded loaded)
     {
         Error = null;
         HasData = true;
-        metrics = loaded.Metrics;
+        metrics = loaded.Readings.Values;
         saveWriteTimeUtc = loaded.Save.Save.LastWriteTimeUtc;
         saveName = loaded.Save.Save.FileName;
         inGameDate = loaded.Save.Snapshot.Metadata.Date;
@@ -375,8 +386,10 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             null => "Ironman unknown"
         };
         RefreshAgeText();
-        unavailable = Eu5Metrics.All.ToDictionary(m => m.Id, m => Eu5Metrics.UnavailableReason(m.Id, loaded.Save.Snapshot));
-        Replace(KeyMetrics, DashboardMetrics.Select(id => Row(Eu5Metrics.Get(id), loaded.Metrics, unavailable[id])));
+        unavailable = loaded.Readings.Unavailable;
+        ExtensionError = loaded.Readings.Errors.Count == 0 ? null : string.Join(Environment.NewLine, loaded.Readings.Errors);
+        Replace(KeyMetrics, DashboardMetrics.Select(Eu5Metrics.Get).Concat(catalog.ExtensionMetrics)
+            .Select(metric => Row(metric, loaded.Readings.Values, unavailable[metric.Id])));
         var wars = loaded.Save.Snapshot.Wars.Select(war =>
             new WarRow($"{war.Name} · {war.OriginalAttackerTag} vs {war.OriginalDefenderTag}")).ToArray();
         Replace(Wars, wars.Length == 0 ? [new WarRow("None")] : wars);
@@ -389,7 +402,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
             new MetricRow("Overlord", diplomacy.Overlord?.Tag ?? "—"),
         ]);
         BindGoal();
-        BindHealth(loaded.Metrics);
+        BindHealth(loaded.Readings.Values);
         allEvents = loaded.Events;
         EventsError = loaded.EventsError;
         BindEvents();
@@ -424,6 +437,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         allEvents = [];
         ComparisonError = null;
         EventsError = null;
+        ExtensionError = null;
     }
 
     private SavePair? CurrentPair => OlderSave is { } older && NewerSave is { } newer ? new(older, newer) : null;
@@ -534,6 +548,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
         if (goal is not null)
         {
             lines.Add($"Selected goal: {goal.Title} ({goal.Id}).");
+            if (goal.Advice is { } advice) lines.Add($"Advice for this goal: {advice}");
             foreach (var row in CheckRows(goal).Where(item => item.Outcome != nameof(Eu5RuleOutcome.Passed)))
                 lines.Add($"{row.Outcome}: {row.Title}. {row.Tip}");
         }
@@ -620,7 +635,7 @@ public sealed partial class Eu5Session : ObservableObject, IDisposable
 
     private sealed record Loaded(
         Eu5SaveSnapshot Save,
-        IReadOnlyDictionary<string, double?> Metrics,
+        Eu5MetricReadings Readings,
         string GameStatus,
         IReadOnlyList<GameLogEvent> Events,
         string? EventsError,

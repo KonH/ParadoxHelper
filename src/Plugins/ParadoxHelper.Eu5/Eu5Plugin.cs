@@ -1,5 +1,7 @@
 using ParadoxHelper.Core;
 using ParadoxHelper.Core.Diagnostics;
+using ParadoxHelper.Core.Plugins;
+using ParadoxHelper.Eu5.Analysis;
 using ParadoxHelper.Eu5.Diagnostics;
 using ParadoxHelper.Eu5.Install;
 using ParadoxHelper.Eu5.Logs;
@@ -8,20 +10,23 @@ using ParadoxHelper.Eu5.Saves;
 
 namespace ParadoxHelper.Eu5;
 
-public sealed class Eu5Plugin : IGamePlugin, IConfigurablePlugin
+public sealed class Eu5Plugin : IExtensibleGamePlugin, IConfigurablePlugin
 {
     private readonly object gate = new();
     private readonly string logsDirectory;
     private readonly IEu5ProcessDetector processDetector;
     private readonly Eu5GameStateReader gameState;
+    private readonly string playbooksDirectory;
 
     public Eu5Plugin() : this(new RakalyRunner()) { }
 
     private Eu5Plugin(RakalyRunner rakaly) : this(new Eu5SnapshotService(melt: rakaly.Melt), rakaly: rakaly) { }
 
     public Eu5Plugin(Eu5SnapshotService snapshots, string? logsDirectory = null,
-        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null)
+        IEu5ProcessDetector? processDetector = null, RakalyRunner? rakaly = null, string? playbooksDirectory = null)
     {
+        this.playbooksDirectory = playbooksDirectory
+            ?? Path.Combine(AppPaths.SkillsDirectory, "shared", "eu5-advisor", "references");
         Snapshots = snapshots;
         Rakaly = rakaly ?? new RakalyRunner();
         this.logsDirectory = logsDirectory ?? Eu5LogsPaths.LogsDirectory;
@@ -49,11 +54,25 @@ public sealed class Eu5Plugin : IGamePlugin, IConfigurablePlugin
     public Eu5SnapshotService Snapshots { get; }
     public RakalyRunner Rakaly { get; }
     public Eu5GameFiles GameFiles => Snapshots.GameFiles;
+    public Eu5Catalog Catalog { get; private set; } = Eu5Catalog.BuiltIn;
     public IReadOnlyList<PluginSettingDefinition> Settings { get; } =
     [
         new(Eu5InstallLocator.SettingKey, "EU5 install folder",
             "Leave empty to find the Steam install. The app only reads game files; some advice needs them.")
     ];
+
+    /// <summary>Hosts add extensions while loading plugins, before any view reads <see cref="Catalog"/>.</summary>
+    public void AddExtension(LoadedPlugin extension)
+    {
+        var parts = extension.CreateInstances<IEu5GoalExtension>();
+        if (parts.Count == 0)
+            throw new InvalidDataException($"No public class implements {nameof(IEu5GoalExtension)}.");
+        if (!Directory.Exists(playbooksDirectory))
+            throw new DirectoryNotFoundException($"Advisor playbook folder not found: {playbooksDirectory}.");
+        var playbooks = Directory.GetFiles(playbooksDirectory, "*.md")
+            .Select(file => Path.GetFileNameWithoutExtension(file)).ToHashSet(StringComparer.Ordinal);
+        Catalog = Catalog.With(extension.Manifest.Id, parts, playbooks);
+    }
 
     public (bool Running, Eu5GamePhase Phase) GetGameState()
     {

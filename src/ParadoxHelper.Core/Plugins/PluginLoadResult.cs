@@ -7,13 +7,40 @@ namespace ParadoxHelper.Core.Plugins;
 public abstract record PluginLoadResult(string Directory);
 
 public sealed record FailedPlugin(string Directory, string ErrorMessage, Exception Exception)
-    : PluginLoadResult(Directory);
+    : PluginLoadResult(Directory)
+{
+    /// <summary>Set when the manifest could be read, even if the plugin then failed.</summary>
+    public string? PluginId { get; init; }
+
+    public string? Extends { get; init; }
+
+    internal static string ExtensionMessage(string? id, string parent, string cause) => $"Extension '{id}' of '{parent}': {cause}";
+}
 
 public sealed record LoadedPlugin(
     string Directory,
     PluginManifest Manifest,
     IReadOnlyList<Assembly> Assemblies) : PluginLoadResult(Directory)
 {
+    /// <summary>Hands an extension to the game plugin it extends, among the ones created from its parent.</summary>
+    /// <exception cref="InvalidOperationException">The extension was rejected; the message names it and its parent.</exception>
+    public void AttachTo(IReadOnlyList<IGamePlugin> parentGames)
+    {
+        var parent = Manifest.Extends
+            ?? throw new InvalidOperationException($"Plugin '{Manifest.Id}' is not an extension.");
+        try
+        {
+            var targets = parentGames.OfType<IExtensibleGamePlugin>().ToArray();
+            if (targets.Length != 1)
+                throw new InvalidOperationException($"Plugin '{parent}' has no game plugin that accepts extensions.");
+            targets[0].AddExtension(this);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException(FailedPlugin.ExtensionMessage(Manifest.Id, parent, exception.Message), exception);
+        }
+    }
+
     public IReadOnlyList<T> CreateInstances<T>() where T : class
     {
         var types = Assemblies.SelectMany(GetTypes)

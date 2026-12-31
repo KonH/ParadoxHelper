@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 
 namespace ParadoxHelper.Eu5.Analysis;
@@ -13,8 +12,6 @@ public enum Eu5RuleOutcome { Passed, Failed, Unknown }
 public sealed record Eu5Rule(string Id, string Title, string Metric, Eu5Comparison Comparison, double Value, string Tip,
     Eu5Severity? Severity = null)
 {
-    public string ConditionText => $"{Eu5Metrics.Get(Metric).Title} {Symbol(Comparison)} {Value.ToString(CultureInfo.InvariantCulture)}";
-
     public Eu5RuleResult Evaluate(IReadOnlyDictionary<string, double?> metrics)
     {
         if (!metrics.TryGetValue(Metric, out var actual))
@@ -31,17 +28,16 @@ public sealed record Eu5Rule(string Id, string Title, string Metric, Eu5Comparis
         };
         return new(this, passed ? Eu5RuleOutcome.Passed : Eu5RuleOutcome.Failed, value);
     }
-
-    private static string Symbol(Eu5Comparison comparison) => comparison switch
-    {
-        Eu5Comparison.Lt => "<", Eu5Comparison.Le => "≤", Eu5Comparison.Gt => ">", Eu5Comparison.Ge => "≥", _ => "="
-    };
 }
 
 public sealed record Eu5RuleResult(Eu5Rule Rule, Eu5RuleOutcome Outcome, double? Actual);
 
 /// <summary>A goal is a checklist of rules plus the advisor playbook that covers it.</summary>
-public sealed record Eu5Goal(string Id, string Title, string Description, string Playbook, IReadOnlyList<Eu5Rule> Checks);
+public sealed record Eu5Goal(string Id, string Title, string Description, string Playbook, IReadOnlyList<Eu5Rule> Checks)
+{
+    /// <summary>Goal-specific instructions for the advisor, added to the agent prompt.</summary>
+    public string? Advice { get; init; }
+}
 
 /// <summary>Loads goal and health rules from JSON. Rules are data: see docs/eu5-goals.md.</summary>
 public static class Eu5Rules
@@ -68,12 +64,15 @@ public static class Eu5Rules
         {
             var id = ReadString(goal, "id", "goal");
             var context = $"goal '{id}'";
-            Allow(goal, context, "id", "title", "description", "playbook", "checks");
+            Allow(goal, context, "id", "title", "description", "playbook", "advice", "checks");
             Unique(ids, id, context);
             var checks = ReadArray(goal, "checks", context).Select(check => Rule(check, ids, health: false)).ToArray();
             if (checks.Length == 0) throw Invalid($"{context} has no checks.");
             return new Eu5Goal(id, ReadString(goal, "title", context), ReadString(goal, "description", context),
-                ReadString(goal, "playbook", context), checks);
+                ReadString(goal, "playbook", context), checks)
+            {
+                Advice = goal.TryGetProperty("advice", out _) ? ReadString(goal, "advice", context) : null
+            };
         }).ToArray());
 
     public static IReadOnlyList<Eu5Rule> ParseHealth(string json) => Parse(json, "rules", (root, ids) =>

@@ -12,6 +12,8 @@
     <ProjectReference Include="../TestPlugins/AppPlugin/AppPlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/GamePlugin/GamePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestPlugins/UiPlugin/UiPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Eu5WarChest/Eu5WarChest.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../../skills/**/*" LinkBase="skills" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CopyShellTestPlugins" AfterTargets="Build">
     <ItemGroup>
@@ -21,5 +23,12 @@
     </ItemGroup>
     <Copy SourceFiles="@(ShellTestPlugin)" DestinationFolder="$(OutDir)Fixtures/Shell" />
     <Copy SourceFiles="@(ExistingGame);@(ExistingUi)" DestinationFolder="$(OutDir)Fixtures/Existing" />
+    <!-- EU5 as the App ships it, and the sample extension that is installed next to it. -->
+    <ItemGroup>
+      <ShippedEu5 Include="../../src/ParadoxHelper.App/bin/$(Configuration)/$(TargetFramework)/plugins/eu5/**/*" />
+      <WarChest Include="../../samples/Eu5WarChest/bin/$(Configuration)/$(TargetFramework)/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ShippedEu5)" DestinationFiles="@(ShippedEu5->'$(OutDir)Fixtures/Eu5/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(WarChest)" DestinationFolder="$(OutDir)Fixtures/WarChest" />
   </Target>
 </Project>

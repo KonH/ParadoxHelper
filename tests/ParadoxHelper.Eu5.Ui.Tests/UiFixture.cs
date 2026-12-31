@@ -31,7 +31,9 @@ public sealed class UiFixture : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "game_events.log"), Path.Combine(Root, "game.log"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Logs", "Fixtures", "debug_state_transitions.log"), Path.Combine(Root, "debug.log"));
         Process = new MutableProcess { IsRunning = gameRunning };
-        Plugin = new(Service, Root, Process);
+        var playbooks = Directory.CreateDirectory(Path.Combine(Root, "playbooks")).FullName;
+        File.WriteAllText(Path.Combine(playbooks, "war-readiness.md"), "# War readiness");
+        Plugin = new(Service, Root, Process, playbooksDirectory: playbooks);
     }
 
     public int MeltCount { get; private set; }
