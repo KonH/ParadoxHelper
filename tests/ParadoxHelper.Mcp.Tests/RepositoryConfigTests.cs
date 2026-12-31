@@ -1,5 +1,11 @@
 using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit.Abstractions;
@@ -31,7 +37,8 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             var (command, arguments) = ReadServerConfig(repository);
             var environment = new Dictionary<string, string?>
             {
-                ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5")
+                ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5"),
+                ["PSModulePath"] = ForeignPowerShellModules(root)
             };
             // A cold start in the test must fit what the committed configs give the agents.
             var startup = ReadStartupTimeout(repository);
@@ -103,6 +110,60 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
         }
     }
 
+    [Fact, Trait("Category", "Integration")]
+    public async Task FetchRakalyWorksForAProcessStartedFromPowerShell7()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ParadoxHelper.RepoMcpTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var release = Directory.CreateDirectory(Path.Combine(root, "release")).FullName;
+            File.WriteAllText(Path.Combine(release, "rakaly.exe"), "not really rakaly");
+            var zip = Path.Combine(root, "rakaly.zip");
+            ZipFile.CreateFromDirectory(release, zip);
+            var bytes = File.ReadAllBytes(zip);
+
+            // The download is the only thing replaced: the script gets its archive from this machine.
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var served = Serve(listener, bytes);
+            var script = File.ReadAllText(Path.Combine(RepositoryRoot, "tools", "fetch-rakaly.ps1"));
+            var url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/rakaly.zip";
+            script = Regex.Replace(script, @"(?m)^\$DownloadUrl = .*$", $"$DownloadUrl = '{url}'");
+            script = Regex.Replace(script, @"(?m)^\$ExpectedSha256 = .*$", $"$ExpectedSha256 = '{Convert.ToHexString(SHA256.HashData(bytes))}'");
+            var tools = Directory.CreateDirectory(Path.Combine(root, "repository", "tools")).FullName;
+            File.WriteAllText(Path.Combine(tools, "fetch-rakaly.ps1"), script);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+
+            var (exitCode, stdout, stderr) = await Run("powershell",
+                ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(tools, "fetch-rakaly.ps1")],
+                root, timeout.Token, new() { ["PSModulePath"] = ForeignPowerShellModules(root) });
+            listener.Stop();
+            await served;
+
+            Assert.True(exitCode == 0, stdout + stderr);
+            Assert.Equal("not really rakaly", File.ReadAllText(Path.Combine(tools, "rakaly", "rakaly.exe")));
+        }
+        finally
+        {
+            await Delete(root);
+        }
+    }
+
+    private static async Task Serve(TcpListener listener, byte[] body)
+    {
+        try
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream, leaveOpen: true);
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+            await stream.WriteAsync(body);
+        }
+        // The script ended without asking for the file; its own output says why.
+        catch (SocketException) { }
+    }
+
     [Fact]
     public void CodexAndClaudeStartTheSameCommand()
     {
@@ -140,6 +201,26 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
         return claude < codex ? claude : codex;
     }
 
+    // An agent started from PowerShell 7 hands down its module folders: Windows PowerShell then imports a
+    // Microsoft.PowerShell.Utility there, which names Get-FileHash but cannot provide it.
+    private static string ForeignPowerShellModules(string root)
+    {
+        var builtIn = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "Modules");
+        var modules = Path.Combine(root, "modules");
+        var utility = Directory.CreateDirectory(Path.Combine(modules, "Microsoft.PowerShell.Utility")).FullName;
+        File.WriteAllText(Path.Combine(utility, "Microsoft.PowerShell.Utility.psd1"), """
+            @{
+                ModuleVersion = '7.0.0.0'
+                GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'
+                PowerShellVersion = '3.0'
+                CmdletsToExport = @('Get-FileHash', 'Invoke-WebRequest', 'New-Object', 'Sort-Object', 'Write-Host')
+                FunctionsToExport = @()
+                NestedModules = 'Microsoft.PowerShell.Commands.Utility.dll'
+            }
+            """);
+        return $"{modules};{builtIn}";
+    }
+
     /// <summary>What a clone has, without any build output, plus rakaly so that the test needs no download.</summary>
     private static string CopyRepository(string root)
     {
@@ -160,12 +241,14 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
     }
 
     private static async Task<(int ExitCode, string Output, string Error)> Run(
-        string command, string[] arguments, string directory, CancellationToken cancellationToken)
+        string command, string[] arguments, string directory, CancellationToken cancellationToken,
+        Dictionary<string, string>? environment = null)
     {
         var start = new ProcessStartInfo(command, arguments)
         {
             WorkingDirectory = directory, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
+        foreach (var (name, value) in environment ?? []) start.Environment[name] = value;
         using var process = Process.Start(start)!;
         process.StandardInput.Close();
         var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
