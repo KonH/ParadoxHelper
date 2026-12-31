@@ -13,19 +13,23 @@ public sealed partial class HotkeySettingRow : ObservableObject
         Id = id;
         Label = label;
         this.combination = combination;
+        Stored = combination;
     }
 
     public string Id { get; }
     public string Label { get; }
+    /// <summary>The combination as the settings file has it, or the default it stands for.</summary>
+    public string Stored { get; set; }
     [ObservableProperty] private string combination;
     [ObservableProperty] private string? error;
     public bool HasError => Error is not null;
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
 
-    public void ApplyCapture(string? captured)
+    /// <summary>Pressing the shown combination again counts as a change, so it is checked and saved again.</summary>
+    public void ApplyCapture(string captured)
     {
-        Combination = captured ?? "";
-        Error = Validate(Combination);
+        if (Combination == captured) OnPropertyChanged(nameof(Combination));
+        else Combination = captured;
     }
 
     public string? Validate(string? value)
@@ -95,7 +99,8 @@ public sealed partial class PluginSettingRow : ObservableObject
         if (Kind == PluginSettingKind.Number)
         {
             if (string.IsNullOrWhiteSpace(TextValue) ||
-                !double.TryParse(TextValue, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                !double.TryParse(TextValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+                !double.IsFinite(number))
                 return $"'{Key}' must be a number.";
         }
         if (Kind == PluginSettingKind.Path && string.IsNullOrWhiteSpace(TextValue))

@@ -33,7 +33,7 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
             [..host.Agents.OfType<IExternalAgentInstaller>().Select(installer =>
                 new ExternalAgentViewModel(((IAgentPlugin)installer).DisplayName, installer, mcpPath, skillsDirectory))],
             agents);
-        Settings.Saved += OnSettingsSaved;
+        Settings.OverlaySettingsChanged += ApplyOverlayFromSettings;
         Chat = new(agents, Settings, dataDirectory, mcpPath, skillsDirectory);
         Diagnostics = new(host, mcpPath, skillsDirectory);
         VersionText = Diagnostics.VersionText;
@@ -78,13 +78,11 @@ public partial class ShellViewModel : ObservableObject, IGameUiContext, IAsyncDi
 
     public async ValueTask DisposeAsync()
     {
-        Settings.Saved -= OnSettingsSaved;
+        Settings.OverlaySettingsChanged -= ApplyOverlayFromSettings;
         overlay.Dispose();
         await Chat.DisposeAsync();
         await agents.DisposeAsync();
     }
-
-    private void OnSettingsSaved() => ApplyOverlayFromSettings();
 
     private void ApplyOverlayFromSettings()
     {

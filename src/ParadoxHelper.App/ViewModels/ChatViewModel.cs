@@ -102,8 +102,8 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         {
             if (replacingOptions || value is null || value.Value == Choice.Model || SelectedAgent is not { } agent) return;
             // A new model keeps the effort only if it supports it.
-            var effort = Choice.Effort is { } current && EffortsOf(value.Value)?.Contains(current) == false ? null : Choice.Effort;
-            settings.SelectModel(agent.Id, new() { Model = value.Value, Effort = effort });
+            var efforts = EffortsOf(value.Value);
+            settings.SelectModel(agent.Id, value.Value, effort => efforts?.Contains(effort) != false);
         }
     }
 
@@ -113,7 +113,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         set
         {
             if (replacingOptions || value is null || value.Value == Choice.Effort || SelectedAgent is not { } agent) return;
-            settings.SelectModel(agent.Id, Choice with { Effort = value.Value });
+            settings.SelectEffort(agent.Id, value.Value);
         }
     }
 
@@ -295,9 +295,11 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
                 ? AgentNotice : "Choose an agent plugin first.");
         if (agent.Id is "." or ".." || string.IsNullOrWhiteSpace(agent.Id) || agent.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new InvalidDataException("Agent plugin id must be a directory name.");
+        // Without the settings the session would silently run with the default language, model and effort.
+        var saved = settings.Current ?? throw new InvalidOperationException(settings.Error);
         // Read the whole choice before waiting: the pickers may change meanwhile.
         var choice = Choice;
-        var languageCode = settings.Current?.AgentLanguage;
+        var languageCode = saved.AgentLanguage;
         var language = AgentLanguage.FromCode(languageCode);
         var entry = directory.Find(agent.Id) ?? throw new InvalidOperationException($"{agent.DisplayName} is not installed.");
         await entry.Checked.WaitAsync(cancellationToken);

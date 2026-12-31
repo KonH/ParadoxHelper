@@ -3,6 +3,7 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="12">
       <TextBlock Text="{Binding FilePath}" TextWrapping="Wrap" Opacity="0.65" />
+      <TextBlock Text="Changes are saved as you make them." Opacity="0.7" TextWrapping="Wrap" />
       <TextBlock x:Name="SettingsErrorText" Text="{Binding Error}" Foreground="Crimson" TextWrapping="Wrap" />
       <TextBlock Text="Agents" FontWeight="SemiBold" />
       <TextBlock Text="No agent plugins are installed. See Diagnostics." IsVisible="{Binding Agents.HasNoEntries}" />
@@ -19,12 +20,12 @@
       </ItemsControl>
       <Button x:Name="RecheckAgentsButton" Content="Check again" Command="{Binding Agents.RefreshCommand}" />
       <TextBlock Text="Agent language" FontWeight="SemiBold" />
-      <ComboBox x:Name="AgentLanguageBox" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="240">
+      <ComboBox x:Name="AgentLanguageBox" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" IsEnabled="{Binding CanEdit}" MinWidth="240">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="settings:AgentLanguage"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
-      <TextBlock Text="Auto adds no instruction. A change applies from the next chat session: save, then press New session on the Agent chat page." Opacity="0.7" TextWrapping="Wrap" />
+      <TextBlock Text="Auto adds no instruction. A change applies from the next chat session: press New session on the Agent chat page." Opacity="0.7" TextWrapping="Wrap" />
       <TextBlock Text="Overlay" FontWeight="SemiBold" />
-      <CheckBox Content="Enable in-game overlay" IsChecked="{Binding OverlayEnabled}" />
+      <CheckBox Content="Enable in-game overlay" IsChecked="{Binding OverlayEnabled}" IsEnabled="{Binding CanEdit}" />
       <TextBlock Text="{Binding OverlayError}" Foreground="Crimson" TextWrapping="Wrap" />
       <TextBlock Text="Overlay hotkeys" FontWeight="SemiBold" />
       <TextBlock Text="Click a field and press the shortcut." Opacity="0.7" />
@@ -64,7 +65,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <StackPanel Orientation="Horizontal" Spacing="8"><Button Content="Save" Command="{Binding SaveCommand}" /><Button Content="Reload" Command="{Binding ReloadCommand}" /></StackPanel>
+      <Button Content="Reload" Command="{Binding ReloadCommand}" />
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
       <ItemsControl x:Name="ExternalAgentList" ItemsSource="{Binding ExternalAgents}">
         <ItemsControl.ItemTemplate>

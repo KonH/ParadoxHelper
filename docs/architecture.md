@@ -137,6 +137,16 @@ The session loads the latest snapshot off the UI thread at start, on `Eu5SaveWat
 
 Passed goal checks and health rules are struck through. Metrics, goals, health rules and save comparison live in `ParadoxHelper.Eu5/Analysis/` (see [eu5-goals.md](eu5-goals.md)). The selected goal id is stored in `<DataDirectory>/eu5/ui-state.json`; a corrupt file is reported and is not rewritten until the user picks a goal. Quick prompts and "Ask the advisor" call `IGameUiContext.SendToAgentAsync`; a busy-agent error is shown in the EU5 page. The overlay is a compact read-only panel: selected goal checklist, top failed health alerts, data age.
 
+## Settings persistence
+
+Every choice is written when it is made; there is no Save button.
+
+- `<DataDirectory>/settings.json` (`SettingsStore`): agent, model and effort from the chat pickers; language, overlay switch, hotkeys and plugin settings from the Settings page. Each write reads the file again, applies only the changed setting and replaces the file, under a named mutex, so two running apps keep each other's changes. A change that failed to save goes with the next one.
+- An invalid value is reported at its field and the stored one is kept. Hotkeys are stored as one set, only while all of them are valid and different.
+- An unreadable file disables editing and starts no chat session until it is repaired and reloaded, and is never overwritten.
+- `<DataDirectory>/eu5/ui-state.json` (`Eu5UiStateStore`): the selected goal.
+- Not stored: window size and position, the open page and tab, overlay visibility and interactive mode, the save diff pair, the event filter and the chat.
+
 ## In-game overlay (Windows)
 
-`ParadoxHelper.App/Overlay` hosts a topmost, non-activating Avalonia panel over the game window when the overlay is enabled in settings (off by default). Visibility follows foreground: the configured game process, or the overlay HWND while interactive mode is on. Global hotkeys use `RegisterHotKey`; defaults are `Ctrl+Shift+O` (visibility) and `Ctrl+Shift+I` (interactive / click-through). The Settings page edits those hotkeys by capturing a key combination and edits plugin settings with typed inputs; invalid values are rejected and the existing `settings.json` model is left unchanged. Passive mode applies `WS_EX_TRANSPARENT` so clicks reach the game; interactive mode removes it so the panel receives input. Win32 interop is gated with `OperatingSystem.IsWindows()`.
+`ParadoxHelper.App/Overlay` hosts a topmost, non-activating Avalonia panel over the game window when the overlay is enabled in settings (off by default). Visibility follows foreground: the configured game process, or the overlay HWND while interactive mode is on. Global hotkeys use `RegisterHotKey`; defaults are `Ctrl+Shift+O` (visibility) and `Ctrl+Shift+I` (interactive / click-through). The Settings page edits those hotkeys by capturing a key combination and edits plugin settings with typed inputs. Passive mode applies `WS_EX_TRANSPARENT` so clicks reach the game; interactive mode removes it so the panel receives input. Win32 interop is gated with `OperatingSystem.IsWindows()`.
