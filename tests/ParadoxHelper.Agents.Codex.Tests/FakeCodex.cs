@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ParadoxHelper.Core.Agents;
+using ParadoxHelper.Tests;
 
 namespace ParadoxHelper.Agents.Codex.Tests;
 
@@ -48,21 +49,5 @@ internal sealed class FakeCodex : IDisposable
         return (CodexSession)await Plugin.StartSessionAsync(change?.Invoke(Options) ?? Options, timeout.Token);
     }
 
-    // Windows releases the folder of a killed process a moment after it has exited.
-    public void Dispose()
-    {
-        var clock = Stopwatch.StartNew();
-        while (true)
-        {
-            try
-            {
-                Directory.Delete(root, recursive: true);
-                return;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && clock.Elapsed < TimeSpan.FromSeconds(10))
-            {
-                Thread.Sleep(100);
-            }
-        }
-    }
+    public void Dispose() => ReleasedDirectory.Delete(root);
 }

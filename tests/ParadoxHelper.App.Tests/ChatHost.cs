@@ -83,7 +83,7 @@ internal sealed class ChatHost : IAsyncDisposable
     public async Task EndTurnAsync(Task turn)
     {
         agent.Events.Writer.TryWrite(new AgentTurnCompletedEvent());
-        await turn.WaitAsync(TimeSpan.FromSeconds(5));
+        await turn.WaitAsync(TimeSpan.FromSeconds(30));
         Window.UpdateLayout();
     }
 

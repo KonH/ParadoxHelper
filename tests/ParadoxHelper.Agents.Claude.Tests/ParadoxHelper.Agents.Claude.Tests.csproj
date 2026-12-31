@@ -8,4 +8,7 @@
     <ProjectReference Include="../../src/Plugins/ParadoxHelper.Agents.Claude/ParadoxHelper.Agents.Claude.csproj" />
     <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ReleasedDirectory.cs" Link="Shared/ReleasedDirectory.cs" />
+  </ItemGroup>
 </Project>

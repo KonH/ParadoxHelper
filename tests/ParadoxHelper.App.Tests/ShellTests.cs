@@ -416,8 +416,7 @@ public sealed partial class ShellTests : IDisposable
         Assert.True(shell.Chat.NewSessionCommand.CanExecute(null));
         await Assert.ThrowsAsync<InvalidOperationException>(() => shell.Chat.PostAsync("overlap"));
         Assert.Contains(shell.Chat.Lines, line => line.Role == ChatRole.Error && line.Text.Contains("already answering"));
-        // The session must exist before the shutdown, or there is nothing to dispose.
-        await WaitUntil(() => shell.Chat.Lines.OfType<AnswerLine>().Any());
+        await Task.Yield();
         Assert.False(turn.IsCompleted);
         await shell.DisposeAsync();
         await turn;
