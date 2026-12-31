@@ -114,7 +114,7 @@ public sealed class RakalyRunner
         }
 
         throw new FileNotFoundException(
-            $"rakaly not found at {_rakalyPath}, run tools/fetch-rakaly.ps1",
+            $"rakaly not found at {_rakalyPath}. Restart ParadoxHelper and the agent (temp cleanup can remove it); in a source tree, run tools/fetch-rakaly.ps1.",
             _rakalyPath);
     }
 

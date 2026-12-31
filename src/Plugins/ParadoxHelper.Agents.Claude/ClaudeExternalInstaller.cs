@@ -20,13 +20,13 @@ public sealed class ClaudeExternalInstaller
         this.skillsDestination = skillsDestination;
     }
 
-    public async Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken)
+    public async Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken)
     {
-        if (!File.Exists(mcpExecutable)) throw new FileNotFoundException("MCP executable not found.", mcpExecutable);
+        if (!File.Exists(mcpServer.Command)) throw new FileNotFoundException("MCP executable not found.", mcpServer.Command);
         SkillComposer.Validate(skillsDirectory, "claude", skillsDestination);
         if (await IsRegisteredAsync(cancellationToken))
             await ClaudeCommands.RunAsync(command(ClaudeCommands.UninstallArguments), cancellationToken);
-        await ClaudeCommands.RunAsync(command(ClaudeCommands.InstallArguments(mcpExecutable)), cancellationToken);
+        await ClaudeCommands.RunAsync(command(ClaudeCommands.InstallArguments(mcpServer)), cancellationToken);
         SkillComposer.Compose(skillsDirectory, "claude", skillsDestination);
     }
 

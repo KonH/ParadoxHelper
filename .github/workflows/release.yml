@@ -37,18 +37,18 @@ jobs:
       - name: Check the version shown by the published app
         shell: pwsh
         run: |
-          $shown = (Get-Item artifacts/win-x64/ParadoxHelper.Core.dll).VersionInfo.ProductVersion
+          $shown = (Get-Item artifacts/win-x64/ParadoxHelper.exe).VersionInfo.ProductVersion
           if ($env:GITHUB_REF_NAME -cne "v$shown") {
             throw "Published app shows version '$shown', but the tag is '$env:GITHUB_REF_NAME'."
           }
-      - name: Run integration tests against the zip to release
+      - name: Run integration tests against the exe to release
         env:
-          PARADOX_HELPER_RELEASE_ZIP: ${{ github.workspace }}\artifacts\ParadoxHelper-win-x64.zip
+          PARADOX_HELPER_RELEASE_EXE: ${{ github.workspace }}\artifacts\win-x64\ParadoxHelper.exe
         run: dotnet test ParadoxHelper.slnx -m:1 --no-build --no-restore --filter "Category=Integration"
       - uses: actions/upload-artifact@v4
         with:
           name: ParadoxHelper-win-x64
-          path: artifacts/ParadoxHelper-win-x64.zip
+          path: artifacts/win-x64/ParadoxHelper.exe
           if-no-files-found: error
 
   release:
@@ -57,12 +57,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: ParadoxHelper-win-x64
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          $previous = git describe --tags --abbrev=0 --match 'v*' "$env:GITHUB_REF_NAME^"
+          if ($LASTEXITCODE -ne 0) { throw "There is no earlier version tag to list the changes from." }
+          $changes = git log --first-parent --format='- %s' "$previous..$env:GITHUB_REF_NAME"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list the changes since $previous." }
+          $compare = "https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$env:GITHUB_REF_NAME"
+          @(Get-Content .github/release-notes.md -Encoding utf8) + '' + "## Changes since $previous" + '' + $changes + '' + "[Full changelog]($compare)" |
+            Set-Content release-notes.md -Encoding utf8
       - name: Create GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create $env:GITHUB_REF_NAME ParadoxHelper-win-x64.zip --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME ParadoxHelper.exe --verify-tag --title "ParadoxHelper $env:GITHUB_REF_NAME" --notes-file release-notes.md

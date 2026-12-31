@@ -23,9 +23,9 @@ public sealed class ClaudeAgentPlugin : IAgentPlugin, IExternalAgentInstaller, I
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
     internal Action<string>? ObserveLine { get; init; }
 
-    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken) =>
+    public Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken) =>
         new ClaudeExternalInstaller(executable ?? ClaudeCommands.FindExecutable(), Path.Combine(ClaudeCommands.ConfigDirectory, "skills"))
-            .InstallAsync(mcpExecutable, skillsDirectory, cancellationToken);
+            .InstallAsync(mcpServer, skillsDirectory, cancellationToken);
 
     public async Task<AgentModelCatalog> ListModelsAsync(CancellationToken cancellationToken)
     {

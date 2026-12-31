@@ -17,7 +17,8 @@ src/
   ParadoxHelper.Ui/                   Avalonia UI contracts: IGameUi, IGameUiContext
   ParadoxHelper.App/                  Avalonia desktop app (ParadoxHelper.exe): shell, settings, plugin
                                       loading, connection status, agent chat, overlay window
-  ParadoxHelper.Mcp/                  stdio MCP server (ParadoxHelper.Mcp.exe); loads plugin core assemblies
+  ParadoxHelper.Mcp/                  stdio MCP server: `ParadoxHelper.exe mcp`, and ParadoxHelper.Mcp for the
+                                      repository launcher and tests; loads plugin core assemblies
                                       and exposes their [McpServerToolType] tools
   Plugins/ParadoxHelper.Eu5/          EU5 core: save locator/watcher, rakaly runner, Clausewitz reader,
                                       snapshot model + disk cache, log readers, installed game
@@ -34,11 +35,19 @@ tests/
 
 ## Runtime layout
 
-App, MCP server, `plugins/<id>/` (with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin output ship in one folder (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
+The App, the plugins (`plugins/<id>/` with `plugin.json`), `skills/`, and bundled `rakaly/rakaly.exe` inside the EU5 plugin folder form one folder: the build output (`tools/fetch-rakaly.ps1` populates `tools/rakaly/` for local builds). Plugins load from the built-in `plugins/` folder and from `%LOCALAPPDATA%/ParadoxHelper/plugins`, each in its own `AssemblyLoadContext`; contract assemblies (Core, Ui, Avalonia) are shared with the host. The MCP server loads only `CoreAssemblies`.
 
 A manifest with `"extends": "<plugin id>"` is an extension of that plugin ([eu5-extensions.md](eu5-extensions.md)). `PluginLoader` loads it after the other plugins, in a context that takes the parent's core assemblies and their dependencies from the parent's context, so both see the same types. Its `uiAssemblies` are empty, it cannot extend another extension, and it never makes a plugin with the same id fail. Both hosts hand it to the parent's `IExtensibleGamePlugin.AddExtension` instead of looking for entry types; `Eu5Plugin` takes it as a whole or not at all (`Eu5Catalog`).
 
-The release (`tools/publish.ps1`) is self-contained: users need no .NET install. One runtime copy in that folder serves both `ParadoxHelper.exe` and `ParadoxHelper.Mcp.exe`, so both must resolve the same version of every library they share. A difference fails the build, and so does a plugin library newer than the App copy it would load; fix it by referencing the newer version from `ParadoxHelper.App.csproj`. The zip contains no debug symbols.
+### Single executable
+
+The release (`tools/publish.ps1`) is one self-contained `ParadoxHelper.exe`: users need no .NET install and can run it from any folder. It is a .NET single-file publish with `IncludeAllContentForSelfExtract` and compression: the first start of a build unpacks everything into `%TEMP%/.net/ParadoxHelper/<id>/` (or under `DOTNET_BUNDLE_EXTRACT_BASE_DIR`), later starts reuse it and restore files that temp cleanup removed. `AppContext.BaseDirectory` is that folder, so plugins, skills and rakaly are ordinary files; `Environment.ProcessPath` is the exe.
+
+- The MCP server is a mode of the same executable: `ParadoxHelper.exe mcp` runs it over stdio, without a window and without touching the diagnostic log. The App gives this command to its chat agents and to **Install in Claude Code / Codex**.
+- Never store a path into the extraction folder outside the app's own processes: it changes with every build and temp cleanup removes it. Agents get the exe path; skills are copied.
+- A plugin library newer than the App copy it would load fails the build; fix it by referencing the newer version from `ParadoxHelper.App.csproj`.
+- Plugins compile against `<DataDirectory>/sdk/` (`ParadoxHelper.Core.dll`, `ParadoxHelper.Ui.dll`, `ParadoxHelper.Eu5.dll`), which the App rewrites at start when it differs. A plugin with UI takes Avalonia from NuGet, in the version the App uses.
+- The exe contains no debug symbols.
 
 The App and the MCP server are separate processes; both read the EU5 snapshot through the on-disk snapshot cache, so a save is parsed once. A cache entry belongs to the EU5 plugin build that wrote it.
 
@@ -46,7 +55,9 @@ The App and the MCP server are separate processes; both read the EU5 snapshot th
 
 ParadoxHelper diagnostic logs are separate from EU5 `game.log` and `debug.log`. On each App start the client rotates `logs/paradoxhelper.log`: the previous current file is renamed to `logs/paradoxhelper-yyyyMMdd-HHmmssfff.log`, then a new current file is opened. A second App running at the same time does the same, and the first keeps writing to its renamed file. Up to 10 rotated files are kept; an expired file that is still in use or cannot be deleted is kept and reported in the new log and does not stop startup. If the logs folder cannot be created or the current file cannot be opened, the App shows an error dialog and exits. The Diagnostics page shows the project version from `<Version>` in `Directory.Build.props` and can open the diagnostic logs folder.
 
-The project version source is `<Version>` in `Directory.Build.props`. Pushing a `v<version>` tag starts the Release workflow (`.github/workflows/release.yml`): it fails if the tag, `<Version>` and the published app version differ or are not `X.Y.Z`, runs unit tests, builds with `tools/publish.ps1`, runs integration tests with `PARADOX_HELPER_RELEASE_ZIP` pointing to that zip, and creates a GitHub Release with it. The workflow never commits or pushes.
+The project version source is `<Version>` in `Directory.Build.props`. Pushing a `v<version>` tag starts the Release workflow (`.github/workflows/release.yml`): it fails if the tag, `<Version>` and the published app version differ or are not `X.Y.Z`, runs unit tests, builds with `tools/publish.ps1`, runs integration tests with `PARADOX_HELPER_RELEASE_EXE` pointing to that exe, and creates a GitHub Release with it and with notes from `.github/release-notes.md` plus the commit subjects since the previous version tag. The workflow never commits or pushes.
+
+The release asset is always `ParadoxHelper.exe`, and every page links to `releases/latest`, so a release needs only the version bump and the tag ([steps](../README.md#releases)). Do not put a version into a link, a page or a screenshot.
 
 NativeAOT is not used: it has no JIT and cannot load managed assemblies at run time, so plugin DLLs from the user folder would stop working. Using it would mean compiling every plugin into the exe and replacing reflection-based JSON with source generation.
 
@@ -86,7 +97,7 @@ Agents started in the repository root run `tools/mcp.ps1` (`.mcp.json`, `.codex/
 
 The App owns the chat UI. An agent plugin implements `IAgentPlugin` and returns an `IAgentSession`. The Claude plugin runs `claude` in stream-json mode with the ParadoxHelper MCP server and composed skills (shared text + Claude wrapper). The Codex plugin runs `codex app-server`; see [Codex](#codex). The same MCP server and skills can be installed into the user's own agent with **Settings > Install in Claude Code** or **Install in Codex**.
 
-- External install: an agent plugin that also implements `IExternalAgentInstaller` gets an install button in Settings. The App passes the MCP exe and skills folder next to the running `ParadoxHelper.exe`, so a build works from any folder; after moving that folder the user installs again. The Claude plugin runs `claude mcp add --scope user` and copies the composed skills to `skills/` in the Claude configuration folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`). The Codex plugin runs `codex mcp add` and copies them to `~/.agents/skills`, the user skill folder that Codex documents; other agents that read this folder see the skill too. Both replace an existing `paradox-helper` server entry and refuse to overwrite a skill folder they did not create.
+- External install: an agent plugin that also implements `IExternalAgentInstaller` gets an install button in Settings. The App passes its own exe with the `mcp` argument and the skills folder it loaded, so it works from any folder; after moving or renaming the exe the user installs again. The Claude plugin runs `claude mcp add --scope user` and copies the composed skills to `skills/` in the Claude configuration folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`). The Codex plugin runs `codex mcp add` and copies them to `~/.agents/skills`, the user skill folder that Codex documents; other agents that read this folder see the skill too. Both replace an existing `paradox-helper` server entry and refuse to overwrite a skill folder they did not create.
 - Answers are shown as formatted Markdown (`MarkView.Avalonia`, `AnswerView`), also while they stream; other chat lines stay plain text. Answer text is untrusted: HTML stays literal, images are never loaded, and only `http`/`https` links open, on a click or Enter.
 - Closed `mermaid` fences render asynchronously through `MarkView.Avalonia.Mermaid` and `Mermaider` (both MIT). They are passive images drawn by .NET without a browser, JavaScript, or network requests. Chart source can be copied, and rendering errors and oversized blocks show a note with the original source.
 - Chat messages are sent to the agent unchanged. With Claude, a leading `/` therefore runs a skill (`/eu5-advisor`) or a Claude Code command that works without a terminal; this is intended.
@@ -133,7 +144,7 @@ Known risk: Codex has no tool allowlist, so only known tools can be turned off. 
 ## Tests
 
 - Unit tests: default; no category.
-- `Category=Integration`: real boundaries without machine data: the committed reference save through bundled rakaly, the snapshot service, the MCP server process, committed log fixtures, publish payload, the release zip started without an installed .NET. Runs in CI.
+- `Category=Integration`: real boundaries without machine data: the committed reference save through bundled rakaly, the snapshot service, the MCP server process, committed log fixtures, the release exe alone in an empty folder without an installed .NET (window, plugins, extension, MCP mode, temp cleanup). Runs in CI.
 - `Category=Developer`: reads every save in this machine's EU5 save folder, compares its key structure with the reference save (see [eu5-save-format.md](eu5-save-format.md#test-saves)) and extracts a snapshot. Not in CI.
 
 Tests outside `Category=Developer` must not depend on local machine data.

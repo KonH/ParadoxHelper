@@ -87,6 +87,7 @@ public sealed class RakalyRunnerTests
         var ex = Assert.Throws<FileNotFoundException>(() => runner.EnsureRakalyPresent());
 
         Assert.Contains("run tools/fetch-rakaly.ps1", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Restart ParadoxHelper", ex.Message, StringComparison.Ordinal);
         Assert.Equal(missing, ex.FileName);
     }
 

@@ -29,7 +29,7 @@
   <header>
     <h1>ParadoxHelper</h1>
     <p class="lede">A Windows desktop companion for Paradox strategy games, Europa Universalis V first. It reads your saves and game logs, shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you. It never writes into the game or your save folder, needs no debug mode, and achievements stay enabled.</p>
-    <p><a class="button" href="https://github.com/KonH/ParadoxHelper/releases/latest/download/ParadoxHelper-win-x64.zip">Download for Windows x64</a></p>
+    <p><a class="button" href="https://github.com/KonH/ParadoxHelper/releases/latest/download/ParadoxHelper.exe">Download for Windows x64</a></p>
     <nav>
       <a href="#features">Features</a>
       <a href="#chat">Agent chat</a>
@@ -85,7 +85,7 @@
       <h2>Setup</h2>
       <ol>
         <li>Play Europa Universalis V until you have at least one save. Turn on autosaves to keep the data fresh.</li>
-        <li>Download <a href="https://github.com/KonH/ParadoxHelper/releases/latest">the latest release</a>, extract the zip and run <code>ParadoxHelper.exe</code>. .NET is not required. The build is not code-signed, so Windows may ask you to confirm the first start.</li>
+        <li>Download <a href="https://github.com/KonH/ParadoxHelper/releases/latest/download/ParadoxHelper.exe"><code>ParadoxHelper.exe</code></a> and run it from any folder: the one file is the whole app. .NET is not required. The build is not code-signed, so Windows may ask you to confirm the first start.</li>
         <li>For the agent chat, install <a href="https://code.claude.com/docs/en/overview">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a> and sign in. ParadoxHelper starts it locally and does not collect your login.</li>
         <li>For the overlay, enable it in Settings and use windowed or borderless mode. <code>Ctrl+Shift+O</code> shows or hides it, <code>Ctrl+Shift+I</code> switches between click-through and interactive.</li>
       </ol>
@@ -104,7 +104,7 @@
       <h2>Use it in your own agent</h2>
       <p>The game tools are an MCP server, <code>paradox-helper</code> (<a href="https://github.com/KonH/ParadoxHelper/blob/main/docs/mcp-tools.md">tool reference</a>).</p>
       <ul>
-        <li><strong>From the app:</strong> <em>Settings &gt; Install in Claude Code</em> or <em>Install in Codex</em> adds the server and the advisor skills.</li>
+        <li><strong>From the app:</strong> <em>Settings &gt; Install in Claude Code</em> or <em>Install in Codex</em> adds the server (<code>ParadoxHelper.exe mcp</code>) and the advisor skills. Install again after moving or renaming the exe, or after moving from the earlier zip release.</li>
         <li><strong>From a clone:</strong> Claude Code or Codex started in the repository root gets the server after you trust the folder. Needs Windows and the .NET 10 SDK. This server does not load plugins from your plugins folder. See the <a href="https://github.com/KonH/ParadoxHelper#mcp-server-from-a-clone">details</a>.</li>
       </ul>
     </section>

@@ -33,7 +33,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private readonly string dataDirectory;
-    private readonly string mcpPath;
+    private readonly McpServerSpec mcpServer;
     private readonly string skillsDirectory;
     private readonly SettingsViewModel settings;
     private readonly CancellationTokenSource lifetime = new();
@@ -48,13 +48,13 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string input = "";
     [ObservableProperty] private string? startError;
 
-    public ChatViewModel(AgentDirectory directory, SettingsViewModel settings, string dataDirectory, string mcpPath,
+    public ChatViewModel(AgentDirectory directory, SettingsViewModel settings, string dataDirectory, McpServerSpec mcpServer,
         string skillsDirectory, Action<string>? log = null)
     {
         this.directory = directory;
         this.settings = settings;
         this.dataDirectory = dataDirectory;
-        this.mcpPath = mcpPath;
+        this.mcpServer = mcpServer;
         this.skillsDirectory = skillsDirectory;
         this.log = log ?? Console.Error.WriteLine;
         Sessions = new(sessions);
@@ -480,7 +480,7 @@ public partial class ChatViewModel : ObservableObject, IAsyncDisposable
         IAgentSession started;
         try
         {
-            started = await agent.StartSessionAsync(new(workspace, [new("paradox-helper", mcpPath, [])], skillsDirectory)
+            started = await agent.StartSessionAsync(new(workspace, [mcpServer], skillsDirectory)
                 { ResponseLanguage = language.EnglishName, Model = choice.Model, Effort = choice.Effort }, cancellationToken);
         }
         catch

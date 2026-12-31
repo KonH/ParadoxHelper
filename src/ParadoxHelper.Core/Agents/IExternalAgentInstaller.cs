@@ -4,5 +4,5 @@ namespace ParadoxHelper.Core.Agents;
 public interface IExternalAgentInstaller
 {
     /// <summary>Registers the MCP server and installs the skills for the current user. A repeated call replaces the previous installation.</summary>
-    Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken);
+    Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken);
 }

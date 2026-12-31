@@ -7,7 +7,7 @@ public sealed class InstallerTests : IDisposable
     private readonly FakeCodex codex = new();
 
     private string Mcp => codex.Options.McpServers[0].Command;
-    private string AddCommand => $"mcp|add|paradox-helper|--|{Mcp}";
+    private string AddCommand => $"mcp|add|paradox-helper|--|{Mcp}|mcp";
     private string Skill => Path.Combine(codex.UserSkills, "advisor");
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class InstallerTests : IDisposable
     private async Task InstallAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await codex.Plugin.InstallAsync(Mcp, codex.Skills, timeout.Token);
+        await codex.Plugin.InstallAsync(new("paradox-helper", Mcp, ["mcp"]), codex.Skills, timeout.Token);
     }
 
     public void Dispose() => codex.Dispose();

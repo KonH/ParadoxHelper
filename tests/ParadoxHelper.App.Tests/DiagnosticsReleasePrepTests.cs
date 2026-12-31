@@ -17,7 +17,7 @@ public sealed class DiagnosticsReleasePrepTests
             new PluginHost([]),
             new ParadoxHelper.App.Settings.SettingsStore(Path.Combine(Path.GetTempPath(), "ParadoxHelper.App.Tests", Guid.NewGuid().ToString("N"))),
             Path.GetTempPath(),
-            "missing.exe",
+            new("paradox-helper", "missing.exe", []),
             "missing-skills");
         var window = new MainWindow(shell);
         window.Show();

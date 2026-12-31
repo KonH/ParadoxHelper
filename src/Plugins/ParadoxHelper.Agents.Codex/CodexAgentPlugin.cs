@@ -24,8 +24,8 @@ public sealed class CodexAgentPlugin : IAgentPlugin, IExternalAgentInstaller, IA
     public string DisplayName => "Codex";
     public IReadOnlyList<IConnectionCheck> ConnectionChecks { get; }
 
-    public Task InstallAsync(string mcpExecutable, string skillsDirectory, CancellationToken cancellationToken) =>
-        new CodexExternalInstaller(command, userSkillsDirectory).InstallAsync(mcpExecutable, skillsDirectory, cancellationToken);
+    public Task InstallAsync(McpServerSpec mcpServer, string skillsDirectory, CancellationToken cancellationToken) =>
+        new CodexExternalInstaller(command, userSkillsDirectory).InstallAsync(mcpServer, skillsDirectory, cancellationToken);
 
     public async Task<AgentModelCatalog> ListModelsAsync(CancellationToken cancellationToken)
     {

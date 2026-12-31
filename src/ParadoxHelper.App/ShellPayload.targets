@@ -1,15 +1,10 @@
 ﻿<Project>
   <Import Project="ShellPayloadTask.targets" />
-  <Target Name="CollectShellPayload" DependsOnTargets="ComputeFilesToPublish">
+  <!-- ComputeFilesToPublish would already bundle the single file, without the payload. -->
+  <Target Name="CollectShellPayload" DependsOnTargets="ComputeResolvedFilesToPublishList">
     <PropertyGroup>
       <ShellOutputTargets>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)ShellPayloadProject.targets'))</ShellOutputTargets>
     </PropertyGroup>
-    <!-- The MCP exe shares the App folder, so it must be published with the same RuntimeIdentifier and SelfContained. -->
-    <MSBuild Projects="../ParadoxHelper.Mcp/ParadoxHelper.Mcp.csproj" Targets="GetShellPayloadFiles"
-             RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifiers"
-             Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
-      <Output TaskParameter="TargetOutputs" ItemName="McpPayload" />
-    </MSBuild>
     <MSBuild Projects="../Plugins/ParadoxHelper.Eu5.Ui/ParadoxHelper.Eu5.Ui.csproj" Targets="GetShellPayloadFiles"
              RemoveProperties="PublishDir;PublishUrl;OutDir;OutputPath;IntermediateOutputPath;RuntimeIdentifier;SelfContained;RuntimeIdentifiers"
              Properties="Configuration=$(Configuration);CustomAfterMicrosoftCommonTargets=$(ShellOutputTargets)">
@@ -26,7 +21,6 @@
       <Output TaskParameter="TargetOutputs" ItemName="CodexPayload" />
     </MSBuild>
     <ItemGroup>
-      <ShellPayload Include="@(McpPayload)" />
       <ShellPayload Include="@(Eu5Payload)"><RelativePath>plugins/eu5/%(Eu5Payload.RelativePath)</RelativePath></ShellPayload>
       <ShellPayload Include="@(ClaudePayload)"><RelativePath>plugins/claude/%(ClaudePayload.RelativePath)</RelativePath></ShellPayload>
       <ShellPayload Include="@(CodexPayload)"><RelativePath>plugins/codex/%(CodexPayload.RelativePath)</RelativePath></ShellPayload>
@@ -40,7 +34,19 @@
   <Target Name="CopyShellBuildPayload" AfterTargets="Build" DependsOnTargets="CollectShellPayload">
     <CopyShellPayload Files="@(ShellPayload)" HostFiles="@(ResolvedFileToPublish)" DestinationDirectory="$(TargetDir)" ManifestDirectory="$(BaseIntermediateOutputPath)shell-payload" />
   </Target>
-  <Target Name="CopyShellPublishPayload" AfterTargets="Publish" DependsOnTargets="CollectShellPayload">
-    <CopyShellPayload Files="@(ShellPayload)" HostFiles="@(ResolvedFileToPublish)" DestinationDirectory="$(PublishDir)" ManifestDirectory="$(BaseIntermediateOutputPath)shell-payload" />
+  <!-- Added to the publish list, so that a single-file publish puts the payload inside the exe. -->
+  <Target Name="AddShellPayloadToPublish" BeforeTargets="_ComputeResolvedFilesToPublishTypes;_ComputeFilesToBundle" DependsOnTargets="CollectShellPayload">
+    <CopyShellPayload Files="@(ShellPayload)" HostFiles="@(ResolvedFileToPublish)">
+      <Output TaskParameter="Selected" ItemName="SelectedShellPayload" />
+    </CopyShellPayload>
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(SelectedShellPayload)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- The App runs the server itself; the referenced project's own host files would be dead weight in the exe. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(RelativePath)').StartsWith('ParadoxHelper.Mcp.')) and !$([System.String]::Copy('%(RelativePath)').EndsWith('.dll'))" />
+      <!-- Native Skia and HarfBuzz symbols alone are about 100 MiB. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+    <Error Condition="'$(PublishSingleFile)' == 'true' and !Exists('$(MSBuildThisFileDirectory)../../tools/rakaly/rakaly.exe')"
+           Text="tools/rakaly/rakaly.exe is missing and the exe must contain it. Run tools/fetch-rakaly.ps1." />
   </Target>
 </Project>

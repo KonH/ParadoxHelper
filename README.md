@@ -1,6 +1,6 @@
 # ParadoxHelper
 
-[![Build](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml) [![Latest version](https://img.shields.io/github/v/release/KonH/ParadoxHelper)](https://github.com/KonH/ParadoxHelper/releases)
+[![Build](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonH/ParadoxHelper/actions/workflows/ci.yml) [![Latest version](https://img.shields.io/github/v/release/KonH/ParadoxHelper)](https://github.com/KonH/ParadoxHelper/releases/latest)
 
 Desktop companion for Paradox strategy games on Windows. It reads your saves and game logs, shows the state of your country and goal progress, and lets an AI agent (Claude Code or Codex) advise you using game-aware tools. No debug mode is needed, and achievements stay enabled.
 
@@ -31,9 +31,11 @@ Supported games: Europa Universalis V. Status: early release. [Website](https://
 
 ## Getting started
 
-1. Download `ParadoxHelper-win-x64.zip` from [Releases](https://github.com/KonH/ParadoxHelper/releases), extract it and run `ParadoxHelper.exe`. .NET is not required. The build is not code-signed, so Windows may ask you to confirm the first start.
+1. Download [`ParadoxHelper.exe`](https://github.com/KonH/ParadoxHelper/releases/latest/download/ParadoxHelper.exe) and run it from any folder: the one file is the whole app. .NET is not required. The build is not code-signed, so Windows may ask you to confirm the first start. The first start of a version takes a few seconds longer, because the app unpacks itself into `%TEMP%\.net\ParadoxHelper\` (about 110 MB; safe to delete while the app and agents are closed).
 2. Play Europa Universalis V until it writes a save. Turn on autosaves to keep the data fresh.
 3. For the agent chat, install [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex/cli) and sign in. On the **Agent chat** page, choose the agent and press **Start**, or use a quick prompt afterwards.
+
+Coming from the earlier zip release: run the new exe, then press **Install in Claude Code / Codex** again in Settings if you used it, and delete the old folder.
 
 ## Settings
 
@@ -42,7 +44,7 @@ Changes are saved as you make them.
 - **Agent language:** Auto or one of the languages of the game. It applies from the next chat session.
 - **Overlay:** off by default. Default hotkeys: `Ctrl+Shift+O` shows or hides it, `Ctrl+Shift+I` switches between click-through and interactive. Use windowed or borderless mode in the game.
 - **EU5 install folder:** found through Steam; set it only for another location.
-- **Install in Claude Code / Codex:** adds the `paradox-helper` MCP server and the advisor skills to your own agent. Install again after moving the app folder.
+- **Install in Claude Code / Codex:** adds the `paradox-helper` MCP server (`ParadoxHelper.exe mcp`) and the advisor skills to your own agent. Install again after moving or renaming the exe.
 
 ## What it reads and sends
 
@@ -72,18 +74,18 @@ dotnet build ParadoxHelper.slnx
 dotnet test ParadoxHelper.slnx --filter "Category!=Integration&Category!=Developer"
 ```
 
-Self-contained Windows publish: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1` (output under `artifacts\`).
+Self-contained Windows publish: `powershell -ExecutionPolicy Bypass -File tools/publish.ps1` (output: `artifacts\win-x64\ParadoxHelper.exe`).
 
-## Version
+## Releases
 
 The project version lives in `Directory.Build.props` as the `<Version>` element. The client shows that value on the sidebar and the Diagnostics page.
 
 To release a version:
 
-1. Set the new `<Version>` (for example `0.1.1`) and commit it.
-2. Tag that commit `v0.1.1` and push the tag.
+1. Set the new `<Version>` (`X.Y.Z`) in `Directory.Build.props`, commit and push it to `main`.
+2. When CI is green, tag that commit `v<Version>` and push the tag.
 
-The Release workflow checks that the tag matches `<Version>`, runs the tests, builds the Windows zip and creates a GitHub Release with `ParadoxHelper-win-x64.zip`. It never changes the repository.
+Nothing else is edited or redeployed. The Release workflow checks that the tag matches `<Version>`, runs the tests, builds `ParadoxHelper.exe` and creates the GitHub Release with it. The notes are [.github/release-notes.md](.github/release-notes.md) plus the commit subjects since the previous version tag. The asset name carries no version, and the readme, docs and site link to `releases/latest`, so they always offer the newest release. The workflow never changes the repository.
 
 ## Diagnostic logs
 

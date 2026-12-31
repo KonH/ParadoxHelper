@@ -1,6 +1,6 @@
 namespace ParadoxHelper.Core;
 
-/// <summary>App, MCP server, plugins and skills ship in one folder, so paths resolve from the base directory.</summary>
+/// <summary>Plugins and skills resolve from the base directory: the build folder, or where the single-file exe extracts itself.</summary>
 public static class AppPaths
 {
     public const string DataDirectoryVariable = "PARADOX_HELPER_DATA_DIR";

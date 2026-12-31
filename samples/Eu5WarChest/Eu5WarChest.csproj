@@ -8,21 +8,16 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
 
-  <!-- The app folder also holds newer copies of some framework libraries; the extension gets them from the app at run time. -->
-  <PropertyGroup Condition="'$(ParadoxHelperDir)' != ''">
-    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
-  </PropertyGroup>
-
   <!-- In the repository: reference the project. The app provides its assemblies, so none is copied. -->
-  <ItemGroup Condition="'$(ParadoxHelperDir)' == ''">
+  <ItemGroup Condition="'$(ParadoxHelperSdk)' == ''">
     <ProjectReference Include="..\..\src\Plugins\ParadoxHelper.Eu5\ParadoxHelper.Eu5.csproj" Private="false" ExcludeAssets="runtime" />
     <ProjectReference Include="..\..\src\ParadoxHelper.Core\ParadoxHelper.Core.csproj" Private="false" />
   </ItemGroup>
 
-  <!-- Elsewhere: build with -p:ParadoxHelperDir=<folder with ParadoxHelper.exe>. -->
-  <ItemGroup Condition="'$(ParadoxHelperDir)' != ''">
-    <Reference Include="ParadoxHelper.Core" HintPath="$(ParadoxHelperDir)\ParadoxHelper.Core.dll" Private="false" />
-    <Reference Include="ParadoxHelper.Eu5" HintPath="$(ParadoxHelperDir)\plugins\eu5\ParadoxHelper.Eu5.dll" Private="false" />
+  <!-- Elsewhere: build with -p:ParadoxHelperSdk=<the sdk folder that the app writes into its data folder>. -->
+  <ItemGroup Condition="'$(ParadoxHelperSdk)' != ''">
+    <Reference Include="ParadoxHelper.Core" HintPath="$(ParadoxHelperSdk)\ParadoxHelper.Core.dll" Private="false" />
+    <Reference Include="ParadoxHelper.Eu5" HintPath="$(ParadoxHelperSdk)\ParadoxHelper.Eu5.dll" Private="false" />
   </ItemGroup>
 
   <ItemGroup>

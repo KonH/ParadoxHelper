@@ -37,13 +37,13 @@ public sealed class WarChestGoals : IEu5GoalExtension
 
 ## Build and install
 
-Requires the .NET 10 SDK. Copy the sample folder, then build it against the folder that contains `ParadoxHelper.exe`, straight into the user plugin folder:
+Requires the .NET 10 SDK. Start ParadoxHelper once: it writes the assemblies to compile against into `%LOCALAPPDATA%\ParadoxHelper\sdk` and keeps them in step with the app. Copy the sample folder from this repository, then build it against that folder, straight into the user plugin folder:
 
 ```powershell
-dotnet build Eu5WarChest.csproj -c Release -p:ParadoxHelperDir="C:\Apps\ParadoxHelper" -o "$env:LOCALAPPDATA\ParadoxHelper\plugins\eu5-war-chest"
+dotnet build Eu5WarChest.csproj -c Release -p:ParadoxHelperSdk="$env:LOCALAPPDATA\ParadoxHelper\sdk" -o "$env:LOCALAPPDATA\ParadoxHelper\plugins\eu5-war-chest"
 ```
 
-With `PARADOX_HELPER_DATA_DIR` set, use `<that folder>\plugins\`. Restart the app; restart the agent too if it uses the installed MCP server. Codex passes only a filtered environment to that server, so a `codex` session outside the app does not see `PARADOX_HELPER_DATA_DIR`. To remove an extension, delete its folder. A selected goal of a removed extension is reported and the choice stays stored until you pick another goal.
+With `PARADOX_HELPER_DATA_DIR` set, use `<that folder>\sdk` and `<that folder>\plugins\`. Restart the app; restart the agent too if it uses the installed MCP server. Codex passes only a filtered environment to that server, so a `codex` session outside the app does not see `PARADOX_HELPER_DATA_DIR`. To remove an extension, delete its folder. A selected goal of a removed extension is reported and the choice stays stored until you pick another goal.
 
 Inside this repository `dotnet build` needs no property: the sample references the EU5 project.
 
