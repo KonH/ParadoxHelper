@@ -31,7 +31,8 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
             var (command, arguments) = ReadServerConfig(repository);
             var environment = new Dictionary<string, string?>
             {
-                ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5")
+                ["PARADOX_HELPER_DATA_DIR"] = data, ["PARADOX_HELPER_EU5_DIR"] = Path.Combine(root, "eu5"),
+                ["PSModulePath"] = ForeignPowerShellModules(root)
             };
             // A cold start in the test must fit what the committed configs give the agents.
             var startup = ReadStartupTimeout(repository);
@@ -138,6 +139,25 @@ public sealed class RepositoryConfigTests(ITestOutputHelper output)
         var codex = TimeSpan.FromSeconds(int.Parse(File.ReadAllLines(Path.Combine(repository, ".codex", "config.toml"))
             .Single(line => line.StartsWith("startup_timeout_sec = ", StringComparison.Ordinal)).Split('=')[1]));
         return claude < codex ? claude : codex;
+    }
+
+    // An agent started from PowerShell 7 hands down its module folders: Windows PowerShell then imports a
+    // Microsoft.PowerShell.Utility there, which names Get-FileHash but cannot provide it.
+    private static string ForeignPowerShellModules(string root)
+    {
+        var modules = Path.Combine(root, "modules");
+        var utility = Directory.CreateDirectory(Path.Combine(modules, "Microsoft.PowerShell.Utility")).FullName;
+        File.WriteAllText(Path.Combine(utility, "Microsoft.PowerShell.Utility.psd1"), """
+            @{
+                ModuleVersion = '7.0.0.0'
+                GUID = '1da87e53-152b-403e-98dc-74d7b4d63d59'
+                PowerShellVersion = '3.0'
+                CmdletsToExport = @('Get-FileHash', 'New-Object', 'Sort-Object')
+                FunctionsToExport = @()
+                NestedModules = 'Microsoft.PowerShell.Commands.Utility.dll'
+            }
+            """);
+        return modules;
     }
 
     /// <summary>What a clone has, without any build output, plus rakaly so that the test needs no download.</summary>

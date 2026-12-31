@@ -3,6 +3,8 @@
 # Stdout and stdin belong to the MCP protocol: every other output goes to stderr and no child may read stdin.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# PowerShell 7 hands its module folders down through other processes, and Windows PowerShell cannot load them.
+$env:PSModulePath = "$PSHOME\Modules"
 
 function Write-Log([string]$Message) {
     [Console]::Error.WriteLine("paradox-helper: $Message")
